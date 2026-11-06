@@ -98,6 +98,8 @@ class _OfflinePlayerScreenState extends State<OfflinePlayerScreen> {
       _recent = null;
     }
     final controls = BetterPlayerControlsConfiguration(
+      playerTimeMode: settings.playerTimeDisplay,
+      onPlayerTimeModeChanged: (mode) => settings.playerTimeDisplay = mode,
       gestureConfiguration: BetterPlayerGestureConfiguration(
         enableVolumeSwipe: true,
         enableBrightnessSwipe: true,
@@ -160,7 +162,6 @@ class _OfflinePlayerScreenState extends State<OfflinePlayerScreen> {
     _controller = BetterPlayerController(
       BetterPlayerConfiguration(
         autoDetectFullscreenDeviceOrientation: true,
-        autoDetectFullscreenAspectRatio: true,
         autoPlay: true,
         fit: BoxFit.contain,
         autoDispose: true,
