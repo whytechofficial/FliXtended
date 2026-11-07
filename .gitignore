@@ -55,6 +55,8 @@ android/app/google-services.json
 "/android/app/google-services.json"
 "android/app/google-services.json"
 
+# Generated secrets file (compiled from .env, never committed)
+/lib/core/config/app_secrets.g.dart
 # Keystore files
 *.jks
 *.keystore

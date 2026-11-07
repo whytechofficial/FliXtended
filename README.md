@@ -125,7 +125,7 @@
 
 ## ⚙️ Environment Variables & API Keys
 
-FliXtended uses `flutter_dotenv` to load environment variables. Create a `.env` file in the root directory of the project:
+Environment values are compiled into the app with obfuscation by `lib/core/config/app_secrets.dart`. `.env` is never bundled as a file. Create a `.env` file in the root directory of the project, then generate the Dart values:
 
 ```env
 # Required: TMDB API Key for movie and TV show metadata
@@ -234,6 +234,7 @@ better_player_plus:
 
    ```bash
    cp .env.example .env # or create a new .env file with your keys
+   dart run build_runner build --delete-conflicting-outputs
    ```
 
 4. **Install Dependencies**:
