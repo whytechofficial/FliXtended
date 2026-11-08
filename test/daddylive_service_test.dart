@@ -263,10 +263,11 @@ void main() {
               request.url.host.endsWith('p3.test')) {
             return http.Response('down', 503);
           }
-          if (request.url.path == '/api/v3/dlhd/embeds') {
+          // FliXtended's scraper is v2 (no v3): /api/v2/dlhd/channels/<id>/...
+          if (request.url.path == '/api/v2/dlhd/channels/51/embeds') {
             return http.Response('Cannot GET', 404);
           }
-          if (request.url.path == '/api/v3/dlhd/stream') {
+          if (request.url.path == '/api/v2/dlhd/channels/51/stream') {
             return http.Response('{"success":false}', 502);
           }
           fail('Unexpected: ${request.url}');
@@ -280,7 +281,10 @@ void main() {
       );
       expect(requested, contains('https://p2.test/embed'));
       expect(requested, contains('https://p3.test/embed'));
-      expect(requested.any((url) => url.contains('/dlhd/embeds')), isTrue);
+      expect(
+          requested.any(
+              (url) => url.contains('/api/v2/dlhd/channels/51/embeds')),
+          isTrue);
     });
 
     test('leaving a channel stops a raced player that lost', () async {
