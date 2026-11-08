@@ -233,7 +233,7 @@ void main() {
         () async {
       final service = DaddyLiveService(
         baseUrl: 'https://metadata.example',
-        client: sealedMockClient((request) async {
+        client: MockClient((request) async {
           if (request.url.path == '/watch.php') return _threePlayers();
           if (request.url.host == 'p1.test') return http.Response('down', 503);
           if (request.url.host == 'p2.test') return http.Response('down', 503);
@@ -255,7 +255,7 @@ void main() {
       final requested = <String>[];
       final service = DaddyLiveService(
         baseUrl: 'https://metadata.example',
-        client: sealedMockClient((request) async {
+        client: MockClient((request) async {
           requested.add(request.url.toString());
           if (request.url.path == '/watch.php') return _threePlayers();
           if (request.url.host.endsWith('p1.test') ||
@@ -288,7 +288,7 @@ void main() {
       final releasePlayer2 = Completer<http.Response>();
       final service = DaddyLiveService(
         baseUrl: 'https://metadata.example',
-        client: sealedMockClient((request) async {
+        client: MockClient((request) async {
           requested.add(request.url.toString());
           if (request.url.path == '/watch.php') return _threePlayers();
           if (request.url.host == 'p1.test') return http.Response('down', 503);

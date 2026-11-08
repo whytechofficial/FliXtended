@@ -1,4 +1,4 @@
-import 'package:flixquest/core/config/app_environment.dart';
+import 'package:dio/dio.dart';
 import 'package:flixquest/core/network/dio_factory.dart';
 import 'package:flixquest/data/sources/tmdb_api.dart';
 import 'package:flixquest/functions/tmdb_request.dart';
@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import 'support/fake_dio.dart';
+import 'support/callback_dio.dart';
 
 void main() {
   group('tmdbUrlWithAdultFlag', () {
@@ -41,24 +41,28 @@ void main() {
 
   test('every TMDB request through the shared Dio client carries the flag',
       () async {
-    final adapter = FakeDioAdapter()..enqueueJson({'results': []});
-    final dio = createPublicDio(AppEnvironment.resolve(isDebug: true),
-        debugLogging: false);
-    dio.httpClientAdapter = adapter;
+    final seen = <RequestOptions>[];
+    final dio = createPublicDio(debugLogging: false);
+    dio.httpClientAdapter = CallbackDioAdapter((options) async {
+      seen.add(options);
+      return jsonResponse('{"results": []}', 200);
+    });
     addTearDown(dio.close);
 
     await TmdbApi(dio)
         .getJson('https://api.themoviedb.org/3/trending/movie/day?api_key=k');
 
     expect(
-        adapter.requests.single.uri.queryParameters['include_adult'], 'false');
+        seen.single.uri.queryParameters['include_adult'], 'false');
   });
 
   test('the flag travels inside the destination through the proxy', () async {
-    final adapter = FakeDioAdapter()..enqueueJson({'results': []});
-    final dio = createPublicDio(AppEnvironment.resolve(isDebug: true),
-        debugLogging: false);
-    dio.httpClientAdapter = adapter;
+    final seen = <RequestOptions>[];
+    final dio = createPublicDio(debugLogging: false);
+    dio.httpClientAdapter = CallbackDioAdapter((options) async {
+      seen.add(options);
+      return jsonResponse('{"results": []}', 200);
+    });
     addTearDown(dio.close);
 
     await TmdbApi(dio).getJson(
@@ -67,7 +71,7 @@ void main() {
       proxyUrl: 'https://proxy.example/tmdb',
     );
 
-    final sent = adapter.requests.single.uri;
+    final sent = seen.single.uri;
     expect(sent.host, 'proxy.example');
     expect(
         Uri.parse(sent.queryParameters['destination']!)
