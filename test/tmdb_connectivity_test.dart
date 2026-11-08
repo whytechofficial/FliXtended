@@ -123,16 +123,21 @@ void main() {
   });
 
   test(
-      'a temporary connection failure recovers directly without enabling proxy',
+      'a failure that recovers during the check still trusts the proven proxy',
       () async {
+    // Option 1 (Nov 8, 2026): once the backup proxy proves it works, the
+    // check trusts it and no longer re-probes direct — that re-probe was a
+    // wasted round trip. Even if direct recovers mid-check, proxy mode is
+    // enabled here; direct is retried at the 5-minute healthy recheck
+    // ('active proxy periodically retries direct access' test).
     network.blocked = true;
     network.recoverAfterDirectFailure = true;
     final modes = <bool>[];
     connectivity.addListener(() => modes.add(connectivity.proxyEnabled));
     await connectivity.check(network.proxy);
-    expect(connectivity.proxyEnabled, isFalse);
-    expect(modes, isEmpty);
-    expect(network.directChecks, 2);
+    expect(connectivity.proxyEnabled, isTrue);
+    expect(modes, [true]);
+    expect(network.directChecks, 1);
     expect(network.proxyChecks, 1);
     expect(network.proxyRequests, 0);
   });
@@ -190,7 +195,9 @@ void main() {
         List.generate(8, (_) => connectivity.check(network.proxy)));
     expect(settings.enableProxy, isTrue);
     expect(sharedPrefsSingleton.getBool(SettingsPreferences.USE_PROXY), isTrue);
-    expect(network.directChecks, 2);
+    // Option 1: one direct probe only — the old second probe (re-probing
+    // direct after the proxy proved it works) is gone.
+    expect(network.directChecks, 1);
     expect(network.proxyChecks, 1);
     final response = await connectivity.get(network.title, network.proxy);
     expect(jsonDecode(response.body)['id'], 1);
@@ -206,7 +213,9 @@ void main() {
         6, (_) => connectivity.get(network.title, network.proxy)));
     expect(responses.every((r) => r.statusCode == 200), isTrue);
     expect(connectivity.proxyEnabled, isTrue);
-    expect(network.directChecks, 3);
+    // Option 1: healthy startup probe (1) + one failed direct probe on the
+    // retry check (1). The old re-probe after proxy success is gone.
+    expect(network.directChecks, 2);
     expect(network.proxyChecks, 1);
     expect(network.proxyRequests, 6);
   });

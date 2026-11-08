@@ -146,11 +146,14 @@ class TmdbConnectivity extends ChangeNotifier {
             !_disabledForSession &&
             generation == _generation &&
             await _hasUsableNetwork()) {
-          // The internet may have recovered during the first failed request.
-          // Prefer direct access if that was only a transient interruption.
-          reachable = await _probe(direct);
-          useProxy = !reachable && await _hasUsableNetwork();
-          reachable = reachable || useProxy;
+          // Option 1 (Nov 8, 2026): trust the backup proxy once it has
+          // proved it works — no extra direct re-probe. That re-probe was
+          // a wasted round trip on exactly the path a Jio user hits when
+          // the direct road is blocked. If direct was only a transient
+          // blip, the route is rechecked after the 5-minute healthy cache
+          // ('active proxy periodically retries direct access' test).
+          reachable = true;
+          useProxy = true;
         }
       }
     }
