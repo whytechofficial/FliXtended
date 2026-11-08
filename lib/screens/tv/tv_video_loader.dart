@@ -439,6 +439,7 @@ class _TVVideoLoaderState extends State<TVVideoLoader> {
           seasonNumber: widget.metadata.seasonNumber!,
           episodeNumber: widget.metadata.episodeNumber!,
           scraperApiUrl: _scraperApiUrl,
+          title: widget.metadata.seriesName,
         );
       },
       onResult: (index, provider, result) {

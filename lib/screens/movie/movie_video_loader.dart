@@ -457,6 +457,7 @@ class _MovieVideoLoaderState extends State<MovieVideoLoader> {
           provider: provider,
           movieId: _metadata.movieId!,
           scraperApiUrl: _scraperApiUrl,
+          title: _metadata.movieName,
         );
       },
       onResult: (index, provider, result) {
