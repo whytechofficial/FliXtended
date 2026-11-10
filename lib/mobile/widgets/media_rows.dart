@@ -3,8 +3,13 @@ import 'dart:math' as math;
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:provider/provider.dart';
 
+import '../../catalog/continue_watching_download.dart';
 import '../../catalog/media_item.dart';
+import '../../models/offline_download.dart';
+import '../../provider/offline_download_provider.dart';
+import '../../screens/common/offline_player_screen.dart';
 import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
 import '../../design/media_badge.dart';
@@ -158,6 +163,23 @@ class ContinueRow extends StatelessWidget {
   }
 }
 
+/// Plays a Continue Watching card: its completed download when the title
+/// is already on the device, else the stream, exactly as before. A missing
+/// download provider degrades to streaming rather than failing the tap.
+Future<void> _playContinueWatching(BuildContext context, MediaItem item) {
+  final downloads = context.read<OfflineDownloadProvider?>()?.downloads ??
+      const <OfflineDownload>[];
+  final download = completedDownloadForItem(item: item, downloads: downloads);
+  if (download != null) {
+    return Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => OfflinePlayerScreen(download: download),
+      ),
+    );
+  }
+  return MobilePlayback.play(context, item);
+}
+
 class ContinueCard extends StatelessWidget {
   const ContinueCard({required this.item, required this.width, super.key});
 
@@ -186,7 +208,7 @@ class ContinueCard extends StatelessWidget {
     return PlaybackAction(
       onStart: finished
           ? () => MobilePlayback.openDetails(context, item)
-          : () => MobilePlayback.play(context, item),
+          : () => _playContinueWatching(context, item),
       builder: (context, busy, start) => _buildCard(
         context,
         palette,

@@ -75,6 +75,11 @@ class _MovieVideoLoaderState extends State<MovieVideoLoader> {
   List<ProviderLoadState> providerStates = [];
   final Map<String, Stopwatch> _providerStopwatches = {};
   int currentProviderIndex = 0;
+
+  /// The sticky provider's code name for this movie, when the viewer
+  /// watched it on one before: the race prefers it, but only inside a
+  /// short window — a slow sticky provider must not gate a fast answer.
+  String? _stickyProviderCodeName;
   String _scraperApiUrl = '';
   final Map<String, int?> _streamSizeCacheByToken = {};
   PlaybackAdPreload? _adPreload;
@@ -168,9 +173,12 @@ class _MovieVideoLoaderState extends State<MovieVideoLoader> {
       if (sticky != null) {
         final stickyIndex =
             tryProviders.indexWhere((p) => p.codeName == sticky);
-        if (stickyIndex > 0) {
-          final provider = tryProviders.removeAt(stickyIndex);
-          tryProviders.insert(0, provider);
+        if (stickyIndex != -1) {
+          _stickyProviderCodeName = sticky;
+          if (stickyIndex > 0) {
+            final provider = tryProviders.removeAt(stickyIndex);
+            tryProviders.insert(0, provider);
+          }
         }
       }
     }
@@ -429,11 +437,18 @@ class _MovieVideoLoaderState extends State<MovieVideoLoader> {
   }
 
   /// Races [providers] (in configured order) until one returns playable links.
+  /// The first provider to answer wins; the sticky provider is preferred
+  /// only inside its short window (see [ProviderLoader.loadFirstSuccessful]).
   Future<ProviderSelection?> _fetchSelection({
     required List<VideoProvider> providers,
   }) {
+    final stickyCodeName = _stickyProviderCodeName;
+    final stickyIndex = stickyCodeName == null
+        ? -1
+        : providers.indexWhere((p) => p.codeName == stickyCodeName);
     return ProviderLoader.loadFirstSuccessful(
       providers: providers,
+      preferredIndex: stickyIndex == -1 ? null : stickyIndex,
       load: (provider) {
         _providerStopwatches[provider.codeName] = Stopwatch()..start();
         // Only the batch in flight shows as loading; the rest wait their turn.
