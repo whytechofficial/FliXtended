@@ -22,6 +22,7 @@ import '../../functions/network.dart';
 import '../../functions/player_subtitle_configuration.dart';
 import '../../functions/player_buffering_configuration.dart';
 import '../../functions/language_names.dart';
+import '../../functions/player_recent_checkpoint.dart';
 import '../../functions/subtitle_options.dart';
 import '/constants/app_constants.dart';
 import '/widgets/common_widgets.dart';
@@ -300,6 +301,14 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
   late final String _analyticsSessionId;
   late final WellnessPlaybackTracker _wellnessTracker;
   DateTime? _lastWellnessCheckpointAt;
+  /// Last periodic Continue Watching checkpoint: when the last progress
+  /// save ran and the position it saved. The 1-second monitor only writes
+  /// when playback has actually advanced since then, so a straight-through
+  /// watch still lands in Continue Watching without a save every tick.
+  /// Reset whenever new content starts (see the two
+  /// `_playbackCompletionHandled = false` sites below).
+  DateTime? _lastRecentSaveAt;
+  int? _lastRecentSavePositionMs;
   DateTime? _analyticsPlayingStartedAt;
   DateTime? _analyticsBufferingStartedAt;
   int _analyticsWatchedMs = 0;
@@ -828,6 +837,8 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
         _preRollActive = false;
         _completionDetector.reset();
         _playbackCompletionHandled = false;
+        _lastRecentSaveAt = null;
+        _lastRecentSavePositionMs = null;
         // The content's duration, IntroDB lookup and any deferred
         // recently-watched save wait for its initialized event: after a Skip
         // the content has not been prepared yet.
@@ -902,6 +913,8 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
         }
         _completionDetector.reset();
         _playbackCompletionHandled = false;
+        _lastRecentSaveAt = null;
+        _lastRecentSavePositionMs = null;
         _introDbRequestId++;
         _introDbLoading = false;
         _introDbTimings = IntroDbTimings.empty;
@@ -1073,6 +1086,28 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
               _hideNextEpisodeOverlay();
             }
             return;
+          }
+
+          // Periodic Continue Watching checkpoint. Without this, a
+          // straight-through watch only saves on play, pause, fullscreen
+          // change, backgrounding or exit — so closing the app mid-episode
+          // leaves Continue Watching stale for the whole episode. At most
+          // one save per 30s, only while actually playing (never paused,
+          // buffering or pre-roll), and only once the position has advanced
+          // 10s since the last save.
+          final positionMs = position.inMilliseconds;
+          if (shouldSaveRecentProgressCheckpoint(
+            isPlaying: value.isPlaying,
+            isBuffering: value.isBuffering,
+            preRollActive: _preRollActive,
+            now: now,
+            lastSaveAt: _lastRecentSaveAt,
+            positionMs: positionMs,
+            lastSavePositionMs: _lastRecentSavePositionMs,
+          )) {
+            _lastRecentSaveAt = now;
+            _lastRecentSavePositionMs = positionMs;
+            _saveRecentProgress();
           }
 
           _updateIntroDbSegment(position, duration);
@@ -2337,6 +2372,15 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
       completed: true,
       syncImmediately: true,
     );
+
+    // Write the finished state now, before the completion UI below. Without
+    // this, the finished bookkeeping (row deleted, UpNext for the next
+    // episode recorded) only happens on the next save trigger — play, pause,
+    // fullscreen, backgrounding or exit — so closing the app right after
+    // finishing leaves Continue Watching with no trace of the episode. The
+    // save runs in the background (see `savePlayerDataInBackground`) and
+    // never blocks or delays the completion UI.
+    _saveRecentProgress();
 
     // Remove the near-end teaser before presenting the definitive completion
     // action. Native and fallback completion can arrive close together.
