@@ -5,11 +5,13 @@ import 'package:flutter/services.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:provider/provider.dart';
 
+import '../../functions/download_grouping.dart';
 import '../../models/offline_download.dart';
 import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
 import '../../mobile/widgets/page_kit.dart';
 import '../../provider/offline_download_provider.dart';
+import '../../provider/settings_provider.dart';
 import '../../services/analytics_service.dart';
 import '../../services/offline_download_service.dart';
 import '../../ui_components/app_ui_components.dart';
@@ -26,6 +28,9 @@ class DownloadsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final provider = context.watch<OfflineDownloadProvider>();
     final palette = AppPalette.of(context);
+    // Completed episodes of one show-season collapse into a single group
+    // card; active downloads stay individual rows at the top.
+    final items = groupDownloadsForList(provider.downloads);
     final content = RefreshIndicator(
       color: palette.foreground,
       backgroundColor: palette.raisedSurface,
@@ -44,10 +49,19 @@ class DownloadsScreen extends StatelessWidget {
                         112 + MediaQuery.paddingOf(context).bottom,
                       ),
                       sliver: SliverList.separated(
-                        itemCount: provider.downloads.length,
+                        itemCount: items.length,
                         separatorBuilder: (_, __) => const SizedBox(height: 12),
-                        itemBuilder: (context, index) =>
-                            _DownloadCard(download: provider.downloads[index]),
+                        itemBuilder: (context, index) {
+                          final item = items[index];
+                          return switch (item) {
+                            SingleDownloadItem(:final download) =>
+                              _DownloadCard(download: download),
+                            EpisodeGroupItem(:final group) => _EpisodeGroupCard(
+                                key: ValueKey('group-${group.key}'),
+                                group: group,
+                              ),
+                          };
+                        },
                       ),
                     ),
                   ],
@@ -305,20 +319,355 @@ class _DownloadCard extends StatelessWidget {
   }
 
   Future<void> _playOffline(BuildContext context) =>
-      PlaybackAction.run(context, () async {
-        AnalyticsService.instance.trackDownload(
-          action: 'play_offline',
-          mediaType: download.mediaType,
-          outcome: 'started',
-          quality: download.quality,
+      _playOfflineDownload(context, download);
+}
+
+/// Plays a completed download in the offline player. Shared by the single
+/// download card and the episode rows inside a group card, so both take
+/// exactly the same path.
+Future<void> _playOfflineDownload(
+  BuildContext context,
+  OfflineDownload download,
+) =>
+    PlaybackAction.run(context, () async {
+      AnalyticsService.instance.trackDownload(
+        action: 'play_offline',
+        mediaType: download.mediaType,
+        outcome: 'started',
+        quality: download.quality,
+      );
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => OfflinePlayerScreen(download: download),
+        ),
+      );
+    });
+
+/// The saved offline playback position for a download, in milliseconds, or
+/// null when there is nothing to resume. Reads the same per-download store
+/// the offline player uses; a missing SettingsProvider degrades to "no
+/// progress known" instead of failing the screen.
+int? _resumePositionMs(BuildContext context, String downloadId) {
+  try {
+    return context.read<SettingsProvider>().getOfflineResumePosition(
+          downloadId,
         );
-        await Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => OfflinePlayerScreen(download: download),
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Formats a resume position as m:ss or h:mm:ss.
+String _formatResumeTime(int positionMs) {
+  final totalSeconds = positionMs ~/ 1000;
+  final hours = totalSeconds ~/ 3600;
+  final minutes = (totalSeconds % 3600) ~/ 60;
+  final seconds = totalSeconds % 60;
+  if (hours > 0) {
+    return '$hours:${minutes.toString().padLeft(2, '0')}:'
+        '${seconds.toString().padLeft(2, '0')}';
+  }
+  return '$minutes:${seconds.toString().padLeft(2, '0')}';
+}
+
+String _seasonLabel(EpisodeDownloadGroup group) {
+  final first = group.firstEpisodeNumber;
+  final last = group.lastEpisodeNumber;
+  final count = group.count;
+  final episodes = (first != null && last != null)
+      ? first == last
+          ? 'Episode $first'
+          : last - first + 1 == count
+              ? 'Episodes $first–$last'
+              : '$count episodes ($first–$last)'
+      : '$count episode${count == 1 ? '' : 's'}';
+  return 'Season ${group.seasonNumber} • $episodes';
+}
+
+/// The group's overall watch progress, from the same per-download resume
+/// positions the offline player saves. Null when no episode in the group
+/// has a saved position. Durations are not stored anywhere, so progress is
+/// the furthest episode reached plus how many episodes have been started.
+({int startedCount, String label})? _groupWatchProgress(
+  BuildContext context,
+  EpisodeDownloadGroup group,
+) {
+  var startedCount = 0;
+  OfflineDownload? furthest;
+  var furthestMs = 0;
+  for (final episode in group.episodes) {
+    final positionMs = _resumePositionMs(context, episode.id);
+    if (positionMs == null || positionMs <= 0) continue;
+    startedCount++;
+    final episodeNumber = episode.episodeNumber;
+    final furthestNumber = furthest?.episodeNumber;
+    if (furthest == null ||
+        (episodeNumber != null &&
+            (furthestNumber == null || episodeNumber > furthestNumber))) {
+      furthest = episode;
+      furthestMs = positionMs;
+    }
+  }
+  if (furthest == null) return null;
+  final episodeNumber = furthest.episodeNumber;
+  final leftOff = episodeNumber == null
+      ? 'Left off at ${_formatResumeTime(furthestMs)}'
+      : 'Left off S${group.seasonNumber} E$episodeNumber · '
+          '${_formatResumeTime(furthestMs)}';
+  final label = startedCount < group.count
+      ? '$leftOff  •  $startedCount of ${group.count} started'
+      : leftOff;
+  return (startedCount: startedCount, label: label);
+}
+
+/// One card per show-season of completed episode downloads. Tapping the
+/// header expands the card in place to list its downloaded episodes.
+class _EpisodeGroupCard extends StatefulWidget {
+  const _EpisodeGroupCard({required this.group, super.key});
+
+  final EpisodeDownloadGroup group;
+
+  @override
+  State<_EpisodeGroupCard> createState() => _EpisodeGroupCardState();
+}
+
+class _EpisodeGroupCardState extends State<_EpisodeGroupCard> {
+  var _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final group = widget.group;
+    final colors = Theme.of(context).colorScheme;
+    final palette = AppPalette.of(context);
+    final progress = _groupWatchProgress(context, group);
+    // An export running for a grouped episode is only visible on its row,
+    // so surface it on the header while the group is collapsed.
+    final exporting = context.select<OfflineDownloadProvider, bool>(
+      (provider) => group.episodes.any(
+        (episode) => provider.exportFor(episode.id) != null,
+      ),
+    );
+    return Material(
+      color: palette.surface,
+      borderRadius: BorderRadius.circular(AppRadii.card),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _Poster(url: group.posterUrl),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          group.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _seasonLabel(group),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodySmall
+                              ?.copyWith(color: colors.onSurfaceVariant),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 7,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            _DownloadMetadata(
+                              icon: PhosphorIcons.stack(),
+                              label:
+                                  '${group.count} episode${group.count == 1 ? '' : 's'}',
+                            ),
+                            _DownloadMetadata(
+                              icon: PhosphorIcons.hardDrive(),
+                              label: _formatBytes(group.totalBytes),
+                            ),
+                            _DownloadMetadata(
+                              icon: PhosphorIcons.checkCircle(),
+                              label: 'Downloaded',
+                            ),
+                          ],
+                        ),
+                        if (progress != null) ...[
+                          const SizedBox(height: 10),
+                          LinearProgressIndicator(
+                            value: progress.startedCount / group.count,
+                            minHeight: 5,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            progress.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelSmall
+                                ?.copyWith(color: colors.onSurfaceVariant),
+                          ),
+                        ],
+                        if (exporting) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            'Preparing an export…',
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelSmall
+                                ?.copyWith(
+                                  color: palette.mutedText,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  AnimatedRotation(
+                    turns: _expanded ? .5 : 0,
+                    duration: const Duration(milliseconds: 200),
+                    child: Icon(
+                      PhosphorIcons.caretDown(),
+                      color: palette.mutedText,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-        );
-      });
+          if (_expanded) ...[
+            Divider(height: 1, color: Theme.of(context).dividerColor),
+            ...group.episodes.map(
+              (episode) => _GroupedEpisodeRow(download: episode),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// One downloaded episode inside an expanded group card. Tapping the row
+/// plays it; the menu keeps the same actions as a download card.
+class _GroupedEpisodeRow extends StatelessWidget {
+  const _GroupedEpisodeRow({required this.download});
+
+  final OfflineDownload download;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final palette = AppPalette.of(context);
+    final export =
+        context.select<OfflineDownloadProvider, OfflineExportProgress?>(
+      (provider) => provider.exportFor(download.id),
+    );
+    final resumeMs = _resumePositionMs(context, download.id);
+    final details = [
+      _totalSizeText(download),
+      if (resumeMs != null && resumeMs > 0)
+        'Resumes at ${_formatResumeTime(resumeMs)}',
+      if (export != null)
+        export.progress == null
+            ? 'Preparing export…'
+            : 'Preparing export ${export.progress}%',
+    ].join('  •  ');
+    return InkWell(
+      onTap: () => _playOfflineDownload(context, download),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+        child: Row(
+          children: [
+            _EpisodeBadge(number: download.episodeNumber),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    download.subtitle?.isNotEmpty == true
+                        ? download.subtitle!
+                        : download.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    details,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: 'Play',
+              icon: Icon(
+                PhosphorIcons.playCircle(PhosphorIconsStyle.fill),
+                size: 26,
+              ),
+              color: palette.foreground,
+              onPressed: () => _playOfflineDownload(context, download),
+            ),
+            _DownloadActions(download: download),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EpisodeBadge extends StatelessWidget {
+  const _EpisodeBadge({required this.number});
+
+  final int? number;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return Container(
+      width: 38,
+      height: 38,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: palette.idleFill,
+        borderRadius: BorderRadius.circular(AppRadii.chip),
+      ),
+      child: Text(
+        number == null ? '–' : 'E$number',
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: palette.foreground,
+            ),
+      ),
+    );
+  }
 }
 
 class _DownloadMetadata extends StatelessWidget {
