@@ -1,0 +1,218 @@
+import 'package:flixquest/catalog/continue_watching.dart';
+import 'package:flixquest/catalog/home_feed_controller.dart';
+import 'package:flixquest/catalog/media_item.dart';
+import 'package:flixquest/catalog/up_next.dart';
+import 'package:flixquest/catalog/watch_history.dart';
+import 'package:flixquest/models/recently_watched.dart';
+import 'package:flixquest/provider/recently_watched_provider.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+final _now = DateTime(2026, 11, 10, 23);
+
+RecentMovie _movieRow(int id, DateTime at) => RecentMovie(
+      backdropPath: '/b.jpg',
+      dateTime: at.toString(),
+      elapsed: 600,
+      id: id,
+      posterPath: '/p.jpg',
+      releaseYear: 2024,
+      remaining: 1200,
+      title: 'Movie $id',
+      updatedAtUtc: 1,
+    );
+
+RecentEpisode _episodeRow(int seriesId, int season, int episode, DateTime at) =>
+    RecentEpisode(
+      dateTime: at.toString(),
+      elapsed: 600,
+      episodeName: 'E$episode',
+      episodeNum: episode,
+      id: seriesId * 1000 + season * 100 + episode,
+      posterPath: '/p.jpg',
+      remaining: 1200,
+      seasonNum: season,
+      seriesName: 'Series $seriesId',
+      seriesId: seriesId,
+      backdropPath: '/b.jpg',
+      updatedAtUtc: 1,
+    );
+
+UpNext _next(int seriesId, int season, int episode, DateTime at) => UpNext(
+      seriesId: seriesId,
+      seriesName: 'Series $seriesId',
+      finishedSeason: season,
+      finishedEpisode: episode - 1,
+      season: season,
+      episode: episode,
+      backdropPath: '/b.jpg',
+      watchedAt: at,
+    );
+
+WatchHistoryEntry _finishedMovie(int id, DateTime at) =>
+    WatchHistoryEntry.movie(
+      contentId: id,
+      title: 'Movie $id',
+      watchedAt: at,
+      posterPath: '/p.jpg',
+    );
+
+WatchHistoryEntry _finishedEpisode(
+  int seriesId,
+  int season,
+  int episode,
+  DateTime at,
+) =>
+    WatchHistoryEntry.episode(
+      contentId: seriesId,
+      title: 'Series $seriesId',
+      episodeName: 'E$episode',
+      seasonNumber: season,
+      episodeNumber: episode,
+      watchedAt: at,
+      posterPath: '/p.jpg',
+    );
+
+void main() {
+  test('finished titles sit below the ones in progress, newest first', () {
+    final items = continueWatchingItems(
+      movies: [_movieRow(1, _now)],
+      episodes: const [],
+      history: [
+        _finishedMovie(2, _now.subtract(const Duration(hours: 2))),
+        _finishedEpisode(7, 2, 6, _now.subtract(const Duration(hours: 1))),
+      ],
+    );
+    expect(items.map((item) => item.id), [1, 7, 2]);
+    expect(items[0].finishedHistory, isNull);
+    expect(items[1].finishedHistory, isNotNull);
+    expect(items[1].progress, 1);
+    expect(items[2].finishedHistory, isNotNull);
+  });
+
+  test('a finished episode hides when its series is in progress', () {
+    final items = continueWatchingItems(
+      movies: const [],
+      episodes: [_episodeRow(7, 2, 6, _now)],
+      history: [_finishedEpisode(7, 2, 5, _now.subtract(const Duration(hours: 1)))],
+    );
+    expect(items.length, 1);
+    expect(items.single.recentEpisode, isNotNull);
+    expect(items.single.finishedHistory, isNull);
+  });
+
+  test('a finished episode hides when its series has a next episode', () {
+    final items = continueWatchingItems(
+      movies: const [],
+      episodes: const [],
+      upNext: [_next(7, 2, 7, _now)],
+      history: [_finishedEpisode(7, 2, 6, _now.subtract(const Duration(hours: 1)))],
+    );
+    expect(items.length, 1);
+    expect(items.single.upNext, isNotNull);
+    expect(items.single.finishedHistory, isNull);
+  });
+
+  test('a finished episode shows when its series has nothing else', () {
+    final items = continueWatchingItems(
+      movies: const [],
+      episodes: const [],
+      history: [_finishedEpisode(7, 2, 6, _now)],
+    );
+    expect(items.length, 1);
+    expect(items.single.id, 7);
+    expect(items.single.finishedHistory?.label, 'S2:E6');
+    expect(items.single.progress, 1);
+  });
+
+  test('only the newest finished episode shows per series', () {
+    final items = continueWatchingItems(
+      movies: const [],
+      episodes: const [],
+      history: [
+        _finishedEpisode(7, 1, 6, _now),
+        _finishedEpisode(7, 1, 5, _now.subtract(const Duration(days: 1))),
+      ],
+    );
+    expect(items.length, 1);
+    expect(items.single.finishedHistory?.episodeNumber, 6);
+  });
+
+  test('the filter leaves finished titles of the other kind out', () {
+    final history = [
+      _finishedMovie(1, _now),
+      _finishedEpisode(7, 2, 6, _now),
+    ];
+    final movies = continueWatchingItems(
+      movies: const [],
+      episodes: const [],
+      history: history,
+      filter: HomeFilter.movies,
+    );
+    expect(movies.map((item) => item.id), [1]);
+    final series = continueWatchingItems(
+      movies: const [],
+      episodes: const [],
+      history: history,
+      filter: HomeFilter.series,
+    );
+    expect(series.map((item) => item.id), [7]);
+  });
+
+  test('finished entries count against the limit', () {
+    final items = continueWatchingItems(
+      movies: [_movieRow(1, _now)],
+      episodes: const [],
+      history: [
+        _finishedMovie(2, _now.subtract(const Duration(hours: 1))),
+        _finishedMovie(3, _now.subtract(const Duration(hours: 2))),
+      ],
+      limit: 2,
+    );
+    expect(items.map((item) => item.id), [1, 2]);
+  });
+
+  test('removing a finished title forgets it, undo puts it back', () async {
+    final recent = _FakeRecent(
+      history: [_finishedMovie(1, _now)],
+    );
+    final item = MediaItem.fromWatchHistory(recent.history.single);
+    final undo = await removeFromContinueWatching(recent, item);
+    expect(recent.history, isEmpty);
+    await undo();
+    expect(recent.history.map((entry) => entry.contentId), [1]);
+  });
+}
+
+/// Recently watched in memory, recording what was asked of it.
+class _FakeRecent extends ChangeNotifier implements RecentProvider {
+  _FakeRecent({List<WatchHistoryEntry> history = const []})
+      : _history = List.of(history);
+
+  final List<WatchHistoryEntry> _history;
+
+  @override
+  List<RecentMovie> get movies => const <RecentMovie>[];
+  @override
+  List<RecentEpisode> get episodes => const <RecentEpisode>[];
+  @override
+  List<UpNext> get upNext => const <UpNext>[];
+  @override
+  List<WatchHistoryEntry> get history => _history;
+
+  @override
+  Future<void> recordHistory(WatchHistoryEntry entry) async {
+    _history.removeWhere((known) => known.key == entry.key);
+    _history.insert(0, entry);
+  }
+
+  @override
+  Future<bool> removeHistory(WatchHistoryEntry entry) async {
+    final before = _history.length;
+    _history.removeWhere((known) => known.key == entry.key);
+    return _history.length < before;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}

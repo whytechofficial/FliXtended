@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:provider/provider.dart';
 
+import '../../catalog/watch_history.dart';
 import '../../functions/language_names.dart';
 import '../../functions/offline_resume.dart';
 import '../../functions/player_subtitle_configuration.dart';
@@ -260,6 +261,9 @@ class _OfflinePlayerScreenState extends State<OfflinePlayerScreen> {
     )) {
       await _settings.clearOfflineResumePosition(widget.download.id);
       await _clearSyncedRow();
+      // A finished download leaves a trace in Watch history, mirroring
+      // the streaming rule that a finish past 85% is recorded.
+      await _recordHistory();
       return;
     }
     await _settings.setOfflineResumePosition(
@@ -343,6 +347,39 @@ class _OfflinePlayerScreenState extends State<OfflinePlayerScreen> {
     }
   }
 
+  /// Records the finished download in Watch history, so a completed
+  /// download leaves a trace like a finished stream does. Downloads
+  /// without a content id (older records) carry no key to file under.
+  Future<void> _recordHistory() async {
+    final recent = _recent;
+    final download = widget.download;
+    final contentId = download.contentId;
+    if (recent == null || contentId == null) return;
+    final posterPath = tmdbPosterPathFromDownloadUrl(download.posterUrl);
+    if (download.mediaType == 'movie') {
+      await recent.recordHistory(
+        WatchHistoryEntry.movie(
+          contentId: contentId,
+          title: download.title,
+          watchedAt: DateTime.now(),
+          posterPath: posterPath,
+        ),
+      );
+      return;
+    }
+    await recent.recordHistory(
+      WatchHistoryEntry.episode(
+        contentId: contentId,
+        title: download.title,
+        episodeName: download.subtitle,
+        seasonNumber: download.seasonNumber,
+        episodeNumber: download.episodeNumber,
+        watchedAt: DateTime.now(),
+        posterPath: posterPath,
+      ),
+    );
+  }
+
   /// Drops the title's synced row, mirroring the streaming rule that a
   /// finished title leaves Continue Watching. Tombstoning (not deleting)
   /// is what carries the removal to the other devices.
@@ -382,6 +419,7 @@ class _OfflinePlayerScreenState extends State<OfflinePlayerScreen> {
         _wellnessTracker.pause();
         unawaited(_settings.clearOfflineResumePosition(widget.download.id));
         unawaited(_clearSyncedRow());
+        unawaited(_recordHistory());
         unawaited(_persistWellnessSession(syncImmediately: true));
       default:
         break;

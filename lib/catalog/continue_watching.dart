@@ -6,6 +6,7 @@ import 'details_controller.dart';
 import 'home_feed_controller.dart';
 import 'media_item.dart';
 import 'up_next.dart';
+import 'watch_history.dart';
 
 /// The Continue Watching row: movies part way through and each series at its
 /// latest episode, newest first, narrowed to [filter].
@@ -15,10 +16,16 @@ import 'up_next.dart';
 /// episode, newest first, so only a series' first row counts. Movies within
 /// [ResumePoint.finishedWithin] of the end are left out; the player drops
 /// most of those itself.
+///
+/// Finished titles ([history]) sit below the ones in progress, newest
+/// first, one card per series — the newest finished episode. A series
+/// already here at its episode in progress or its next episode does not
+/// also show the finished one before it.
 List<MediaItem> continueWatchingItems({
   required List<RecentMovie> movies,
   required List<RecentEpisode> episodes,
   List<UpNext> upNext = const <UpNext>[],
+  List<WatchHistoryEntry> history = const <WatchHistoryEntry>[],
   HomeFilter filter = HomeFilter.all,
   int limit = 16,
 }) {
@@ -63,7 +70,37 @@ List<MediaItem> continueWatchingItems({
     final byTime = b.$1.compareTo(a.$1);
     return byTime != 0 ? byTime : a.$2.compareTo(b.$2);
   });
-  return entries.map((entry) => entry.$3).take(limit).toList(growable: false);
+  final items = entries.map((entry) => entry.$3).toList();
+  if (history.isNotEmpty) {
+    final coveredMovies = <int>{
+      for (final item in items)
+        if (item.kind == MediaKind.movie) item.id,
+    };
+    final coveredSeries = <int>{
+      for (final item in items)
+        if (item.kind == MediaKind.series) item.id,
+    };
+    // Newest first, whatever order the list arrived in.
+    final finished = history.toList(growable: false)
+      ..sort((a, b) => b.watchedAt.compareTo(a.watchedAt));
+    for (final entry in finished) {
+      if (entry.kind == WatchHistoryKind.movie) {
+        if (!filter.shows(MediaKind.movie) ||
+            coveredMovies.contains(entry.contentId)) {
+          continue;
+        }
+        coveredMovies.add(entry.contentId);
+      } else {
+        if (!filter.shows(MediaKind.series) ||
+            coveredSeries.contains(entry.contentId)) {
+          continue;
+        }
+        coveredSeries.add(entry.contentId);
+      }
+      items.add(MediaItem.fromWatchHistory(entry));
+    }
+  }
+  return items.take(limit).toList(growable: false);
 }
 
 /// When a recently watched row was last played: the local time the player
@@ -80,6 +117,7 @@ DateTime? lastWatchedItem(MediaItem item) {
   if (item.recentEpisode case final episode?) {
     return lastWatched(episode.dateTime, episode.updatedAtUtc);
   }
+  if (item.finishedHistory case final finished?) return finished.watchedAt;
   return item.upNext?.watchedAt;
 }
 
@@ -166,6 +204,14 @@ Future<Future<void> Function()> removeFromContinueWatching(
   RecentProvider recent,
   MediaItem item,
 ) async {
+  // A finished title has no recently watched row to tombstone: forgetting
+  // its history entry takes it off the row. Undo puts it back on top.
+  if (item.finishedHistory case final entry?) {
+    final removed = await recent.removeHistory(entry);
+    return () async {
+      if (removed) await recent.recordHistory(entry);
+    };
+  }
   if (item.kind == MediaKind.movie) {
     final rows = recent.movies
         .where((movie) => movie.id == item.id)

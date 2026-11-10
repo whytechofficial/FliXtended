@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:better_player_plus/better_player_plus.dart';
 import 'package:better_player_plus/src/video_player/video_player.dart';
 import 'package:flixquest/catalog/up_next.dart';
+import 'package:flixquest/catalog/watch_history.dart';
 import 'package:flixquest/controllers/recently_watched_database_controller.dart';
 import 'package:flixquest/models/movie_stream_metadata.dart';
 import 'package:flixquest/models/recently_watched.dart';
@@ -129,6 +130,13 @@ class _Recent extends ChangeNotifier implements RecentProvider {
   }
 
   @override
+  Future<void> recordHistory(WatchHistoryEntry entry) async {
+    calls.add(
+      'history ${entry.kind.name} ${entry.contentId}',
+    );
+  }
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -247,6 +255,7 @@ void main() {
             if (elapsed <= 85) '${exists ? 'update' : 'add'} $kind',
             if (elapsed > 85 && exists) 'delete $kind',
             if (elapsed > 85 && !movie) 'up next 2',
+            if (elapsed > 85) 'history ${movie ? 'movie' : 'series'} 1',
           ]);
           if (elapsed <= 85) {
             expect(movie ? recent.movie?.elapsed : recent.episode?.elapsed,
@@ -305,6 +314,9 @@ void main() {
     episodes.contains.complete(true);
     await tester.pump();
     await pending;
-    expect(recent.calls, ['delete episode', 'clear up next']);
+    expect(
+      recent.calls,
+      ['delete episode', 'clear up next', 'history series 1'],
+    );
   });
 }

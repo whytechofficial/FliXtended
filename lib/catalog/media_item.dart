@@ -1,6 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 import '../models/movie.dart';
 import 'up_next.dart';
+import 'watch_history.dart';
 import '../models/recently_watched.dart';
 import '../models/tv.dart';
 
@@ -24,6 +25,7 @@ class MediaItem {
     this.recentMovie,
     this.recentEpisode,
     this.upNext,
+    this.finishedHistory,
   });
 
   factory MediaItem.fromMovie(Movie movie) {
@@ -106,6 +108,46 @@ class MediaItem {
     );
   }
 
+  /// A title the viewer finished: full progress, and a tap opens its
+  /// details page rather than resuming at the end of the video.
+  factory MediaItem.fromWatchHistory(WatchHistoryEntry entry) {
+    final isMovie = entry.kind == WatchHistoryKind.movie;
+    return MediaItem(
+      kind: isMovie ? MediaKind.movie : MediaKind.series,
+      id: entry.contentId,
+      title: entry.title.isEmpty
+          ? tr(isMovie ? 'tv_untitled_movie' : 'tv_untitled_series')
+          : entry.title,
+      overview: '',
+      posterPath: entry.posterPath,
+      backdropPath: entry.backdropPath,
+      rating: null,
+      releaseDate: null,
+      progress: 1,
+      progressLabel: tr('watched'),
+      stableKey: 'history:${entry.key}',
+      movie: isMovie
+          ? Movie(
+              id: entry.contentId,
+              title: entry.title,
+              originalTitle: entry.title,
+              posterPath: entry.posterPath,
+              backdropPath: entry.backdropPath,
+            )
+          : null,
+      series: isMovie
+          ? null
+          : TV(
+              id: entry.contentId,
+              name: entry.title,
+              originalName: entry.title,
+              posterPath: entry.posterPath,
+              backdropPath: entry.backdropPath,
+            ),
+      finishedHistory: entry,
+    );
+  }
+
   factory MediaItem.fromRecentEpisode(RecentEpisode recent) {
     final series = TV(
       id: recent.seriesId,
@@ -152,6 +194,9 @@ class MediaItem {
 
   /// Set when this is a series' next episode rather than one in progress.
   final UpNext? upNext;
+
+  /// Set when this is a title the viewer finished.
+  final WatchHistoryEntry? finishedHistory;
 
   String get stableId => stableKey ?? '${kind.name}:$id';
 

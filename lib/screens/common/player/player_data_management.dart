@@ -4,6 +4,7 @@ import 'package:flixquest/models/tv_stream_metadata.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../catalog/up_next.dart';
+import '../../../catalog/watch_history.dart';
 import '../../../constants/app_constants.dart';
 import '../../../controllers/recently_watched_database_controller.dart';
 import '../../../functions/function.dart';
@@ -73,6 +74,16 @@ class PlayerDataManagement {
         await prv.deleteMovie(rMov.id!);
       }
       // Don't add to recents if already completed
+      // The finish still leaves a trace: the title goes to Watch history.
+      await prv.recordHistory(
+        WatchHistoryEntry.movie(
+          contentId: rMov.id!,
+          title: rMov.title ?? '',
+          watchedAt: DateTime.now(),
+          posterPath: rMov.posterPath,
+          backdropPath: rMov.backdropPath,
+        ),
+      );
     } else {
       // If completion <= 85%, add or update
       if (!isBookmarked) {
@@ -149,6 +160,19 @@ class PlayerDataManagement {
           ? await prv.clearUpNext(rEpisode.seriesId!)
           : await prv.recordUpNext(next);
       // Don't add to recents if already completed
+      // The finish still leaves a trace: the episode goes to Watch history.
+      await prv.recordHistory(
+        WatchHistoryEntry.episode(
+          contentId: rEpisode.seriesId!,
+          title: rEpisode.seriesName ?? '',
+          episodeName: rEpisode.episodeName,
+          seasonNumber: rEpisode.seasonNum,
+          episodeNumber: rEpisode.episodeNum,
+          watchedAt: DateTime.now(),
+          posterPath: rEpisode.posterPath,
+          backdropPath: rEpisode.backdropPath,
+        ),
+      );
     } else {
       // If completion <= 85%, add or update
       if (!isBookmarked) {

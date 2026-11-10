@@ -19,8 +19,16 @@ import '../playback.dart';
 import 'media_art.dart';
 import 'pill_button.dart';
 
-/// "S2:E4 · 23m left", "S2:E5 · Next episode", or "1h 04m left".
+/// "S2:E4 · 23m left", "S2:E5 · Next episode", "S2:E6 · Watched", or
+/// "1h 04m left".
 String continueSubtitle(MediaItem item) {
+  final finished = item.finishedHistory;
+  if (finished != null) {
+    return <String>[
+      if (finished.label case final label?) label,
+      tr('watched'),
+    ].join('  ·  ');
+  }
   final next = item.upNext;
   if (next != null) return '${next.label}  ·  ${tr('next_episode')}';
   final remaining =
@@ -204,7 +212,7 @@ class _ContinueSheet extends StatelessWidget {
                 ],
               ),
             ),
-            if (canPlay)
+            if (canPlay && item.finishedHistory == null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                 child: PlaybackAction(
@@ -222,6 +230,21 @@ class _ContinueSheet extends StatelessWidget {
                     label: continueAction(item),
                     onPressed: start,
                   ),
+                ),
+              ),
+            // A finished title has nothing to resume: its main action
+            // opens the details page, where Play starts it over.
+            if (item.finishedHistory != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: PillButton(
+                  primary: true,
+                  icon: PhosphorIcons.info(),
+                  label: tr('details'),
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    MobilePlayback.openDetails(host, item);
+                  },
                 ),
               ),
             if (item.kind == MediaKind.series && canPlay)

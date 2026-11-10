@@ -180,8 +180,13 @@ class ContinueCard extends StatelessWidget {
     final accent = Theme.of(context).colorScheme.primary;
     final progress = (item.progress ?? 0).clamp(0.0, 1.0);
     final subtitle = continueSubtitle(item);
+    // A finished title opens its details page: there is nothing left to
+    // resume, and playing it would restart at the end of the video.
+    final finished = item.finishedHistory != null;
     return PlaybackAction(
-      onStart: () => MobilePlayback.play(context, item),
+      onStart: finished
+          ? () => MobilePlayback.openDetails(context, item)
+          : () => MobilePlayback.play(context, item),
       builder: (context, busy, start) => _buildCard(
         context,
         palette,

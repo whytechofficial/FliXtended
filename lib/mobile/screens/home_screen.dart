@@ -214,6 +214,7 @@ class _HomeScreenState extends State<HomeScreen>
       movies: recent.movies,
       episodes: recent.episodes,
       upNext: recent.upNext,
+      history: recent.history,
       filter: _filter,
     );
   }

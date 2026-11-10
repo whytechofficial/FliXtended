@@ -33,10 +33,13 @@ import '../../screens/user/edit_profile.dart';
 import '../../screens/wellness/wellness_screen.dart';
 import '../../services/auth_navigation_service.dart';
 import '../../services/flixquest_auth_service.dart';
+import '../playback.dart';
 import '../widgets/list_cards.dart';
+import '../widgets/media_art.dart';
 import '../widgets/media_rows.dart';
 import '../widgets/page_kit.dart';
 import '../widgets/pill_button.dart';
+import '../widgets/poster_card.dart';
 import '../widgets/section_header.dart';
 
 /// The phone library and account tab. Local media is useful immediately and
@@ -106,7 +109,11 @@ class _MyFlixQuestScreenState extends State<MyFlixQuestScreen> {
       movies: recent.movies,
       episodes: recent.episodes,
       upNext: recent.upNext,
+      history: recent.history,
     );
+    final historyItems = recent.history
+        .map(MediaItem.fromWatchHistory)
+        .toList(growable: false);
     final saved = <MediaItem>[
       ...bookmarks.movies.map(MediaItem.fromMovie),
       ...bookmarks.tvShows.map(MediaItem.fromSeries),
@@ -149,6 +156,11 @@ class _MyFlixQuestScreenState extends State<MyFlixQuestScreen> {
                 title: tr('continue_watching'),
                 items: continueWatching,
               ),
+            ],
+            if (historyItems.isNotEmpty) ...<Widget>[
+              const SizedBox(height: AppSpace.xxl),
+              SectionHeader(title: tr('watch_history')),
+              _WatchHistoryList(items: historyItems),
             ],
             if (saved.isNotEmpty) ...<Widget>[
               const SizedBox(height: AppSpace.xxl),
@@ -372,6 +384,119 @@ class _MyFlixQuestScreenState extends State<MyFlixQuestScreen> {
   void _push(Widget page) {
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(builder: (_) => page),
+    );
+  }
+}
+
+/// The finished titles, newest first: a small poster, the title, and the
+/// episode and the day it was finished. Tapping one opens its details page
+/// rather than resuming at the end of the video.
+class _WatchHistoryList extends StatelessWidget {
+  const _WatchHistoryList({required this.items});
+
+  final List<MediaItem> items;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: AppSpace.gutter(context)),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          for (var i = 0; i < items.length; i++) ...<Widget>[
+            if (i > 0) const SizedBox(height: AppSpace.md),
+            _WatchHistoryRow(item: items[i]),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _WatchHistoryRow extends StatelessWidget {
+  const _WatchHistoryRow({required this.item});
+
+  final MediaItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    final finished = item.finishedHistory;
+    final when = finished == null
+        ? ''
+        : DateFormat.yMMMd().format(finished.watchedAt);
+    final season = finished?.seasonNumber;
+    final episode = finished?.episodeNumber;
+    final subtitle = <String>[
+      if (season != null && episode != null) 'S$season E$episode',
+      if (when.isNotEmpty) when,
+    ].join('  ·  ');
+    return Pressable(
+      semanticLabel: '${item.title}, $subtitle',
+      onTap: () => MobilePlayback.openDetails(context, item),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          SizedBox(
+            width: 56,
+            height: 84,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadii.card),
+              child: MediaArt(
+                item: item,
+                path: item.posterPath,
+                width: 56,
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpace.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                const SizedBox(height: 4),
+                Text(
+                  item.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.cardTitle.copyWith(
+                    color: palette.foreground,
+                    fontSize: 14,
+                  ),
+                ),
+                if (subtitle.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.metadata.copyWith(
+                      color: palette.mutedText,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 2),
+                Row(
+                  children: <Widget>[
+                    Icon(
+                      PhosphorIcons.checkCircle(PhosphorIconsStyle.fill),
+                      size: 14,
+                      color: palette.mutedText,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      tr('watched'),
+                      style: AppType.metadata.copyWith(
+                        color: palette.mutedText,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

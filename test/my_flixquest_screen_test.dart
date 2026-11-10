@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flixquest/catalog/media_item.dart';
 import 'package:flixquest/catalog/up_next.dart';
+import 'package:flixquest/catalog/watch_history.dart';
 import 'package:flixquest/constants/app_constants.dart';
 import 'package:flixquest/constants/theme_data.dart';
 import 'package:flixquest/controllers/named_lists_controller.dart';
@@ -29,7 +30,10 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeRecent extends ChangeNotifier implements RecentProvider {
-  _FakeRecent({this.movies = const <RecentMovie>[]});
+  _FakeRecent({
+    this.movies = const <RecentMovie>[],
+    this.history = const <WatchHistoryEntry>[],
+  });
 
   @override
   final List<RecentMovie> movies;
@@ -37,6 +41,8 @@ class _FakeRecent extends ChangeNotifier implements RecentProvider {
   final List<RecentEpisode> episodes = <RecentEpisode>[];
   @override
   final List<UpNext> upNext = <UpNext>[];
+  @override
+  final List<WatchHistoryEntry> history;
 
   @override
   Future<void> fetchMovies() async {}
@@ -178,6 +184,7 @@ Future<void> _pump(
   WidgetTester tester, {
   List<OfflineDownload> downloads = const [],
   List<RecentMovie> recent = const [],
+  List<WatchHistoryEntry> history = const [],
   List<Movie> saved = const [],
 }) async {
   dotenv.testLoad(fileInput: 'FLIXQUEST_API_URL=https://example.com');
@@ -193,7 +200,7 @@ Future<void> _pump(
         ChangeNotifierProvider(create: (_) => SettingsProvider()),
         ChangeNotifierProvider(create: (_) => AppDependencyProvider()),
         ChangeNotifierProvider<RecentProvider>.value(
-          value: _FakeRecent(movies: recent),
+          value: _FakeRecent(movies: recent, history: history),
         ),
         ChangeNotifierProvider<BookmarkProvider>.value(
           value: _FakeBookmarks(movies: saved),
@@ -251,6 +258,29 @@ void main() {
       find.byType(LinearProgressIndicator),
     );
     expect(bars.every((bar) => bar.value != null), isTrue);
+  });
+
+  testWidgets('finished titles appear under Watch history',
+      (tester) async {
+    await _pump(
+      tester,
+      history: <WatchHistoryEntry>[
+        WatchHistoryEntry.episode(
+          contentId: 7,
+          title: 'Series 7',
+          episodeName: 'Six',
+          seasonNumber: 2,
+          episodeNumber: 6,
+          watchedAt: DateTime(2026, 11, 10),
+          posterPath: '/p.jpg',
+        ),
+      ],
+    );
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('watch_history'), findsOneWidget);
+    expect(find.text('Series 7'), findsWidgets);
+    expect(find.text('S2 E6  ·  Nov 10, 2026'), findsOneWidget);
   });
 
   testWidgets('sections and account rows appear in the guide order',

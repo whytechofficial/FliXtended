@@ -2,6 +2,7 @@ import 'package:flixquest/catalog/home_feed_controller.dart';
 import 'package:flixquest/catalog/home_hero.dart';
 import 'package:flixquest/catalog/media_item.dart';
 import 'package:flixquest/catalog/up_next.dart';
+import 'package:flixquest/catalog/watch_history.dart';
 import 'package:flixquest/constants/app_constants.dart';
 import 'package:flixquest/constants/theme_data.dart';
 import 'package:flixquest/mobile/screens/home_screen.dart';
@@ -102,6 +103,8 @@ class _FakeRecent extends ChangeNotifier implements RecentProvider {
   final List<RecentEpisode> episodes = <RecentEpisode>[];
   @override
   final List<UpNext> upNext;
+  @override
+  final List<WatchHistoryEntry> history = <WatchHistoryEntry>[];
 
   @override
   Future<void> deleteMovie(int id) async {

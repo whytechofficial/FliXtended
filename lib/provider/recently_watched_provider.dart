@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../catalog/up_next.dart';
+import '../catalog/watch_history.dart';
 import '../constants/app_constants.dart';
 import '../controllers/recently_watched_database_controller.dart';
 import '../models/recently_watched.dart';
 import '../services/recently_watched_sync_service.dart';
 
 class RecentProvider extends ChangeNotifier {
-  RecentProvider({UpNextStore? upNextStore}) : _upNextStore = upNextStore {
+  RecentProvider({UpNextStore? upNextStore, WatchHistoryStore? historyStore})
+      : _upNextStore = upNextStore,
+        _historyStore = historyStore {
     // Guarded: sync service requires Firebase; skip if unavailable.
     try {
       RecentlyWatchedSyncService.instance.statusNotifier
@@ -30,12 +33,23 @@ class RecentProvider extends ChangeNotifier {
   final UpNextStore? _upNextStore;
   UpNextBook? _upNextBook;
 
+  final WatchHistoryStore? _historyStore;
+  WatchHistoryBook? _historyBook;
+
   /// The most series [upNext] remembers; the oldest go first.
   static const upNextLimit = 50;
+
+  /// The most titles [history] remembers; the oldest go first.
+  static const historyLimit = 50;
 
   UpNextBook get _book => _upNextBook ??= UpNextBook(
         store: _upNextStore ?? _defaultStore(),
         limit: upNextLimit,
+      );
+
+  WatchHistoryBook get _history => _historyBook ??= WatchHistoryBook(
+        store: _historyStore ?? _defaultHistoryStore(),
+        limit: historyLimit,
       );
 
   static UpNextStore? _defaultStore() {
@@ -47,9 +61,37 @@ class RecentProvider extends ChangeNotifier {
     }
   }
 
+  static WatchHistoryStore? _defaultHistoryStore() {
+    try {
+      return WatchHistoryStore(sharedPrefsSingleton);
+    } catch (_) {
+      // Preferences aren't ready: keep them in memory.
+      return null;
+    }
+  }
+
   /// For each series whose latest episode was finished, the one after it.
   /// Kept on this device only.
   List<UpNext> get upNext => _book.entries;
+
+  /// The finished titles, newest first. Kept on this device only.
+  List<WatchHistoryEntry> get history => _history.entries;
+
+  /// Remembers [entry] as a finished title, newest first.
+  Future<void> recordHistory(WatchHistoryEntry entry) async {
+    final saved = _history.record(entry);
+    notifyListeners();
+    await saved;
+  }
+
+  /// Forgets [entry]'s finished title; whether there was one.
+  Future<bool> removeHistory(WatchHistoryEntry entry) async {
+    if (await _history.remove(entry)) {
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
 
   /// A finished merge may have pulled progress from another device, so reload
   /// both lists to show it.
