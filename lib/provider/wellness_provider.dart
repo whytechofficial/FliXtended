@@ -62,6 +62,10 @@ class WellnessProvider extends ChangeNotifier {
         period: WellnessPeriod.forRange(_range, DateTime.now()).previous(),
       );
 
+  /// The all-time streak over every recorded session, not the selected
+  /// range, so the best streak is never cut off by the range picker.
+  ViewingStreak get streak => ViewingStreak.fromSessions(_sessions);
+
   Future<void> initialize() async {
     final prefs = await SharedPreferences.getInstance();
     _deviceId = prefs.getString(_deviceIdKey) ?? _newDeviceId();
@@ -180,7 +184,11 @@ class WellnessProvider extends ChangeNotifier {
       0,
       (total, segment) => total + segment.watchedMs,
     );
-    if (watchedMs < const Duration(seconds: 30).inMilliseconds) return;
+    // No minimum watch time here: the player already saves on the play
+    // event, so the session — and the streak day — exists as soon as
+    // playback starts. Watch-time metrics still only count sessions with
+    // 30s or more, through WellnessViewingSession.qualifies and the daily
+    // summaries, so a brief start never inflates watch time.
     final ownerAtWrite = _ownerId;
     final session = WellnessViewingSession(
       id: sessionId,

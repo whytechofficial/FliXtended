@@ -696,6 +696,8 @@
   "series_one": "सीरीज़",
   "categories": "श्रेणियाँ",
   "continue_watching": "देखना जारी रखें",
+  "watch_history": "देखने का इतिहास",
+  "watched": "देखा गया",
   "see_all": "सभी देखें",
   "new_releases": "नई रिलीज़",
   "top_10_today": "आज के टॉप 10",
@@ -1051,6 +1053,15 @@
     "other": "लगातार {} दिन"
   },
   "ins_longest_streak": "सबसे लंबी लकीर",
+  "ins_streak_title": "देखने की लकीर",
+  "ins_streak_start": "अपनी लकीर शुरू करने के लिए आज कुछ देखें",
+  "ins_streak_next": {
+    "one": "{m} दिन की लकीर तक {n} दिन और",
+    "other": "{m} दिन की लकीर तक {n} दिन और"
+  },
+  "ins_streak_next_today": "{m} दिन की लकीर तक पहुँचने के लिए आज देखें",
+  "ins_streak_milestone": "आपने {m} दिन की लकीर पूरी कर ली!",
+  "ins_streak_week": "पिछले 7 दिनों में से {n} दिन देखे",
   "ins_daily_semantics": "पिछले 14 दिनों का रोज़ का देखने का समय। 14 में से {n} दिन देखा गया।",
   "ins_last_14_active": "पिछले 14 दिन · {n} सक्रिय",
   "ins_peak_day": "अधिकतम {time}/दिन",

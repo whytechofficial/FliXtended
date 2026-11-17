@@ -1055,6 +1055,15 @@
     "other": "{} days in a row"
   },
   "ins_longest_streak": "longest streak",
+  "ins_streak_title": "Viewing streak",
+  "ins_streak_start": "Watch something today to start your streak",
+  "ins_streak_next": {
+    "one": "{n} more day to reach a {m}-day streak",
+    "other": "{n} more days to reach a {m}-day streak"
+  },
+  "ins_streak_next_today": "Watch today to reach a {m}-day streak",
+  "ins_streak_milestone": "You reached a {m}-day streak!",
+  "ins_streak_week": "{n} of the last 7 days had viewing",
   "ins_daily_semantics": "Daily watch time for the last 14 days. {n} of 14 days had viewing.",
   "ins_last_14_active": "Last 14 days · {n} active",
   "ins_peak_day": "Peak {time}/day",

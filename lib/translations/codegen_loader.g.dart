@@ -712,6 +712,8 @@ class CodegenLoader extends AssetLoader{
   "series_one": "مسلسل",
   "categories": "الفئات",
   "continue_watching": "متابعة المشاهدة",
+  "watch_history": "سجل المشاهدة",
+  "watched": "تمت مشاهدته",
   "see_all": "عرض الكل",
   "new_releases": "إصدارات جديدة",
   "top_10_today": "أفضل 10 اليوم",
@@ -1099,6 +1101,15 @@ class CodegenLoader extends AssetLoader{
     "other": "{} يوم متتالٍ"
   },
   "ins_longest_streak": "أطول سلسلة",
+  "ins_streak_title": "سلسلة المشاهدة",
+  "ins_streak_start": "شاهد شيئًا اليوم لتبدأ سلسلتك",
+  "ins_streak_next": {
+    "one": "بقي يوم واحد للوصول إلى سلسلة من {m} أيام",
+    "other": "بقي {n} أيام للوصول إلى سلسلة من {m} أيام"
+  },
+  "ins_streak_next_today": "شاهد اليوم للوصول إلى سلسلة من {m} أيام",
+  "ins_streak_milestone": "وصلت إلى سلسلة مشاهدة من {m} أيام!",
+  "ins_streak_week": "{n} من آخر 7 أيام كان فيها مشاهدة",
   "ins_daily_semantics": "وقت المشاهدة اليومي لآخر 14 يومًا. شهد {n} من 14 يومًا مشاهدة.",
   "ins_last_14_active": "آخر 14 يومًا · {n} نشطة",
   "ins_peak_day": "الذروة {time}/يوم",
@@ -2974,6 +2985,8 @@ static const Map<String,dynamic> _en = {
   "series_one": "Series",
   "categories": "Categories",
   "continue_watching": "Continue Watching",
+  "watch_history": "Watch history",
+  "watched": "Watched",
   "see_all": "See all",
   "new_releases": "New releases",
   "top_10_today": "Top 10 today",
@@ -3331,6 +3344,15 @@ static const Map<String,dynamic> _en = {
     "other": "{} days in a row"
   },
   "ins_longest_streak": "longest streak",
+  "ins_streak_title": "Viewing streak",
+  "ins_streak_start": "Watch something today to start your streak",
+  "ins_streak_next": {
+    "one": "{n} more day to reach a {m}-day streak",
+    "other": "{n} more days to reach a {m}-day streak"
+  },
+  "ins_streak_next_today": "Watch today to reach a {m}-day streak",
+  "ins_streak_milestone": "You reached a {m}-day streak!",
+  "ins_streak_week": "{n} of the last 7 days had viewing",
   "ins_daily_semantics": "Daily watch time for the last 14 days. {n} of 14 days had viewing.",
   "ins_last_14_active": "Last 14 days · {n} active",
   "ins_peak_day": "Peak {time}/day",
@@ -5161,6 +5183,8 @@ static const Map<String,dynamic> _es = {
   "series_one": "Serie",
   "categories": "Categorías",
   "continue_watching": "Seguir viendo",
+  "watch_history": "Historial de visualización",
+  "watched": "Visto",
   "see_all": "Ver todo",
   "new_releases": "Estrenos",
   "top_10_today": "Top 10 de hoy",
@@ -5516,6 +5540,15 @@ static const Map<String,dynamic> _es = {
     "other": "{} días seguidos"
   },
   "ins_longest_streak": "racha más larga",
+  "ins_streak_title": "Racha de visionado",
+  "ins_streak_start": "Mira algo hoy para empezar tu racha",
+  "ins_streak_next": {
+    "one": "Falta {n} día para una racha de {m} días",
+    "other": "Faltan {n} días para una racha de {m} días"
+  },
+  "ins_streak_next_today": "Mira hoy para llegar a una racha de {m} días",
+  "ins_streak_milestone": "¡Lograste una racha de {m} días!",
+  "ins_streak_week": "{n} de los últimos 7 días con visionado",
   "ins_daily_semantics": "Tiempo visto al día en los últimos 14 días. {n} de 14 días con visualización.",
   "ins_last_14_active": "Últimos 14 días · {n} activos",
   "ins_peak_day": "Máximo {time}/día",
@@ -7336,6 +7369,8 @@ static const Map<String,dynamic> _fr = {
   "series_one": "Série",
   "categories": "Catégories",
   "continue_watching": "Reprendre la lecture",
+  "watch_history": "Historique de visionnage",
+  "watched": "Regardé",
   "see_all": "Tout voir",
   "new_releases": "Nouvelles sorties",
   "top_10_today": "Top 10 du jour",
@@ -7704,6 +7739,15 @@ static const Map<String,dynamic> _fr = {
     "other": "{} jours d'affilée"
   },
   "ins_longest_streak": "plus longue série",
+  "ins_streak_title": "Série de visionnage",
+  "ins_streak_start": "Regardez quelque chose aujourd'hui pour lancer votre série",
+  "ins_streak_next": {
+    "one": "Plus que {n} jour pour atteindre une série de {m} jours",
+    "other": "Plus que {n} jours pour atteindre une série de {m} jours"
+  },
+  "ins_streak_next_today": "Regardez aujourd'hui pour atteindre une série de {m} jours",
+  "ins_streak_milestone": "Vous avez atteint une série de {m} jours !",
+  "ins_streak_week": "{n} des 7 derniers jours avec visionnage",
   "ins_daily_semantics": "Temps de visionnage quotidien des 14 derniers jours. {n} jours sur 14 avec du visionnage.",
   "ins_last_14_active": "14 derniers jours · {n} actifs",
   "ins_peak_day": "Pic {time}/jour",
@@ -9535,6 +9579,8 @@ static const Map<String,dynamic> _hi = {
   "series_one": "सीरीज़",
   "categories": "श्रेणियाँ",
   "continue_watching": "देखना जारी रखें",
+  "watch_history": "देखने का इतिहास",
+  "watched": "देखा गया",
   "see_all": "सभी देखें",
   "new_releases": "नई रिलीज़",
   "top_10_today": "आज के टॉप 10",
@@ -9890,6 +9936,15 @@ static const Map<String,dynamic> _hi = {
     "other": "लगातार {} दिन"
   },
   "ins_longest_streak": "सबसे लंबी लकीर",
+  "ins_streak_title": "देखने की लकीर",
+  "ins_streak_start": "अपनी लकीर शुरू करने के लिए आज कुछ देखें",
+  "ins_streak_next": {
+    "one": "{m} दिन की लकीर तक {n} दिन और",
+    "other": "{m} दिन की लकीर तक {n} दिन और"
+  },
+  "ins_streak_next_today": "{m} दिन की लकीर तक पहुँचने के लिए आज देखें",
+  "ins_streak_milestone": "आपने {m} दिन की लकीर पूरी कर ली!",
+  "ins_streak_week": "पिछले 7 दिनों में से {n} दिन देखे",
   "ins_daily_semantics": "पिछले 14 दिनों का रोज़ का देखने का समय। 14 में से {n} दिन देखा गया।",
   "ins_last_14_active": "पिछले 14 दिन · {n} सक्रिय",
   "ins_peak_day": "अधिकतम {time}/दिन",
@@ -11710,6 +11765,8 @@ static const Map<String,dynamic> _it = {
   "series_one": "Serie",
   "categories": "Categorie",
   "continue_watching": "Continua a guardare",
+  "watch_history": "Cronologia visualizzazioni",
+  "watched": "Guardato",
   "see_all": "Vedi tutti",
   "new_releases": "Nuove uscite",
   "top_10_today": "Top 10 di oggi",
@@ -12078,6 +12135,15 @@ static const Map<String,dynamic> _it = {
     "other": "{} giorni di fila"
   },
   "ins_longest_streak": "serie più lunga",
+  "ins_streak_title": "Serie di visione",
+  "ins_streak_start": "Guarda qualcosa oggi per iniziare la tua serie",
+  "ins_streak_next": {
+    "one": "Ancora {n} giorno per una serie di {m} giorni",
+    "other": "Ancora {n} giorni per una serie di {m} giorni"
+  },
+  "ins_streak_next_today": "Guarda oggi per raggiungere una serie di {m} giorni",
+  "ins_streak_milestone": "Hai raggiunto una serie di {m} giorni!",
+  "ins_streak_week": "{n} degli ultimi 7 giorni con visione",
   "ins_daily_semantics": "Tempo di visione giornaliero degli ultimi 14 giorni. In {n} giorni su 14 hai guardato qualcosa.",
   "ins_last_14_active": "Ultimi 14 giorni · {n} attivi",
   "ins_peak_day": "Picco {time}/giorno",

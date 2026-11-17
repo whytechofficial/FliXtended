@@ -525,6 +525,158 @@ void main() {
       expect(unmeasured.toCloudMap().containsKey('networkBytes'), isFalse);
     });
   });
+
+  group('ViewingStreak', () {
+    test('counts a day as soon as playback starts, with no watch time', () {
+      final streak = ViewingStreak.fromSessions(
+        <WellnessViewingSession>[
+          for (final day in [20, 21, 22])
+            _session(
+              id: 'day-$day',
+              contentId: 'c-$day',
+              title: 'Day $day',
+              // Started and stopped at once: nothing watched yet, but the
+              // day still counts.
+              start: DateTime.utc(2026, 8, day, 20),
+              end: DateTime.utc(2026, 8, day, 20),
+            ),
+        ],
+        now: DateTime(2026, 8, 22, 21),
+      );
+
+      expect(streak.current, 3);
+      expect(streak.best, 3);
+    });
+
+    test('measures the current run and the best run over a gap', () {
+      final streak = ViewingStreak.fromSessions(
+        <WellnessViewingSession>[
+          for (final day in [17, 18, 19, 22, 23])
+            _session(
+              id: 'day-$day',
+              contentId: 'c-$day',
+              title: 'Day $day',
+              start: DateTime.utc(2026, 8, day, 20),
+              end: DateTime.utc(2026, 8, day, 21),
+            ),
+        ],
+        now: DateTime(2026, 8, 23, 21),
+      );
+
+      expect(streak.current, 2);
+      expect(streak.best, 3);
+    });
+
+    test('keeps yesterday alive but drops the streak after a missed day', () {
+      final sessions = <WellnessViewingSession>[
+        for (final day in [21, 22])
+          _session(
+            id: 'day-$day',
+            contentId: 'c-$day',
+            title: 'Day $day',
+            start: DateTime.utc(2026, 8, day, 20),
+            end: DateTime.utc(2026, 8, day, 21),
+          ),
+      ];
+
+      expect(
+        ViewingStreak.fromSessions(sessions, now: DateTime(2026, 8, 23, 9))
+            .current,
+        2,
+      );
+      expect(
+        ViewingStreak.fromSessions(sessions, now: DateTime(2026, 8, 24, 9))
+            .current,
+        0,
+      );
+    });
+
+    test('ignores deleted sessions', () {
+      final streak = ViewingStreak.fromSessions(
+        <WellnessViewingSession>[
+          _session(
+            id: 'kept',
+            contentId: 'a',
+            title: 'Kept',
+            start: DateTime.utc(2026, 8, 22, 20),
+            end: DateTime.utc(2026, 8, 22, 21),
+          ),
+          _session(
+            id: 'deleted',
+            contentId: 'b',
+            title: 'Deleted',
+            start: DateTime.utc(2026, 8, 23, 20),
+            end: DateTime.utc(2026, 8, 23, 21),
+          ).copyWith(deletedAtUtc: DateTime.utc(2026, 8, 23, 22)),
+        ],
+        now: DateTime(2026, 8, 23, 21),
+      );
+
+      // Today has no live session, but yesterday still keeps the streak
+      // alive until the day is actually missed.
+      expect(streak.current, 1);
+      expect(streak.best, 1);
+    });
+
+    test('reports the 7-day strip and the next milestone', () {
+      final streak = ViewingStreak.fromSessions(
+        <WellnessViewingSession>[
+          for (final day in [17, 18, 19, 22, 23])
+            _session(
+              id: 'day-$day',
+              contentId: 'c-$day',
+              title: 'Day $day',
+              start: DateTime.utc(2026, 8, day, 20),
+              end: DateTime.utc(2026, 8, day, 21),
+            ),
+        ],
+        now: DateTime(2026, 8, 23, 21),
+      );
+
+      final week = streak.lastSevenDays;
+      expect(week, hasLength(7));
+      expect(week.first.$1, DateTime(2026, 8, 17));
+      expect(week.last.$1, DateTime(2026, 8, 23));
+      expect(week.where((day) => day.$2), hasLength(5));
+      expect(streak.nextMilestone, 3);
+      expect(streak.daysToNextMilestone, 1);
+      expect(streak.hitMilestone, isFalse);
+    });
+
+    test('celebrates landing on a milestone', () {
+      final streak = ViewingStreak.fromSessions(
+        <WellnessViewingSession>[
+          for (final day in [17, 18, 19, 20, 21, 22, 23])
+            _session(
+              id: 'day-$day',
+              contentId: 'c-$day',
+              title: 'Day $day',
+              start: DateTime.utc(2026, 8, day, 20),
+              end: DateTime.utc(2026, 8, day, 21),
+            ),
+        ],
+        now: DateTime(2026, 8, 23, 21),
+      );
+
+      expect(streak.current, 7);
+      expect(streak.hitMilestone, isTrue);
+      expect(streak.nextMilestone, 14);
+      expect(streak.daysToNextMilestone, 7);
+    });
+
+    test('is empty with no sessions', () {
+      final streak = ViewingStreak.fromSessions(
+        const <WellnessViewingSession>[],
+        now: DateTime(2026, 8, 23, 21),
+      );
+
+      expect(streak.current, 0);
+      expect(streak.best, 0);
+      expect(streak.isEmpty, isTrue);
+      expect(streak.nextMilestone, 3);
+      expect(streak.lastSevenDays.where((day) => day.$2), isEmpty);
+    });
+  });
 }
 
 WellnessViewingSession _session({

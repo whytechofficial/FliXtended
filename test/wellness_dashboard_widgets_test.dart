@@ -186,6 +186,69 @@ void main() {
     }
   }
 
+  testWidgets('streak card shows the run, the week and the next milestone',
+      (tester) async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final streak = ViewingStreak.fromSessions(
+      <WellnessViewingSession>[
+        for (var back = 0; back < 2; back++)
+          _streakSession(today.subtract(Duration(days: back))),
+      ],
+    );
+    await tester.pumpWidget(_app(InsightsStreakCard(streak: streak)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Viewing streak'), findsOneWidget);
+    expect(find.text('2 days in a row'), findsOneWidget);
+    expect(find.text('longest streak'), findsOneWidget);
+    expect(
+      find.text('1 more day to reach a 3-day streak'),
+      findsOneWidget,
+    );
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('streak card celebrates landing on a milestone',
+      (tester) async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final streak = ViewingStreak.fromSessions(
+      <WellnessViewingSession>[
+        for (var back = 0; back < 3; back++)
+          _streakSession(today.subtract(Duration(days: back))),
+      ],
+    );
+    await tester.pumpWidget(_app(InsightsStreakCard(streak: streak)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('3 days in a row'), findsOneWidget);
+    expect(find.text('You reached a 3-day streak!'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('streak card invites a first watch when there is no streak',
+      (tester) async {
+    final now = DateTime.now();
+    final streak = ViewingStreak(
+      days: const {},
+      current: 0,
+      best: 0,
+      today: DateTime(now.year, now.month, now.day),
+    );
+    await tester.pumpWidget(_app(InsightsStreakCard(streak: streak)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Viewing streak'), findsOneWidget);
+    expect(
+      find.text('Watch something today to start your streak'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('snapshot becomes three columns on a tablet', (tester) async {
     tester.view.physicalSize = const Size(900, 1000);
     tester.view.devicePixelRatio = 1;
@@ -301,6 +364,30 @@ WellnessInsights _sample({int? bytes = 1073741824}) {
           WellnessPeriod.forRange(WellnessRange.month, DateTime(2026, 9, 30)));
 }
 
+/// A one-hour session starting on [day] at 20:00 UTC, for streak tests.
+WellnessViewingSession _streakSession(DateTime day) {
+  final start = DateTime.utc(day.year, day.month, day.day, 20);
+  final end = start.add(const Duration(hours: 1));
+  return WellnessViewingSession(
+    id: 'streak-${day.toIso8601String()}',
+    ownerId: 'guest',
+    deviceId: 'device',
+    mediaType: WellnessMediaType.movie,
+    source: WellnessPlaybackSource.streaming,
+    contentId: 'streak',
+    title: 'Streak',
+    startedAtUtc: start,
+    endedAtUtc: end,
+    timezoneOffsetMinutes: 0,
+    watchedMs: const Duration(hours: 1).inMilliseconds,
+    durationMs: const Duration(hours: 1).inMilliseconds,
+    progressEndMs: const Duration(hours: 1).inMilliseconds,
+    completed: true,
+    segments: [WellnessPlaybackSegment(startedAtUtc: start, endedAtUtc: end)],
+    updatedAtUtc: end,
+  );
+}
+
 class _ReportProvider extends ChangeNotifier implements WellnessProvider {
   _ReportProvider(this.sessions);
 
@@ -321,6 +408,8 @@ class _ReportProvider extends ChangeNotifier implements WellnessProvider {
       period: WellnessPeriod.forRange(range, DateTime(2026, 9, 30)));
   @override
   WellnessInsights get previousInsights => WellnessInsights.empty();
+  @override
+  ViewingStreak get streak => ViewingStreak.fromSessions(sessions);
   @override
   Future<void> reload() async {}
   @override

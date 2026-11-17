@@ -700,6 +700,8 @@ abstract class  LocaleKeys {
   static const series_one = 'series_one';
   static const categories = 'categories';
   static const continue_watching = 'continue_watching';
+  static const watch_history = 'watch_history';
+  static const watched = 'watched';
   static const see_all = 'see_all';
   static const new_releases = 'new_releases';
   static const top_10_today = 'top_10_today';
@@ -1031,6 +1033,12 @@ abstract class  LocaleKeys {
   static const ins_no_streak = 'ins_no_streak';
   static const ins_streak_row = 'ins_streak_row';
   static const ins_longest_streak = 'ins_longest_streak';
+  static const ins_streak_title = 'ins_streak_title';
+  static const ins_streak_start = 'ins_streak_start';
+  static const ins_streak_next = 'ins_streak_next';
+  static const ins_streak_next_today = 'ins_streak_next_today';
+  static const ins_streak_milestone = 'ins_streak_milestone';
+  static const ins_streak_week = 'ins_streak_week';
   static const ins_daily_semantics = 'ins_daily_semantics';
   static const ins_last_14_active = 'ins_last_14_active';
   static const ins_peak_day = 'ins_peak_day';

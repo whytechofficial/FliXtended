@@ -696,6 +696,8 @@
   "series_one": "مسلسل",
   "categories": "الفئات",
   "continue_watching": "متابعة المشاهدة",
+  "watch_history": "سجل المشاهدة",
+  "watched": "تمت مشاهدته",
   "see_all": "عرض الكل",
   "new_releases": "إصدارات جديدة",
   "top_10_today": "أفضل 10 اليوم",
@@ -1083,6 +1085,15 @@
     "other": "{} يوم متتالٍ"
   },
   "ins_longest_streak": "أطول سلسلة",
+  "ins_streak_title": "سلسلة المشاهدة",
+  "ins_streak_start": "شاهد شيئًا اليوم لتبدأ سلسلتك",
+  "ins_streak_next": {
+    "one": "بقي يوم واحد للوصول إلى سلسلة من {m} أيام",
+    "other": "بقي {n} أيام للوصول إلى سلسلة من {m} أيام"
+  },
+  "ins_streak_next_today": "شاهد اليوم للوصول إلى سلسلة من {m} أيام",
+  "ins_streak_milestone": "وصلت إلى سلسلة مشاهدة من {m} أيام!",
+  "ins_streak_week": "{n} من آخر 7 أيام كان فيها مشاهدة",
   "ins_daily_semantics": "وقت المشاهدة اليومي لآخر 14 يومًا. شهد {n} من 14 يومًا مشاهدة.",
   "ins_last_14_active": "آخر 14 يومًا · {n} نشطة",
   "ins_peak_day": "الذروة {time}/يوم",

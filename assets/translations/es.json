@@ -696,6 +696,8 @@
   "series_one": "Serie",
   "categories": "Categorías",
   "continue_watching": "Seguir viendo",
+  "watch_history": "Historial de visualización",
+  "watched": "Visto",
   "see_all": "Ver todo",
   "new_releases": "Estrenos",
   "top_10_today": "Top 10 de hoy",
@@ -1051,6 +1053,15 @@
     "other": "{} días seguidos"
   },
   "ins_longest_streak": "racha más larga",
+  "ins_streak_title": "Racha de visionado",
+  "ins_streak_start": "Mira algo hoy para empezar tu racha",
+  "ins_streak_next": {
+    "one": "Falta {n} día para una racha de {m} días",
+    "other": "Faltan {n} días para una racha de {m} días"
+  },
+  "ins_streak_next_today": "Mira hoy para llegar a una racha de {m} días",
+  "ins_streak_milestone": "¡Lograste una racha de {m} días!",
+  "ins_streak_week": "{n} de los últimos 7 días con visionado",
   "ins_daily_semantics": "Tiempo visto al día en los últimos 14 días. {n} de 14 días con visualización.",
   "ins_last_14_active": "Últimos 14 días · {n} activos",
   "ins_peak_day": "Máximo {time}/día",

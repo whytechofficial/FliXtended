@@ -51,6 +51,10 @@ class _WellnessScreenState extends State<WellnessScreen> {
   Widget build(BuildContext context) {
     final wellness = context.watch<WellnessProvider>();
     final insights = wellness.insights;
+    // All-time, start-day streak: the card's numbers, and the ones the
+    // consistency panel and insight strip quote, so the screen never shows
+    // two different streaks.
+    final streak = wellness.streak;
     final hasRecapHistory = hasRecapWorthyHistory(wellness.sessions);
     final palette = AppPalette.of(context);
     return Scaffold(
@@ -114,6 +118,13 @@ class _WellnessScreenState extends State<WellnessScreen> {
                         ),
                         const SizedBox(height: 18),
                       ],
+                      // A day already counts on playback start, so a streak
+                      // can exist before any session qualifies for the
+                      // report above.
+                      if (streak.current > 0) ...[
+                        InsightsStreakCard(streak: streak),
+                        const SizedBox(height: 18),
+                      ],
                       _WellnessEmptyState(
                         hasHistory: hasRecapHistory,
                       ),
@@ -157,6 +168,8 @@ class _WellnessScreenState extends State<WellnessScreen> {
                         ]);
                       }),
                       const SizedBox(height: 18),
+                      InsightsStreakCard(streak: streak),
+                      const SizedBox(height: 18),
                       InsightsSnapshot(
                         insights: insights,
                         onTitles: () => _jumpToSection(_titlesSectionKey),
@@ -199,7 +212,7 @@ class _WellnessScreenState extends State<WellnessScreen> {
                         range: wellness.range,
                       ),
                       const SizedBox(height: 14),
-                      _ConsistencyPanel(insights: insights),
+                      _ConsistencyPanel(insights: insights, streak: streak),
                       const SizedBox(height: 14),
                       _MediaBreakdown(insights: insights),
                       const SizedBox(height: 34),
@@ -302,7 +315,7 @@ class _WellnessScreenState extends State<WellnessScreen> {
                       const SizedBox(height: 14),
                       _DayPartsPanel(insights: insights),
                       const SizedBox(height: 14),
-                      _InsightStrip(insights: insights),
+                      _InsightStrip(insights: insights, streak: streak),
                       const SizedBox(height: 34),
                       _SectionHeader(
                         key: _playbackSectionKey,
@@ -2230,9 +2243,12 @@ class _HistoryMeta extends StatelessWidget {
 }
 
 class _InsightStrip extends StatelessWidget {
-  const _InsightStrip({required this.insights});
+  const _InsightStrip({required this.insights, required this.streak});
 
   final WellnessInsights insights;
+
+  /// All-time streak, so the observation matches the streak card above.
+  final ViewingStreak streak;
 
   @override
   Widget build(BuildContext context) {
@@ -2240,14 +2256,14 @@ class _InsightStrip extends StatelessWidget {
     final peak = insights.peakHourOfWeek;
     final busiest = insights.busiestDay;
     final total = insights.totalWatchedMs;
-    final streak = insights.currentStreakDays();
+    final current = streak.current;
     final observations = <(IconData, String)>[
-      if (streak > 1)
+      if (current > 1)
         (
           PhosphorIcons.flame(),
           tr('ins_obs_streak', namedArgs: {
-            'n': '$streak',
-            'longest': '${insights.longestStreakDays}',
+            'n': '$current',
+            'longest': '${streak.best}',
           }),
         ),
       if (peak != null)
@@ -2803,15 +2819,18 @@ class _ValuesTable extends StatelessWidget {
 
 /// Streaks, active-day share, and the shape of the last two weeks.
 class _ConsistencyPanel extends StatelessWidget {
-  const _ConsistencyPanel({required this.insights});
+  const _ConsistencyPanel({required this.insights, required this.streak});
 
   final WellnessInsights insights;
+
+  /// All-time streak, so the numbers match the streak card above.
+  final ViewingStreak streak;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final surface = _insightSurface(context);
-    final current = insights.currentStreakDays();
+    final current = streak.current;
     final today = DateTime.now();
     final start = DateTime(today.year, today.month, today.day)
         .subtract(const Duration(days: 13));
@@ -2849,7 +2868,7 @@ class _ConsistencyPanel extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    '${insights.longestStreakDays}',
+                    '${streak.best}',
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w800,
                     ),

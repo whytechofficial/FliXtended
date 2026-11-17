@@ -405,6 +405,9 @@ class _OfflinePlayerScreenState extends State<OfflinePlayerScreen> {
     switch (event.betterPlayerEventType) {
       case BetterPlayerEventType.play:
         _wellnessTracker.play();
+        // The day counts as soon as playback starts, like the streaming
+        // player, which saves its session on the play event.
+        unawaited(_persistWellnessSession());
       case BetterPlayerEventType.pause:
         _wellnessTracker.pause();
         unawaited(_saveResumePosition());

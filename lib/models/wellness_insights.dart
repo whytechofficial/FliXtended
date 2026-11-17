@@ -603,6 +603,132 @@ class WellnessInsights {
       );
 }
 
+/// A viewing streak: consecutive local days with at least one playback
+/// start. A day counts as soon as playback starts — no minimum watch time —
+/// and the streak is computed over every recorded session, not the selected
+/// Insights range, so the best streak is never cut off by the range picker.
+/// Sessions sync across devices through the existing wellness sync, so the
+/// streak follows the account.
+class ViewingStreak {
+  const ViewingStreak({
+    required this.days,
+    required this.current,
+    required this.best,
+    required this.today,
+  });
+
+  /// Milestones worth celebrating, in days.
+  static const List<int> milestones = [3, 7, 14, 30, 60, 90, 180, 365];
+
+  factory ViewingStreak.fromSessions(
+    Iterable<WellnessViewingSession> sessions, {
+    DateTime? now,
+  }) {
+    final days = <DateTime>{
+      for (final session in sessions)
+        if (!session.isDeleted) _streakLocalDay(session),
+    };
+    final ordered = days.toList(growable: false)..sort();
+    final localNow = (now ?? DateTime.now()).toLocal();
+    final today = DateTime(localNow.year, localNow.month, localNow.day);
+    if (ordered.isEmpty) {
+      return ViewingStreak(
+        days: Set<DateTime>.unmodifiable(days),
+        current: 0,
+        best: 0,
+        today: today,
+      );
+    }
+    var best = 1;
+    var run = 1;
+    for (var i = 1; i < ordered.length; i++) {
+      if (ordered[i].difference(ordered[i - 1]).inDays == 1) {
+        run++;
+        if (run > best) best = run;
+      } else {
+        run = 1;
+      }
+    }
+    // A streak survives until the day is actually missed: a last active day
+    // of yesterday still counts.
+    final gap = today.difference(ordered.last).inDays;
+    var current = 0;
+    if (gap <= 1) {
+      current = 1;
+      for (var i = ordered.length - 1; i > 0; i--) {
+        if (ordered[i].difference(ordered[i - 1]).inDays == 1) {
+          current++;
+        } else {
+          break;
+        }
+      }
+    }
+    return ViewingStreak(
+      days: Set<DateTime>.unmodifiable(days),
+      current: current,
+      best: best,
+      today: today,
+    );
+  }
+
+  /// Local days with at least one playback start.
+  final Set<DateTime> days;
+
+  /// Consecutive active days ending today (or yesterday, while the streak
+  /// is still alive).
+  final int current;
+
+  /// Longest run of consecutive active days ever.
+  final int best;
+
+  /// Today, local time.
+  final DateTime today;
+
+  bool get isEmpty => days.isEmpty;
+
+  /// The next milestone above the current streak, or null once the longest
+  /// milestone is passed.
+  int? get nextMilestone {
+    for (final milestone in milestones) {
+      if (milestone > current) return milestone;
+    }
+    return null;
+  }
+
+  /// Days still to watch to reach [nextMilestone]; 0 when there is none.
+  int get daysToNextMilestone {
+    final milestone = nextMilestone;
+    return milestone == null ? 0 : milestone - current;
+  }
+
+  /// Whether [current] just landed on a milestone.
+  bool get hitMilestone => current > 0 && milestones.contains(current);
+
+  /// The last seven days ending today, oldest first, with whether each had
+  /// any playback start.
+  List<(DateTime day, bool active)> get lastSevenDays =>
+      List<(DateTime, bool)>.generate(
+        7,
+        (index) {
+          final day = today.subtract(Duration(days: 6 - index));
+          return (day, days.contains(day));
+        },
+        growable: false,
+      );
+
+  bool isActive(DateTime day) =>
+      days.contains(DateTime(day.year, day.month, day.day));
+}
+
+/// The local calendar day a session started on, from the offset recorded
+/// with it — the same day the daily summaries use.
+DateTime _streakLocalDay(WellnessViewingSession session) {
+  final local = session.startedAtUtc.add(
+    Duration(minutes: session.timezoneOffsetMinutes),
+  );
+  return DateTime(local.year, local.month, local.day);
+}
+
 /// Days the period covers for consistency metrics: the calendar span, cut off
 /// at the last recorded day so days that have not happened yet cannot count
 /// against a streak, and measured from the first recorded day when the period

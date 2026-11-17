@@ -117,6 +117,225 @@ class InsightsSnapshot extends StatelessWidget {
   }
 }
 
+/// The viewing streak: the current run, the best run, the last seven days,
+/// and the next milestone. Lavender leads, gold marks today and milestones —
+/// the FliXtended brand pair.
+class InsightsStreakCard extends StatelessWidget {
+  const InsightsStreakCard({required this.streak, super.key});
+
+  final ViewingStreak streak;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final palette = AppPalette.of(context);
+    final current = streak.current;
+    final week = streak.lastSevenDays;
+    final activeWeek = week.where((day) => day.$2).length;
+    final next = streak.nextMilestone;
+    return _ReportPanel(
+      title: tr('ins_streak_title'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: _streakLavender.withValues(alpha: .16),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  PhosphorIcons.flame(),
+                  size: 26,
+                  color: _streakLavender,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '$current',
+                      style: theme.textTheme.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    Text(
+                      current == 0
+                          ? tr('ins_streak_start')
+                          : plural('ins_streak_row', current),
+                      style: _muted(context),
+                    ),
+                  ],
+                ),
+              ),
+              // Narrow cap so the label can wrap instead of pushing the
+              // row past the screen on a small phone at large text.
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 76),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      '${streak.best}',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    Text(
+                      tr('ins_longest_streak'),
+                      style: _muted(context),
+                      textAlign: TextAlign.end,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          Semantics(
+            label: tr('ins_streak_week', namedArgs: {'n': '$activeWeek'}),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                // Seven dots must fit the panel at any width: shrink them
+                // before they can push the row past the screen.
+                final dot = (constraints.maxWidth / 7 - 4)
+                    .clamp(24.0, 36.0);
+                return Row(
+                  children: [
+                    for (final day in week)
+                      Expanded(
+                        child: Center(
+                          child: _StreakDayDot(
+                            day: day.$1,
+                            active: day.$2,
+                            isToday: day.$1 == streak.today,
+                            size: dot,
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+          if (streak.hitMilestone) ...[
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Icon(PhosphorIcons.trophy(),
+                    size: 16, color: _streakGold),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    tr('ins_streak_milestone',
+                        namedArgs: {'m': '$current'}),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: _streakGold,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ] else if (next != null) ...[
+            const SizedBox(height: 16),
+            Text(
+              streak.daysToNextMilestone == 1 &&
+                      !streak.isActive(streak.today)
+                  ? tr('ins_streak_next_today', namedArgs: {'m': '$next'})
+                  : plural(
+                      'ins_streak_next',
+                      streak.daysToNextMilestone,
+                      namedArgs: {
+                        'n': '${streak.daysToNextMilestone}',
+                        'm': '$next',
+                      },
+                    ),
+              style: _muted(context),
+            ),
+            const SizedBox(height: 8),
+            LinearProgressIndicator(
+              value: current / next,
+              minHeight: 5,
+              borderRadius: BorderRadius.circular(99),
+              color: _streakLavender,
+              backgroundColor: palette.idleFill,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// One day of the streak strip: a filled lavender dot with the weekday
+/// letter when anything was watched, a gold ring around today.
+class _StreakDayDot extends StatelessWidget {
+  const _StreakDayDot({
+    required this.day,
+    required this.active,
+    required this.isToday,
+    this.size = 36,
+  });
+
+  final DateTime day;
+  final bool active;
+  final bool isToday;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    final letter =
+        DateFormat('EEEEE', context.locale.toString()).format(day);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: size,
+          height: size,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: active ? _streakLavender : palette.idleFill,
+            border: isToday
+                ? Border.all(color: _streakGold, width: 2)
+                : null,
+          ),
+          child: Text(
+            letter,
+            style: TextStyle(
+              color: active ? Colors.white : palette.mutedText,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          '${day.day}',
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: palette.mutedText,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+        ),
+      ],
+    );
+  }
+}
+
+/// FliXtended brand: lavender primary, gold secondary (see
+/// AppColor.flixtendedDefault).
+const _streakLavender = Color(0xFFA78BFA);
+const _streakGold = Color(0xFFC5A577);
+
 class InsightsDiscoveryPanel extends StatelessWidget {
   const InsightsDiscoveryPanel({required this.insights, super.key});
 

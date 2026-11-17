@@ -684,6 +684,8 @@
   "series_one": "Série",
   "categories": "Catégories",
   "continue_watching": "Reprendre la lecture",
+  "watch_history": "Historique de visionnage",
+  "watched": "Regardé",
   "see_all": "Tout voir",
   "new_releases": "Nouvelles sorties",
   "top_10_today": "Top 10 du jour",
@@ -1052,6 +1054,15 @@
     "other": "{} jours d'affilée"
   },
   "ins_longest_streak": "plus longue série",
+  "ins_streak_title": "Série de visionnage",
+  "ins_streak_start": "Regardez quelque chose aujourd'hui pour lancer votre série",
+  "ins_streak_next": {
+    "one": "Plus que {n} jour pour atteindre une série de {m} jours",
+    "other": "Plus que {n} jours pour atteindre une série de {m} jours"
+  },
+  "ins_streak_next_today": "Regardez aujourd'hui pour atteindre une série de {m} jours",
+  "ins_streak_milestone": "Vous avez atteint une série de {m} jours !",
+  "ins_streak_week": "{n} des 7 derniers jours avec visionnage",
   "ins_daily_semantics": "Temps de visionnage quotidien des 14 derniers jours. {n} jours sur 14 avec du visionnage.",
   "ins_last_14_active": "14 derniers jours · {n} actifs",
   "ins_peak_day": "Pic {time}/jour",
