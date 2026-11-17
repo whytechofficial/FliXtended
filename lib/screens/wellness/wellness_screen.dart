@@ -105,6 +105,13 @@ class _WellnessScreenState extends State<WellnessScreen> {
                     ),
                     const SizedBox(height: 18),
                     if (insights.isEmpty) ...[
+                      // A day already counts on playback start, so a streak
+                      // can exist before any session qualifies for the
+                      // report above.
+                      if (streak.current > 0) ...[
+                        InsightsStreakCard(streak: streak),
+                        const SizedBox(height: 18),
+                      ],
                       // A finished recap lives outside the selected range, so
                       // the shelf has to stay reachable even when the range on
                       // screen is empty.
@@ -118,17 +125,14 @@ class _WellnessScreenState extends State<WellnessScreen> {
                         ),
                         const SizedBox(height: 18),
                       ],
-                      // A day already counts on playback start, so a streak
-                      // can exist before any session qualifies for the
-                      // report above.
-                      if (streak.current > 0) ...[
-                        InsightsStreakCard(streak: streak),
-                        const SizedBox(height: 18),
-                      ],
                       _WellnessEmptyState(
                         hasHistory: hasRecapHistory,
                       ),
                     ] else ...[
+                      // The streak leads the screen, above the hero card —
+                      // the FlixQuest v4.4.0 layout.
+                      InsightsStreakCard(streak: streak),
+                      const SizedBox(height: 18),
                       _HeroCard(
                         insights: insights,
                         previous: wellness.previousInsights,
@@ -167,8 +171,6 @@ class _WellnessScreenState extends State<WellnessScreen> {
                           share,
                         ]);
                       }),
-                      const SizedBox(height: 18),
-                      InsightsStreakCard(streak: streak),
                       const SizedBox(height: 18),
                       InsightsSnapshot(
                         insights: insights,

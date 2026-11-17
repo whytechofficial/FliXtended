@@ -581,6 +581,7 @@
   "dark": "Dark",
   "light": "Light",
   "amoled": "Lights out",
+  "system_default": "System default",
   "video_source": "Video source",
   "custom_color": "Custom theme color",
   "provider_precedence": "Video providers order",

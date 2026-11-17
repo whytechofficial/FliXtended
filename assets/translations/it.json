@@ -570,6 +570,7 @@
   "dark": "Scuro",
   "light": "Chiaro",
   "amoled": "Nero assoluto",
+  "system_default": "Predefinito di sistema",
   "video_source": "Fonte video",
   "custom_color": "Colore del tema personalizzato",
   "provider_precedence": "Ordine dei provider video",

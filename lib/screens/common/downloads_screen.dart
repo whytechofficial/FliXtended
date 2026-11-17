@@ -598,7 +598,7 @@ class _GroupedEpisodeRow extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
         child: Row(
           children: [
-            _EpisodeBadge(number: download.episodeNumber),
+            _EpisodeStill(download: download),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -637,6 +637,39 @@ class _GroupedEpisodeRow extends StatelessWidget {
             ),
             _DownloadActions(download: download),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The episode's still in an expanded group row, 16:9 like the stills on
+/// the episode lists. The still URL is stored on the download record at
+/// enqueue time, so showing it costs no fetch; a row without one — an
+/// older download, or an episode whose season list carried no still — and
+/// a still that fails to load both fall back to the E-number badge.
+class _EpisodeStill extends StatelessWidget {
+  const _EpisodeStill({required this.download});
+
+  final OfflineDownload download;
+
+  @override
+  Widget build(BuildContext context) {
+    final url = download.stillUrl;
+    if (url == null || url.isEmpty) {
+      return _EpisodeBadge(number: download.episodeNumber);
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppRadii.card),
+      child: SizedBox(
+        width: 96,
+        height: 54,
+        child: CachedNetworkImage(
+          imageUrl: url,
+          fit: BoxFit.cover,
+          placeholder: (_, __) => const AppCachedImagePlaceholder(),
+          errorWidget: (_, __, ___) =>
+              _EpisodeBadge(number: download.episodeNumber),
         ),
       ),
     );

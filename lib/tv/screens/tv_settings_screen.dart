@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:provider/provider.dart';
 
+import '../../constants/app_theme_mode.dart';
 import '../../functions/function.dart';
 import '../../functions/language_names.dart';
 import '../../models/app_colors.dart';
@@ -455,6 +456,7 @@ class TvSettingsScreen extends StatelessWidget {
 
   static String _themeLabel(String value) {
     return switch (value) {
+      'system' => tr('system_default'),
       'amoled' => tr('tv_amoled'),
       'light' => tr('ins_theme_light'),
       _ => tr('ins_theme_dark'),
@@ -541,8 +543,9 @@ class TvSettingsScreen extends StatelessWidget {
     SettingsProvider settings,
   ) {
     final options = <String, String>{
-      'dark': tr('ins_theme_dark'),
+      'system': tr('system_default'),
       'light': tr('ins_theme_light'),
+      'dark': tr('ins_theme_dark'),
       'amoled': tr('tv_amoled'),
     };
     return showTvDialog<void>(
@@ -1167,7 +1170,8 @@ class _TvColorThemePickerState extends State<_TvColorThemePicker> {
     Localizations.localeOf(context);
     final palette = TvPalette.of(context);
     final settings = context.watch<SettingsProvider>();
-    final isDark = settings.appTheme == 'dark' || settings.appTheme == 'amoled';
+    final isDark = isDarkResolvedThemeMode(settings.resolvedAppTheme(
+        MediaQuery.platformBrightnessOf(context)));
     final swatches = AppColorsList().appColors(isDark,
         customColor:
             settings.customAppColor > 0 ? settings.customAppColor : null);

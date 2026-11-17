@@ -3,6 +3,7 @@ import 'package:flixquest/services/adsterra_playback_ads_service.dart';
 // ignore_for_file: use_build_context_synchronously
 import 'dart:async';
 import 'package:flixquest/functions/function.dart';
+import 'package:flixquest/functions/episode_still.dart';
 import 'package:flixquest/functions/network.dart';
 import 'package:flixquest/functions/subtitle_options.dart';
 import 'package:flixquest/functions/video_utils.dart';
@@ -627,6 +628,11 @@ class _TVVideoLoaderState extends State<TVVideoLoader> {
               seasonNumber: season,
               episodeNumber: episode,
               episodeId: widget.metadata.episodeId,
+              stillUrl: episodeStillUrl(
+                widget.metadata,
+                season: season,
+                episodeNumber: episode,
+              ),
               subtitleTrackUrl: subtitleTrack?.url,
               subtitleTrackName: subtitleTrack?.language,
               subtitleTrackHeaders: subtitleTrack?.headers ?? const {},

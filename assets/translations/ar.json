@@ -581,6 +581,7 @@
   "dark": "مظلم",
   "light": "ضوء",
   "amoled": "إطفاء الأنوار",
+  "system_default": "النظام الافتراضي",
   "video_source": "مصدر الفيديو",
   "custom_color": "لون الموضوع المخصص",
   "provider_precedence": "طلب مقدمي الفيديو",

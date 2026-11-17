@@ -18,6 +18,7 @@ import '../../video_providers/names.dart';
 import '../../video_providers/provider_loader.dart';
 import '../../video_providers/common.dart';
 import '../../functions/video_utils.dart';
+import '../../functions/episode_still.dart';
 import '../../functions/network.dart';
 import '../../functions/player_subtitle_configuration.dart';
 import '../../functions/player_buffering_configuration.dart';
@@ -175,6 +176,13 @@ OfflineDownloadRequest buildPlayerDownloadRequest({
     seasonNumber: isMovie ? null : season,
     episodeNumber: isMovie ? null : episodeNumber,
     episodeId: isMovie ? null : episode?.episodeId,
+    stillUrl: isMovie
+        ? null
+        : episodeStillUrl(
+            episode,
+            season: season,
+            episodeNumber: episodeNumber,
+          ),
     subtitleTrackUrl: subtitleTrackUrl,
     subtitleTrackName: subtitleTrackName,
     subtitleTrackHeaders: subtitleTrackHeaders,

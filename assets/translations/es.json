@@ -581,6 +581,7 @@
   "dark": "Oscuro",
   "light": "Ligero",
   "amoled": "Apagar las luces",
+  "system_default": "Predeterminado del sistema",
   "video_source": "Fuente de vídeo",
   "custom_color": "Color de tema personalizado",
   "provider_precedence": "Orden de proveedores de video",

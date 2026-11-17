@@ -35,6 +35,7 @@ class OfflineDownload {
     this.seasonNumber,
     this.episodeNumber,
     this.episodeId,
+    this.stillUrl,
     this.offlineSubtitlePath,
     this.offlineSubtitleName,
     this.audioTrackName,
@@ -61,6 +62,12 @@ class OfflineDownload {
   /// (post-beta64 TV downloads). Null for older downloads: their records
   /// predate the field, so no synced row can be keyed for them.
   final int? episodeId;
+
+  /// The episode's TMDB still, as a full image URL, when the download was
+  /// enqueued with one. Null for movies and for downloads enqueued before
+  /// the field existed; the Downloads screen falls back to the E-number
+  /// badge for those rows.
+  final String? stillUrl;
   final String? offlineSubtitlePath;
   final String? offlineSubtitleName;
   final String? audioTrackName;
@@ -102,6 +109,7 @@ class OfflineDownload {
       seasonNumber: seasonNumber,
       episodeNumber: episodeNumber,
       episodeId: episodeId,
+      stillUrl: stillUrl,
       offlineSubtitlePath: offlineSubtitlePath,
       offlineSubtitleName: offlineSubtitleName,
       audioTrackName: audioTrackName,
@@ -136,6 +144,7 @@ class OfflineDownload {
       seasonNumber: value<num>('seasonNumber')?.toInt(),
       episodeNumber: value<num>('episodeNumber')?.toInt(),
       episodeId: value<num>('episodeId')?.toInt(),
+      stillUrl: value<String>('stillUrl'),
       offlineSubtitlePath: value<String>('offlineSubtitlePath'),
       offlineSubtitleName: value<String>('offlineSubtitleName'),
       audioTrackName: value<String>('audioTrackName'),
@@ -173,6 +182,7 @@ class OfflineDownloadRequest {
     this.seasonNumber,
     this.episodeNumber,
     this.episodeId,
+    this.stillUrl,
     this.subtitleTrackUrl,
     this.subtitleTrackName,
     this.subtitleTrackHeaders = const {},
@@ -193,6 +203,11 @@ class OfflineDownloadRequest {
   final int? seasonNumber;
   final int? episodeNumber;
   final int? episodeId;
+
+  /// The episode's TMDB still as a full image URL, for episode downloads.
+  /// Persisted with the download record so the Downloads screen can show
+  /// it without fetching anything.
+  final String? stillUrl;
   final String? subtitleTrackUrl;
   final String? subtitleTrackName;
   final Map<String, String> subtitleTrackHeaders;
@@ -215,6 +230,7 @@ class OfflineDownloadRequest {
         'seasonNumber': seasonNumber,
         'episodeNumber': episodeNumber,
         'episodeId': episodeId,
+        'stillUrl': stillUrl,
         'subtitleTrackUrl': subtitleTrackUrl,
         'subtitleTrackName': subtitleTrackName,
         'subtitleTrackHeaders': subtitleTrackHeaders,

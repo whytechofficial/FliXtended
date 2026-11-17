@@ -1,4 +1,5 @@
 // ignore_for_file: unnecessary_const, prefer_const_constructors
+import 'package:flixquest/constants/app_theme_mode.dart';
 import 'package:flixquest/models/app_colors.dart';
 import 'package:flixquest/models/occasional_theme.dart';
 import 'package:flutter/material.dart';
@@ -536,11 +537,21 @@ class Styles {
       // Ambient mode is separate from seasons and still tints, as before.
       OccasionalTheme? occasionalTheme,
       Color? ambientColor}) {
-    var baseTheme = appThemeMode == 'dark'
+    // 'system' follows the device: dark system -> dark theme, light system
+    // -> light theme, never AMOLED. Prefer a MediaQuery brightness when
+    // one is in scope (widget tests, screens below MaterialApp); the app
+    // root builds MaterialApp itself, so there is no MediaQuery above it
+    // and the platform dispatcher's brightness is the live value there.
+    // Live updates arrive via didChangePlatformBrightness in flixquest_main.
+    final systemBrightness =
+        MediaQuery.maybeOf(context)?.platformBrightness ??
+            WidgetsBinding.instance.platformDispatcher.platformBrightness;
+    final resolvedMode = resolveAppThemeMode(appThemeMode, systemBrightness);
+    var baseTheme = resolvedMode == 'dark'
         ? darkThemeData(isM3Enabled, darkDynamicColor, appColor)
-        : appThemeMode == 'light'
+        : resolvedMode == 'light'
             ? lightThemeData(isM3Enabled, lightDynamicColor, appColor)
-            : appThemeMode == 'amoled'
+            : resolvedMode == 'amoled'
                 ? lightsOutThemeData(isM3Enabled, darkDynamicColor, appColor)
                 : darkThemeData(isM3Enabled, darkDynamicColor, appColor);
     if (ambientColor != null) {
@@ -555,7 +566,7 @@ class Styles {
     return themed.copyWith(
       extensions: [
         ...themed.extensions.values,
-        AppLoadingColors.forThemeMode(appThemeMode),
+        AppLoadingColors.forThemeMode(resolvedMode),
       ],
     );
   }

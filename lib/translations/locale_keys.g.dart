@@ -585,6 +585,7 @@ abstract class  LocaleKeys {
   static const dark = 'dark';
   static const light = 'light';
   static const amoled = 'amoled';
+  static const system_default = 'system_default';
   static const video_source = 'video_source';
   static const custom_color = 'custom_color';
   static const provider_precedence = 'provider_precedence';

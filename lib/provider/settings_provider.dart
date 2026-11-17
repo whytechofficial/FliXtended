@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../constants/app_theme_mode.dart';
 import '../functions/subtitle_style.dart';
 import '../models/app_mode.dart';
 import '../models/default_home.dart';
@@ -54,6 +55,14 @@ class SettingsProvider with ChangeNotifier {
 
   String _appTheme = 'amoled';
   String get appTheme => _appTheme;
+
+  /// The concrete theme mode the UI should build for the given system
+  /// brightness: 'system' resolves to 'light'/'dark', manual choices pass
+  /// through unchanged. The stored default stays 'amoled' (see
+  /// SettingsPreferences.getThemeMode), so existing users keep their
+  /// choice and fresh installs still start on AMOLED.
+  String resolvedAppTheme(Brightness systemBrightness) =>
+      resolveAppThemeMode(_appTheme, systemBrightness);
 
   DefaultHome _defaultHome = DefaultHome.home;
   DefaultHome get defaultHome => _defaultHome;

@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:flixquest/constants/app_theme_mode.dart';
 import 'constants/theme_data.dart';
 import 'functions/function.dart';
 import 'provider/app_dependency_provider.dart';
@@ -240,6 +241,18 @@ class _FlixQuestState extends State<FlixQuest>
       );
 
   @override
+  void didChangePlatformBrightness() {
+    // The only mode that follows the device is 'system': a system theme
+    // change while the app is running rebuilds so the resolved theme
+    // (read fresh from the platform dispatcher in the build below) flips
+    // between light and dark. Manual Light/Dark/AMOLED choices ignore it.
+    if (widget.settingsProvider.appTheme == kSystemThemeMode && mounted) {
+      setState(() {});
+    }
+    super.didChangePlatformBrightness();
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
       _configRefresh?.pause();
@@ -308,8 +321,15 @@ class _FlixQuestState extends State<FlixQuest>
             navigatorKey: InAppMessagingService.navigatorKey,
             builder: (context, devicePresentation) => DynamicColorBuilder(
               builder: (lightDynamic, darkDynamic) {
-                final isDarkTheme = settingsProvider.appTheme == 'dark' ||
-                    settingsProvider.appTheme == 'amoled';
+                // No MediaQuery exists above this MaterialApp, so the
+                // system brightness comes from the platform dispatcher;
+                // didChangePlatformBrightness above rebuilds on change.
+                final resolvedThemeMode =
+                    settingsProvider.resolvedAppTheme(
+                  WidgetsBinding.instance.platformDispatcher.platformBrightness,
+                );
+                final isDarkTheme =
+                    isDarkResolvedThemeMode(resolvedThemeMode);
                 final palette = AppColorsList().appColors(
                   isDarkTheme,
                   customColor: settingsProvider.customAppColor > 0
@@ -321,7 +341,7 @@ class _FlixQuestState extends State<FlixQuest>
                   orElse: () => palette.first,
                 );
                 final appTheme = Styles.themeData(
-                  appThemeMode: settingsProvider.appTheme,
+                  appThemeMode: resolvedThemeMode,
                   isM3Enabled: settingsProvider.isMaterial3Enabled,
                   lightDynamicColor: lightDynamic,
                   darkDynamicColor: darkDynamic,

@@ -284,6 +284,7 @@ class StreamDownloadStore private constructor(context: Context) {
             "seasonNumber" to metadata.optInt("seasonNumber").takeIf { it >= 0 },
             "episodeNumber" to metadata.optInt("episodeNumber").takeIf { it >= 0 },
             "episodeId" to metadata.optInt("episodeId").takeIf { it > 0 },
+            "stillUrl" to metadata.optString("stillUrl").ifBlank { null },
             "offlineSubtitlePath" to metadata.optString("offlineSubtitlePath").ifBlank { null },
             "offlineSubtitleName" to metadata.optString("offlineSubtitleName").ifBlank { null },
         )
@@ -307,6 +308,7 @@ class StreamDownloadStore private constructor(context: Context) {
         put("seasonNumber", (arguments["seasonNumber"] as? Number)?.toInt() ?: -1)
         put("episodeNumber", (arguments["episodeNumber"] as? Number)?.toInt() ?: -1)
         put("episodeId", (arguments["episodeId"] as? Number)?.toInt() ?: 0)
+        put("stillUrl", arguments["stillUrl"] as? String ?: "")
         val headers = JSONObject()
         (arguments["headers"] as? Map<*, *>)?.forEach { (key, value) ->
             if (key is String && value is String) headers.put(key, value)

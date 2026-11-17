@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flixquest/constants/app_theme_mode.dart';
 import 'package:flixquest/models/app_colors.dart';
 import 'package:flixquest/models/app_mode.dart';
 import 'package:flixquest/models/default_home.dart';
@@ -152,8 +153,9 @@ class _SettingsState extends State<Settings> {
                   label: tr('theme_mode'),
                   value: settingsValues.appTheme,
                   options: {
-                    'dark': tr('dark'),
+                    'system': tr('system_default'),
                     'light': tr('light'),
+                    'dark': tr('dark'),
                     'amoled': tr('amoled'),
                   },
                   onChanged: (value) =>
@@ -345,10 +347,9 @@ class _SettingsState extends State<Settings> {
                     scrollDirection: Axis.horizontal,
                     children: [
                       ...appColors
-                          .appColors(settingsValues.appTheme == 'dark' ||
-                                  settingsValues.appTheme == 'amoled'
-                              ? true
-                              : false)
+                          .appColors(isDarkResolvedThemeMode(
+                              settingsValues.resolvedAppTheme(
+                                  MediaQuery.platformBrightnessOf(context))))
                           .map((AppColor appColor) => _paletteSwatch(
                                 color: appColor.cs.primary,
                                 onColor: appColor.cs.onPrimary,
