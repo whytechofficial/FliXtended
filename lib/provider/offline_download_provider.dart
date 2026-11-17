@@ -1,8 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../catalog/season_source.dart';
+import '../functions/episode_still.dart';
 import '../models/offline_download.dart';
+import '../models/tv.dart';
 import '../services/offline_download_service.dart';
 
 class OfflineDownloadProvider extends ChangeNotifier {
@@ -18,10 +23,142 @@ class OfflineDownloadProvider extends ChangeNotifier {
   bool _loading = false;
   String? _error;
 
+  /// Stills resolved on demand for downloads enqueued before stills were
+  /// stored (beta76), by download id. A value of '' means the lookup
+  /// settled and TMDB has no still for that episode, so it is not
+  /// re-fetched on every scroll. Loaded lazily on the first lookup and
+  /// saved to SharedPreferences, so a resolved still survives a restart.
+  /// The load is deliberately lazy: reading preferences here must never
+  /// block provider initialisation.
+  static const _resolvedStillsKey = 'offline_download_resolved_stills';
+  Map<String, String> _resolvedStills = {};
+  Future<void>? _stillCacheLoad;
+
+  /// One in-flight season fetch per show-season, shared by every episode
+  /// row of that season expanded at once.
+  final Map<String, Future<List<EpisodeList>>> _seasonLoads = {};
+  final Set<String> _resolvingStills = {};
+
   List<OfflineDownload> get downloads => _downloads;
   bool get loading => _loading;
   String? get error => _error;
   OfflineExportProgress? exportFor(String id) => _exports[id];
+
+  /// The still to show for [download]: the URL stored at enqueue time,
+  /// or one resolved on demand for an older download. Null when no still
+  /// is known yet — the row falls back to the E-number badge.
+  String? stillFor(OfflineDownload download) {
+    final stored = download.stillUrl;
+    if (stored != null && stored.isNotEmpty) return stored;
+    final resolved = _resolvedStills[download.id];
+    if (resolved == null || resolved.isEmpty) return null;
+    return resolved;
+  }
+
+  /// Whether a still lookup has already settled for [download] — either
+  /// it was stored at enqueue time or an on-demand lookup finished.
+  bool _stillSettled(OfflineDownload download) =>
+      (download.stillUrl?.isNotEmpty ?? false) ||
+      _resolvedStills.containsKey(download.id);
+
+  /// Resolves the still for an older download that was enqueued without
+  /// one, from the episode's TMDB data, and caches the result. Safe to
+  /// call from every row build: a settled lookup and an in-flight one
+  /// both return immediately, and episodes of one season share a single
+  /// season fetch. A failed fetch records nothing, so the badge stays
+  /// and the next time the row is shown it tries again.
+  Future<void> resolveStill(
+    OfflineDownload download,
+    SeasonSource source,
+  ) async {
+    if (_stillSettled(download)) return;
+    if (_resolvingStills.contains(download.id)) return;
+    final seriesId = download.contentId;
+    final season = download.seasonNumber;
+    final episodeNumber = download.episodeNumber;
+    if (seriesId == null || season == null || episodeNumber == null) return;
+    await _ensureStillCacheLoaded();
+    if (_stillSettled(download)) {
+      // The persisted cache may have settled it; let the row rebuild
+      // with the still instead of the badge.
+      notifyListeners();
+      return;
+    }
+    _resolvingStills.add(download.id);
+    try {
+      final episodes = await _seasonEpisodes(source, seriesId, season);
+      final url = episodeStillUrlFromEpisodes(
+        episodes,
+        episodeId: download.episodeId,
+        season: season,
+        episodeNumber: episodeNumber,
+      );
+      // An empty value records a settled miss, so the lookup is not
+      // repeated on every scroll or restart.
+      _resolvedStills[download.id] = url ?? '';
+      unawaited(_saveStillCache());
+      notifyListeners();
+    } catch (_) {
+      // A failed lookup (offline, TMDB down) records nothing: the badge
+      // stays and the next time the row is shown it tries again.
+    } finally {
+      _resolvingStills.remove(download.id);
+    }
+  }
+
+  /// A season's episodes, fetched once per show-season; a failure is
+  /// forgotten so the next row asks again.
+  Future<List<EpisodeList>> _seasonEpisodes(
+    SeasonSource source,
+    int seriesId,
+    int season,
+  ) {
+    final key = '$seriesId:$season';
+    final cached = _seasonLoads[key];
+    if (cached != null) return cached;
+    final load = source.episodes(seriesId, season);
+    _seasonLoads[key] = load;
+    // A block body on purpose: returning the removed future would make
+    // this derived future complete with the same error, unhandled, even
+    // though the awaiter catches it.
+    load.then<void>(
+      (_) {},
+      onError: (Object _) {
+        _seasonLoads.remove(key);
+      },
+    );
+    return load;
+  }
+
+  Future<void> _ensureStillCacheLoaded() {
+    return _stillCacheLoad ??= _loadStillCache();
+  }
+
+  Future<void> _loadStillCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_resolvedStillsKey);
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        _resolvedStills = decoded.map(
+          (key, value) => MapEntry(key.toString(), value?.toString() ?? ''),
+        );
+      }
+    } catch (_) {
+      _resolvedStills = {};
+    }
+  }
+
+  Future<void> _saveStillCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_resolvedStillsKey, jsonEncode(_resolvedStills));
+    } catch (_) {
+      // The in-memory cache still serves this session; the lookup just
+      // repeats after a restart.
+    }
+  }
 
   Future<void> initialize() async {
     if (_initialized) return;

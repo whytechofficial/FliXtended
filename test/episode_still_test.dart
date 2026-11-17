@@ -1,5 +1,6 @@
 import 'package:flixquest/functions/episode_still.dart';
 import 'package:flixquest/models/offline_download.dart';
+import 'package:flixquest/models/tv.dart';
 import 'package:flixquest/models/tv_stream_metadata.dart';
 import 'package:flixquest/screens/common/player.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -210,6 +211,89 @@ void main() {
       );
 
       expect(request.stillUrl, isNull);
+    });
+  });
+
+  group('episodeStillUrlFromEpisodes', () {
+    EpisodeList listed({
+      required int episodeId,
+      required int episodeNumber,
+      String? stillPath,
+    }) =>
+        EpisodeList(
+          episodeId: episodeId,
+          episodeNumber: episodeNumber,
+          seasonNumber: 1,
+          stillPath: stillPath,
+        );
+
+    test('resolves the still of the episode matched by TMDB episode id', () {
+      final url = episodeStillUrlFromEpisodes(
+        [
+          listed(episodeId: 62085, episodeNumber: 1, stillPath: '/s1.jpg'),
+          listed(episodeId: 62086, episodeNumber: 2, stillPath: '/s2.jpg'),
+        ],
+        episodeId: 62086,
+        season: 1,
+        episodeNumber: 2,
+      );
+
+      expect(
+        url,
+        'https://jiofix.aadilsamjeed.workers.dev/im/w300/s2.jpg',
+      );
+    });
+
+    test('falls back to matching by season and episode number', () {
+      final url = episodeStillUrlFromEpisodes(
+        [
+          listed(episodeId: 62085, episodeNumber: 1, stillPath: '/s1.jpg'),
+          listed(episodeId: 62086, episodeNumber: 2, stillPath: '/s2.jpg'),
+        ],
+        season: 1,
+        episodeNumber: 1,
+      );
+
+      expect(
+        url,
+        'https://jiofix.aadilsamjeed.workers.dev/im/w300/s1.jpg',
+      );
+    });
+
+    test('returns null when the episode has no still', () {
+      expect(
+        episodeStillUrlFromEpisodes(
+          [listed(episodeId: 62086, episodeNumber: 2)],
+          episodeId: 62086,
+          season: 1,
+          episodeNumber: 2,
+        ),
+        isNull,
+      );
+    });
+
+    test('returns null for an empty episode list', () {
+      expect(
+        episodeStillUrlFromEpisodes(
+          const [],
+          episodeId: 62086,
+          season: 1,
+          episodeNumber: 2,
+        ),
+        isNull,
+      );
+    });
+
+    test('never attaches another episode\'s still', () {
+      expect(
+        episodeStillUrlFromEpisodes(
+          [listed(episodeId: 62085, episodeNumber: 1, stillPath: '/s1.jpg')],
+          episodeId: 62086,
+          season: 1,
+          episodeNumber: 2,
+        ),
+        isNull,
+      );
     });
   });
 }

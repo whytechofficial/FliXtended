@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -5,11 +7,13 @@ import 'package:flutter/services.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:provider/provider.dart';
 
+import '../../catalog/season_source.dart';
 import '../../functions/download_grouping.dart';
 import '../../models/offline_download.dart';
 import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
 import '../../mobile/widgets/page_kit.dart';
+import '../../provider/app_dependency_provider.dart';
 import '../../provider/offline_download_provider.dart';
 import '../../provider/settings_provider.dart';
 import '../../services/analytics_service.dart';
@@ -644,20 +648,61 @@ class _GroupedEpisodeRow extends StatelessWidget {
 }
 
 /// The episode's still in an expanded group row, 16:9 like the stills on
-/// the episode lists. The still URL is stored on the download record at
-/// enqueue time, so showing it costs no fetch; a row without one — an
-/// older download, or an episode whose season list carried no still — and
-/// a still that fails to load both fall back to the E-number badge.
-class _EpisodeStill extends StatelessWidget {
+/// the episode lists. New downloads carry the URL stored at enqueue time.
+/// An older download has none, so the first time its row is shown the
+/// still is resolved on demand from the episode's TMDB data and cached;
+/// until it resolves — and when TMDB has no still at all, or the image
+/// fails to load — the row falls back to the E-number badge.
+class _EpisodeStill extends StatefulWidget {
   const _EpisodeStill({required this.download});
 
   final OfflineDownload download;
 
   @override
+  State<_EpisodeStill> createState() => _EpisodeStillState();
+}
+
+class _EpisodeStillState extends State<_EpisodeStill> {
+  @override
+  void initState() {
+    super.initState();
+    _maybeResolveStill();
+  }
+
+  @override
+  void didUpdateWidget(covariant _EpisodeStill oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.download.id != widget.download.id) {
+      _maybeResolveStill();
+    }
+  }
+
+  /// Asks the provider to resolve the still of an older download. A
+  /// missing Settings/AppDependency provider — e.g. in a bare widget
+  /// test — just leaves the badge; it never breaks the row.
+  void _maybeResolveStill() {
+    final download = widget.download;
+    if (download.stillUrl?.isNotEmpty ?? false) return;
+    try {
+      final source = TmdbSeasonSource(
+        settings: context.read<SettingsProvider>(),
+        dependencies: context.read<AppDependencyProvider>(),
+      );
+      unawaited(
+        context.read<OfflineDownloadProvider>().resolveStill(download, source),
+      );
+    } catch (_) {
+      // No TMDB source available: the E-number badge stays.
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final url = download.stillUrl;
+    final url = context.select<OfflineDownloadProvider, String?>(
+      (provider) => provider.stillFor(widget.download),
+    );
     if (url == null || url.isEmpty) {
-      return _EpisodeBadge(number: download.episodeNumber);
+      return _EpisodeBadge(number: widget.download.episodeNumber);
     }
     return ClipRRect(
       borderRadius: BorderRadius.circular(AppRadii.card),
@@ -669,7 +714,7 @@ class _EpisodeStill extends StatelessWidget {
           fit: BoxFit.cover,
           placeholder: (_, __) => const AppCachedImagePlaceholder(),
           errorWidget: (_, __, ___) =>
-              _EpisodeBadge(number: download.episodeNumber),
+              _EpisodeBadge(number: widget.download.episodeNumber),
         ),
       ),
     );
