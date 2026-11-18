@@ -1087,11 +1087,13 @@ class _ChannelListState extends State<ChannelList> {
 IconData _sourceIcon(LiveTvSource source) => switch (source) {
       LiveTvSource.daddyLive => PhosphorIcons.broadcast(),
       LiveTvSource.ntv => PhosphorIcons.globeHemisphereWest(),
+      LiveTvSource.ganga => PhosphorIcons.waves(),
     };
 
 String _sourceHint(LiveTvSource source) => switch (source) {
       LiveTvSource.daddyLive => tr('live_source_daddylive_hint'),
       LiveTvSource.ntv => tr('live_source_ntv_hint'),
+      LiveTvSource.ganga => tr('live_source_ganga_hint'),
     };
 
 /// The live TV sources, each with what it is good for.

@@ -1014,6 +1014,7 @@ class _TvLiveScreenState extends State<TvLiveScreen> {
                   icon: switch (source) {
                     LiveTvSource.daddyLive => PhosphorIcons.broadcast(),
                     LiveTvSource.ntv => PhosphorIcons.globeHemisphereWest(),
+                    LiveTvSource.ganga => PhosphorIcons.waves(),
                   },
                   label: source.label,
                   semanticLabel: '${tr('live_tv_source')}: ${source.label}',

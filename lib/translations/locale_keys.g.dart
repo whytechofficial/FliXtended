@@ -2009,6 +2009,7 @@ abstract class  LocaleKeys {
   static const country = 'country';
   static const live_source_daddylive_hint = 'live_source_daddylive_hint';
   static const live_source_ntv_hint = 'live_source_ntv_hint';
+  static const live_source_ganga_hint = 'live_source_ganga_hint';
   static const live_tv_source = 'live_tv_source';
   static const more_countries = 'more_countries';
   static const must_type_delete = 'must_type_delete';

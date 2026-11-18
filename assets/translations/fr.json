@@ -783,6 +783,7 @@
   "live_tv_source": "Source de TV en direct",
   "live_source_daddylive_hint": "Chaînes 24 h/24 et programme sportif complet",
   "live_source_ntv_hint": "Chaînes internationales et plus de flux sportifs",
+  "live_source_ganga_hint": "Chaînes indiennes gratuites — Doordarshan, infos et films",
   "no_channels_match": "Aucune chaîne ne correspond à « {query} ». Essayez Programme pour trouver des matchs, ou effacez la recherche.",
   "try_another_channel_filter": "Essayez une autre recherche, catégorie ou liste.",
   "clear_search": "Effacer la recherche",

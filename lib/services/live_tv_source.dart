@@ -2,6 +2,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../controllers/live_tv_database_controller.dart';
 import 'daddylive_service.dart';
+import 'ganga_service.dart';
 import 'ntv_service.dart';
 
 /// The live TV catalogs offered side by side. Each keeps its own favourites,
@@ -19,6 +20,13 @@ enum LiveTvSource {
     label: 'Abay',
     analyticsName: 'NTV',
     reportId: 'ntv',
+    hasSchedule: false,
+  ),
+  ganga(
+    id: 'ganga',
+    label: 'Ganga',
+    analyticsName: 'IptvOrg',
+    reportId: 'ganga',
     hasSchedule: false,
   );
 
@@ -39,7 +47,7 @@ enum LiveTvSource {
   final String id;
 
   /// The name viewers see. Like the movie sources' aliases from the scraper,
-  /// an Ethiopian place rather than the upstream's brand.
+  /// a river name rather than the upstream's brand.
   final String label;
 
   /// The upstream's own name, for analytics only.
@@ -51,12 +59,17 @@ enum LiveTvSource {
   static const _lastUsedKey = 'live_tv_source_v1';
 
   /// The source a channel ID belongs to.
-  static LiveTvSource forChannel(String channelId) =>
-      channelId.startsWith(NtvService.idPrefix) ? ntv : daddyLive;
+  static LiveTvSource forChannel(String channelId) {
+    if (channelId.startsWith(NtvService.idPrefix)) return ntv;
+    if (channelId.startsWith(GangaService.idPrefix)) return ganga;
+    return daddyLive;
+  }
 
   LiveTvService createService(String baseUrl) => switch (this) {
         daddyLive => DaddyLiveService(baseUrl: baseUrl),
         ntv => NtvService(baseUrl: baseUrl),
+        // Ganga needs no server at all: its catalog is bundled with the app.
+        ganga => GangaService(),
       };
 
   LiveTVDatabaseController database() =>

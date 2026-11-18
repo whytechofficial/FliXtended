@@ -3,7 +3,7 @@ description: A Flutter movie app.
 
 publish_to: "none"
 
-version: 4.4.2-beta+80
+version: 4.4.2-beta+81
 
 environment:
   sdk: ">=3.0.0 <4.0.0"
@@ -96,6 +96,7 @@ flutter:
     - assets/images/
     - assets/images/profiles/
     - assets/translations/
+    - assets/live_tv/
     - assets/ca/
 
   fonts:
