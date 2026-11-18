@@ -98,6 +98,17 @@ class LivePlayer extends StatefulWidget {
 class _LivePlayerState extends State<LivePlayer> {
   static const Duration _recoveryWindow = Duration(minutes: 5);
   static const Duration _sourceSetupTimeout = Duration(seconds: 15);
+  // A source that shows no sign of life at all (never initializes, no
+  // buffer, no position) for this long is handed to recovery instead of
+  // spinning forever. The clock resets on any sign of life, so a slow
+  // channel that is actually loading is never killed for being slow.
+  static const Duration _firstFrameTimeout = Duration(seconds: 60);
+  // How long a recovery attempt gets to produce a first frame before it
+  // counts as a no-frame attempt. Only applies to a channel that never
+  // showed a picture; a channel that played and then dropped keeps the
+  // fast retry loop untouched.
+  static const Duration _noFrameVerdictWindow = Duration(seconds: 15);
+  static const int _maxNoFrameAttempts = 3;
   // Resolution includes the scraper request, device embed fetch, and playlist
   // validation. Live DLHD requests can take longer than 30 seconds.
   static const Duration _sourceResolveTimeout = Duration(minutes: 2);
@@ -140,6 +151,14 @@ class _LivePlayerState extends State<LivePlayer> {
   Timer? _watchdogTimer;
   final _watchdogClock = Stopwatch()..start();
   final _watchdog = LivePlaybackWatchdog();
+  final _firstFrameWatchdog = LiveFirstFrameWatchdog();
+  // Recovery attempts that produced no frame at all, for a channel that
+  // never showed a picture. Reset when recovery ends.
+  int _consecutiveNoFrameAttempts = 0;
+  // True once this channel has shown a picture. While false, recovery
+  // attempts are paced and counted so a dead channel fails fast; once
+  // true, the fast retry loop is untouched.
+  bool _hasPlayedFrame = false;
   late final DateTime _sessionStartedAt;
   late final String _sessionId;
   late final WellnessPlaybackTracker _wellnessTracker;
@@ -310,8 +329,22 @@ class _LivePlayerState extends State<LivePlayer> {
         _recoveryStartedAt != null ||
         _playbackFailure.value != null ||
         value == null ||
-        !value.initialized ||
         value.hasError) {
+      _watchdog.reset();
+      return;
+    }
+    if (!value.initialized) {
+      // The player never got going: the source set up but the manifest
+      // never loaded, so no error ever fires and the stall watchdog never
+      // runs (it skips uninitialized players). After a full zero-progress
+      // window with no sign of life at all, hand the channel to recovery,
+      // which retries and then fails fast. A slow channel that
+      // initializes late leaves this branch on its own and is never
+      // killed.
+      if (_firstFrameWatchdog.isDead(DateTime.now(), _firstFrameTimeout)) {
+        _firstFrameWatchdog.reset();
+        _beginPlaybackRecovery(tr('player_live_stalled'));
+      }
       _watchdog.reset();
       return;
     }
@@ -735,8 +768,36 @@ class _LivePlayerState extends State<LivePlayer> {
       _scheduleAutomaticRecovery();
       return;
     }
-    _automaticRecoveryRunning = true;
     final generation = _recoveryGeneration;
+    // A channel that never showed a picture gets a bounded number of
+    // no-frame attempts. Each attempt gets a full verdict window before it
+    // is judged, so a slow channel is never killed for being slow: the
+    // loop waits out the window instead of stacking another setup on top
+    // of it. A channel that played and then dropped keeps the fast retry
+    // loop untouched.
+    if (!_hasPlayedFrame) {
+      final lastSetupAt = _firstFrameWatchdog.lastSetupAt;
+      if (lastSetupAt != null) {
+        final elapsed = DateTime.now().difference(lastSetupAt);
+        if (_recoveryProgressSamples == 0 &&
+            elapsed >= _noFrameVerdictWindow) {
+          _consecutiveNoFrameAttempts++;
+          if (_consecutiveNoFrameAttempts >= _maxNoFrameAttempts) {
+            _trackPlayerEvent('auto_retry_no_frame_exhausted');
+            _showTerminalPlaybackError(generation);
+            return;
+          }
+        } else if (_recoveryProgressSamples == 0 &&
+            elapsed < _noFrameVerdictWindow) {
+          _recoveryAttemptTimer = Timer(
+            _noFrameVerdictWindow - elapsed,
+            () => unawaited(_attemptAutomaticRecovery()),
+          );
+          return;
+        }
+      }
+    }
+    _automaticRecoveryRunning = true;
     final operation = _beginSourceOperation();
     final attempt = ++_automaticRecoveryAttempt;
     _trackPlayerEvent('auto_retry_$attempt');
@@ -883,6 +944,7 @@ class _LivePlayerState extends State<LivePlayer> {
           .timeout(_sourceSetupTimeout);
     }
     if (!_isActiveSourceOperation(operation)) return false;
+    _firstFrameWatchdog.noteSetup(DateTime.now());
     if (_recoveryStartedAt != null) {
       _pendingRecoveryOperation = operation;
       _lastRecoveryProgress = null;
@@ -940,6 +1002,8 @@ class _LivePlayerState extends State<LivePlayer> {
     _recoveryStartedAt = null;
     _automaticRecoveryAttempt = 0;
     _consecutiveResolveFailures = 0;
+    _consecutiveNoFrameAttempts = 0;
+    _firstFrameWatchdog.reset();
     _lastPlaybackError = null;
     _pendingRecoveryOperation = null;
     _pendingSourceUrl = null;
@@ -974,6 +1038,7 @@ class _LivePlayerState extends State<LivePlayer> {
       case BetterPlayerEventType.initialized:
         if (!_hasInitialized) {
           _hasInitialized = true;
+          _firstFrameWatchdog.noteProgress(DateTime.now());
           _trackPlayerEvent(
             'initialized',
             startupMs: _sessionElapsedMs,
@@ -1012,6 +1077,7 @@ class _LivePlayerState extends State<LivePlayer> {
             : DateTime.now().difference(startedAt).inMilliseconds;
         _bufferingMs += durationMs;
         _bufferingStartedAt = null;
+        _firstFrameWatchdog.noteProgress(DateTime.now());
         if (_wasPlayingBeforeBuffering) _startWatchClock();
         if (_wasPlayingBeforeBuffering) _wellnessTracker.play();
         _wasPlayingBeforeBuffering = false;
@@ -1028,6 +1094,15 @@ class _LivePlayerState extends State<LivePlayer> {
             isBuffering: value?.isBuffering != false,
             isAd: _betterPlayerController.isPreRollActive,
           );
+        }
+        // A picture is showing: the position is moving while playing and
+        // not buffering. Once any frame has rendered, the no-frame
+        // fail-fast no longer applies to this channel.
+        if (value?.isPlaying == true &&
+            value?.isBuffering == false &&
+            position is Duration &&
+            position > Duration.zero) {
+          _hasPlayedFrame = true;
         }
         if (_recoveryStartedAt != null &&
             (operation == null || _isActiveSourceOperation(operation)) &&
@@ -1411,6 +1486,8 @@ class _LivePlayerState extends State<LivePlayer> {
     _feedbackChannelSwitches++;
     _adoptStreamDiscovery(null);
     _cancelPlaybackRecovery();
+    // A new channel starts with no picture shown yet.
+    _hasPlayedFrame = false;
     final operation = _beginSourceOperation();
     final hadPlaybackFailure = _playbackFailure.value != null;
     final failure = _playbackFailure.value;

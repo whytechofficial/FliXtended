@@ -54,6 +54,50 @@ class LivePlaybackWatchdog {
   }
 }
 
+/// Detects a live source that never produces a first frame.
+///
+/// The native player can sit forever on a dead HLS URL: the resolve
+/// returns a URL and the source sets up, so no error is ever raised, and
+/// the stall watchdog never runs because it skips players that never
+/// initialized. This watchdog only watches for *any* sign of life — the
+/// player initializing, a buffering transition, the buffer growing, or
+/// the position moving — and reports dead only after [timeout] with none
+/// of those. A slow channel that is actually loading keeps resetting the
+/// clock and is never killed for being slow.
+class LiveFirstFrameWatchdog {
+  DateTime? _setupAt;
+  DateTime? _lastProgressAt;
+
+  /// A new source finished setting up. The clock starts here.
+  void noteSetup(DateTime now) {
+    _setupAt = now;
+    _lastProgressAt = now;
+  }
+
+  /// Any sign of life restarts the clock.
+  void noteProgress(DateTime now) {
+    if (_setupAt != null) {
+      _lastProgressAt = now;
+    }
+  }
+
+  /// The time the current source was set up, if any.
+  DateTime? get lastSetupAt => _setupAt;
+
+  /// True only when a setup exists and nothing has stirred since it (or
+  /// since the last noted progress) for at least [timeout].
+  bool isDead(DateTime now, Duration timeout) {
+    final lastProgressAt = _lastProgressAt;
+    if (_setupAt == null || lastProgressAt == null) return false;
+    return now.difference(lastProgressAt) >= timeout;
+  }
+
+  void reset() {
+    _setupAt = null;
+    _lastProgressAt = null;
+  }
+}
+
 /// Keeps backup live streams in their advertised order across player errors.
 ///
 /// The currently playing URL is treated as consumed. Each [next] call advances

@@ -82,6 +82,52 @@ void main() {
         isFalse);
   });
 
+  test('a source with no sign of life is dead after the first-frame timeout',
+      () {
+    final watchdog = LiveFirstFrameWatchdog();
+    final started = DateTime(2026, 11, 18, 21, 30);
+    const timeout = Duration(seconds: 60);
+    expect(watchdog.isDead(started, timeout), isFalse);
+    watchdog.noteSetup(started);
+    expect(
+      watchdog.isDead(started.add(const Duration(seconds: 59)), timeout),
+      isFalse,
+    );
+    expect(
+      watchdog.isDead(started.add(const Duration(seconds: 60)), timeout),
+      isTrue,
+    );
+  });
+
+  test('any sign of life restarts the first-frame clock', () {
+    final watchdog = LiveFirstFrameWatchdog();
+    final started = DateTime(2026, 11, 18, 21, 30);
+    const timeout = Duration(seconds: 60);
+    watchdog.noteSetup(started);
+    watchdog.noteProgress(started.add(const Duration(seconds: 50)));
+    expect(
+      watchdog.isDead(started.add(const Duration(seconds: 60)), timeout),
+      isFalse,
+    );
+    expect(
+      watchdog.isDead(started.add(const Duration(seconds: 110)), timeout),
+      isTrue,
+    );
+  });
+
+  test('reset clears the first-frame watchdog', () {
+    final watchdog = LiveFirstFrameWatchdog();
+    final started = DateTime(2026, 11, 18, 21, 30);
+    const timeout = Duration(seconds: 60);
+    watchdog.noteSetup(started);
+    watchdog.reset();
+    expect(watchdog.lastSetupAt, isNull);
+    expect(
+      watchdog.isDead(started.add(const Duration(seconds: 120)), timeout),
+      isFalse,
+    );
+  });
+
   test('backup streams advance once in advertised order', () {
     final queue = LiveStreamFailoverQueue()
       ..replace(
