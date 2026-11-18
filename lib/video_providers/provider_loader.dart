@@ -31,14 +31,17 @@ class ProviderSelection {
 
 /// Single loading boundary for direct and API-backed stream providers.
 abstract final class ProviderLoader {
-  /// Starts providers in groups of three and plays the FIRST one to return
-  /// usable links, instead of waiting for the provider ordered first.
+  /// Starts providers in a sliding window of three and plays the FIRST one
+  /// to return usable links, instead of waiting for the provider ordered
+  /// first.
   ///
-  /// A slow provider ordered first used to gate the whole batch: a 7s Zeila
-  /// held back a Karamara that answered in 0.15s. Completion order is now
-  /// the order that counts; the configured order only decides which three
-  /// start together. The next group only starts when the current group has
-  /// no playable result at all.
+  /// A slow provider ordered first used to gate the whole race: a 7s Zeila
+  /// held back a Karamara that answered in 0.15s, and a 37s Karamara 404
+  /// held back the Moviepire that actually carried the title. Completion
+  /// order is now the order that counts; the configured order only decides
+  /// which providers start first. Up to three requests stay in flight and
+  /// the next provider in order starts the moment one settles, so a slow
+  /// failure never blocks a provider further down the list.
   ///
   /// [preferredIndex] is the sticky provider's index in [providers] — the
   /// one the viewer watched this title on before. It still wins when it
@@ -46,7 +49,7 @@ abstract final class ProviderLoader {
   /// to [preferredWait] while the sticky provider is still answering, and
   /// the sticky result takes the slot when it lands. Past the window the
   /// held success plays rather than waiting any longer. A sticky provider
-  /// that fails, or one outside the batch in flight, never holds anything
+  /// that fails, or one that has not started yet, never holds anything
   /// back.
   static Future<ProviderSelection?> loadFirstSuccessful({
     required List<VideoProvider> providers,
@@ -55,64 +58,15 @@ abstract final class ProviderLoader {
     int? preferredIndex,
     Duration preferredWait = const Duration(seconds: 2),
   }) async {
-    for (var batchStart = 0; batchStart < providers.length; batchStart += 3) {
-      final batchEnd =
-          batchStart + 3 < providers.length ? batchStart + 3 : providers.length;
-      final requests = <Future<ProviderLoadResult>>[];
-      final batchResults = <String, Future<ProviderLoadResult>>{};
-
-      // Creating every future before awaiting any of them starts the batch
-      // concurrently while keeping ordered resolution below.
-      for (var index = batchStart; index < batchEnd; index++) {
-        final provider = providers[index];
-        final request = () async {
-          ProviderLoadResult result;
-          try {
-            result = await load(provider);
-          } catch (error) {
-            result = ProviderLoadResult(errorMessage: error.toString());
-          }
-
-          onResult?.call(index, provider, result);
-          return result;
-        }();
-        requests.add(request);
-        batchResults[provider.codeName] = request;
-      }
-
-      final selection = await _firstSuccessInBatch(
-        providers: providers,
-        batchStart: batchStart,
-        requests: requests,
-        batchResults: batchResults,
-        preferredOffset: preferredIndex != null &&
-                preferredIndex >= batchStart &&
-                preferredIndex < batchEnd
-            ? preferredIndex - batchStart
-            : null,
-        preferredWait: preferredWait,
-      );
-      if (selection != null) return selection;
-    }
-    return null;
-  }
-
-  /// The first usable result of one batch, in completion order, honouring
-  /// the sticky provider's window (see [loadFirstSuccessful]).
-  static Future<ProviderSelection?> _firstSuccessInBatch({
-    required List<VideoProvider> providers,
-    required int batchStart,
-    required List<Future<ProviderLoadResult>> requests,
-    required Map<String, Future<ProviderLoadResult>> batchResults,
-    required int? preferredOffset,
-    required Duration preferredWait,
-  }) {
+    const maxInFlight = 3;
     final completer = Completer<ProviderSelection?>();
-    final batchClock = Stopwatch()..start();
+    final batchResults = <String, Future<ProviderLoadResult>>{};
     ProviderSelection? fallback;
-    var preferredSettled = preferredOffset == null;
-    var remaining = requests.length;
+    var preferredSettled = preferredIndex == null;
     var windowArmed = false;
+    var nextToStart = 0;
+    var inFlight = 0;
+    var settledCount = 0;
 
     void settle(ProviderSelection? selection) {
       if (!completer.isCompleted) completer.complete(selection);
@@ -121,60 +75,89 @@ abstract final class ProviderLoader {
     void armWindow() {
       if (windowArmed || preferredSettled) return;
       windowArmed = true;
-      final remainingWait = preferredWait - batchClock.elapsed;
-      if (remainingWait <= Duration.zero) {
-        settle(fallback);
-        return;
-      }
       // The sticky provider may still answer inside the window and take
       // the slot; if it does not, the held success plays.
-      Future.delayed(remainingWait, () => settle(fallback));
+      Future.delayed(preferredWait, () => settle(fallback));
     }
 
-    for (var offset = 0; offset < requests.length; offset++) {
-      final provider = providers[batchStart + offset];
-      requests[offset].then((result) {
-        ProviderSelection? toPlay;
-        try {
-          final usable =
-              result.success && result.videoLinks?.isNotEmpty == true;
-          if (offset == preferredOffset) preferredSettled = true;
-          if (usable) {
-            final selection = ProviderSelection(
-              index: batchStart + offset,
-              provider: provider,
-              result: result,
-              batchResults: batchResults,
-            );
-            if (offset == preferredOffset) {
-              toPlay = selection;
-            } else if (fallback == null) {
-              fallback = selection;
-              if (preferredSettled) {
-                toPlay = selection;
-              } else {
-                armWindow();
-              }
-            }
-            // A later success in the same batch never replaces the first
-            // one held: completion order already picked the winner.
-          } else if (preferredSettled && fallback != null) {
-            // The sticky provider has failed and something usable is
-            // already held: no reason to wait out the window or the rest
-            // of the batch.
-            toPlay = fallback;
+    // A success is only held for the sticky provider while it is actually
+    // in flight; one that has not started yet holds nothing back.
+    bool stickyInFlight() =>
+        preferredIndex != null &&
+        preferredIndex < nextToStart &&
+        !preferredSettled;
+
+    void startNext() {
+      while (!completer.isCompleted &&
+          inFlight < maxInFlight &&
+          nextToStart < providers.length) {
+        final index = nextToStart++;
+        final provider = providers[index];
+        inFlight++;
+        final request = () async {
+          ProviderLoadResult result;
+          try {
+            result = await load(provider);
+          } catch (error) {
+            result = ProviderLoadResult(errorMessage: error.toString());
           }
-        } catch (_) {
-          // A bookkeeping failure counts as this provider failing.
-        }
-        remaining--;
-        if (toPlay != null) {
-          settle(toPlay);
-        } else if (remaining == 0) {
-          settle(fallback);
-        }
-      });
+          onResult?.call(index, provider, result);
+          return result;
+        }();
+        batchResults[provider.codeName] = request;
+        unawaited(request.then((result) {
+          inFlight--;
+          settledCount++;
+          ProviderSelection? toPlay;
+          try {
+            final usable =
+                result.success && result.videoLinks?.isNotEmpty == true;
+            if (index == preferredIndex) preferredSettled = true;
+            if (usable) {
+              final selection = ProviderSelection(
+                index: index,
+                provider: provider,
+                result: result,
+                batchResults: Map<String, Future<ProviderLoadResult>>.of(
+                  batchResults,
+                ),
+              );
+              if (index == preferredIndex) {
+                toPlay = selection;
+              } else if (fallback == null) {
+                fallback = selection;
+                if (preferredSettled || !stickyInFlight()) {
+                  toPlay = selection;
+                } else {
+                  armWindow();
+                }
+              }
+              // A later success never replaces the first one held:
+              // completion order already picked the winner.
+            } else if (preferredSettled && fallback != null) {
+              // The sticky provider has failed and something usable is
+              // already held: no reason to wait out the window.
+              toPlay = fallback;
+            }
+          } catch (_) {
+            // A bookkeeping failure counts as this provider failing.
+          }
+          if (toPlay != null) {
+            settle(toPlay);
+          } else if (!completer.isCompleted) {
+            if (settledCount == providers.length) {
+              settle(fallback);
+            } else {
+              // Refill the window: a settled provider never gates the
+              // next one in order.
+              startNext();
+            }
+          }
+        }));
+      }
     }
+
+    startNext();
     return completer.future;
   }
 

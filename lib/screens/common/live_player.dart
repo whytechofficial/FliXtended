@@ -153,6 +153,12 @@ class _LivePlayerState extends State<LivePlayer> {
   bool _wasPlayingBeforeBuffering = false;
   bool _automaticRecoveryRunning = false;
   int _automaticRecoveryAttempt = 0;
+  // Consecutive stream resolves that failed before a single frame played.
+  // A resolve that keeps failing is a dead stream (the scraper answers
+  // 502), not a transient drop: after a few of those the terminal error
+  // shows at once instead of spinning for the whole recovery window.
+  // A channel that played and then dropped keeps the full window.
+  int _consecutiveResolveFailures = 0;
   int _recoveryGeneration = 0;
   int _sourceOperationGeneration = 0;
   int? _pendingRecoveryOperation;
@@ -815,11 +821,24 @@ class _LivePlayerState extends State<LivePlayer> {
       if (_betterPlayerController.isPlaying() != true) {
         await _betterPlayerController.play();
       }
+      // A resolve that answered means the stream is alive for now; only
+      // consecutive failures before any frame count toward failing fast.
+      _consecutiveResolveFailures = 0;
     } catch (error) {
       if (_isActiveRecovery(generation) &&
           _isActiveSourceOperation(operation)) {
         _lastPlaybackError = error;
         _trackPlayerEvent('auto_retry_error', error: error.toString());
+        if (_recoveryProgressSamples == 0) {
+          _consecutiveResolveFailures++;
+          if (_consecutiveResolveFailures >= 3) {
+            _trackPlayerEvent(
+              'auto_retry_exhausted',
+              error: error.toString(),
+            );
+            _showTerminalPlaybackError(generation);
+          }
+        }
       }
     } finally {
       _automaticRecoveryRunning = false;
@@ -920,6 +939,7 @@ class _LivePlayerState extends State<LivePlayer> {
     _recoveryAttemptTimer = null;
     _recoveryStartedAt = null;
     _automaticRecoveryAttempt = 0;
+    _consecutiveResolveFailures = 0;
     _lastPlaybackError = null;
     _pendingRecoveryOperation = null;
     _pendingSourceUrl = null;

@@ -45,7 +45,8 @@ void main() {
     slowResult.complete(_failed);
   });
 
-  test('limits concurrent provider loading to batches of three', () async {
+  test('a settled provider starts the next one without waiting for the rest',
+      () async {
     final results = List.generate(5, (_) => Completer<ProviderLoadResult>());
     final providers = List.generate(
       5,
@@ -63,15 +64,54 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(startedProviders, ['0', '1', '2']);
 
-    for (var index = 0; index < 3; index++) {
-      results[index].complete(_failed);
-    }
+    // One slow failure no longer gates the rest: provider 3 starts as
+    // soon as provider 0 settles, while 1 and 2 are still loading.
+    results[0].complete(_failed);
+    await Future<void>.delayed(Duration.zero);
+    expect(startedProviders, ['0', '1', '2', '3']);
+
+    results[1].complete(_failed);
     await Future<void>.delayed(Duration.zero);
     expect(startedProviders, ['0', '1', '2', '3', '4']);
 
     results[3].complete(_links());
     expect((await selectionFuture)?.provider.apiId, '3');
+    results[2].complete(_failed);
     results[4].complete(_failed);
+  });
+
+  test('a slow provider that never settles does not gate a later success',
+      () async {
+    final results = List.generate(4, (_) => Completer<ProviderLoadResult>());
+    final providers = List.generate(
+      4,
+      (index) => VideoProvider.scraper(id: '$index', name: 'Provider $index'),
+    );
+    final startedProviders = <String>[];
+
+    final selectionFuture = ProviderLoader.loadFirstSuccessful(
+      providers: providers,
+      load: (provider) {
+        startedProviders.add(provider.apiId!);
+        return results[int.parse(provider.apiId!)].future;
+      },
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(startedProviders, ['0', '1', '2']);
+
+    // Provider 0 never answers. Provider 1 failing is enough for
+    // provider 3 to start: the race no longer waits for the whole
+    // window before asking the next provider in order.
+    results[1].complete(_failed);
+    await Future<void>.delayed(Duration.zero);
+    expect(startedProviders, ['0', '1', '2', '3']);
+
+    results[3].complete(_links());
+    final selection =
+        await selectionFuture.timeout(const Duration(seconds: 2));
+    expect(selection?.provider.apiId, '3');
+    results[0].complete(_failed);
+    results[2].complete(_failed);
   });
 
   test('sticky provider wins when it answers inside the window', () async {
