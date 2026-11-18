@@ -1192,6 +1192,7 @@
   "player_switch_channel_failed": "Impossible de passer à cette chaîne.",
   "player_did_not_recover": "Cette chaîne n'a pas pu être rétablie après plusieurs tentatives.",
   "player_no_playable_stream": "Cette chaîne n'a renvoyé aucun flux lisible.",
+  "player_no_playable_streams": "La chaîne n'a renvoyé aucun flux lisible. Veuillez réessayer.",
   "ins_in_progress": "En cours",
   "ins_clear_selection": "Effacer la sélection",
   "download_choose_provider": "Choisir le fournisseur de téléchargement",

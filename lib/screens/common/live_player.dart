@@ -986,8 +986,13 @@ class _LivePlayerState extends State<LivePlayer> {
     final error = _lastPlaybackError ?? tr('player_did_not_recover');
     _sourceOperationGeneration++;
     _cancelPlaybackRecovery();
+    // Terminal means the channel produced no playable stream at all after
+    // retries — a resolve that kept failing, a source that never showed a
+    // frame, or a stream that dropped and never came back. Say so plainly,
+    // whatever the last underlying error was, instead of reporting the
+    // final attempt's timeout.
     _playbackFailure.value = _LivePlaybackFailure(
-      message: friendlyLiveTvError(error),
+      message: tr('player_no_playable_streams'),
     );
     _betterPlayerController.setControlsEnabled(false);
     _trackPlayerEvent('reconnect_exhausted', error: error.toString());

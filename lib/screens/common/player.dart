@@ -4611,6 +4611,26 @@ class _SubtitleSwitcherSheetState extends State<_SubtitleSwitcherSheet> {
   }
 }
 
+/// Which audio track the sheet ticks.
+///
+/// The player only reports a selected track after an explicit pick — a
+/// restore of the saved language, or the viewer's own tap. The stream's
+/// default never sets one. So with nothing picked, the tick falls to the
+/// default track, and when the video marks no track default, to the first
+/// track, which is the one actually playing (upstream's behavior). A pick
+/// always wins over both.
+bool audioTrackIsTicked(
+  List<BetterPlayerAsmsAudioTrack> tracks,
+  BetterPlayerAsmsAudioTrack? selected,
+  int index,
+) {
+  final track = tracks[index];
+  if (selected == track) return true;
+  if (selected != null) return false;
+  if (track.isDefault) return true;
+  return !tracks.any((candidate) => candidate.isDefault) && index == 0;
+}
+
 /// Audio only: the soundtrack list, split out of the combined panel so the
 /// viewer reaches it from its own button instead of through subtitles.
 /// Rows and language names are the same as the old combined panel's audio
@@ -4669,8 +4689,7 @@ class _AudioSwitcherSheet extends StatelessWidget {
               BetterPlayerSelectionTile(
                 title: _audioTrackTitle(track, index),
                 subtitle: _audioTrackSubtitle(track),
-                selected:
-                    selected == track || (selected == null && track.isDefault),
+                selected: audioTrackIsTicked(tracks, selected, index),
                 onTap: () => onAudioSelected(track),
               ),
           ],

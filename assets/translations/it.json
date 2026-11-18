@@ -1192,6 +1192,7 @@
   "player_switch_channel_failed": "Impossibile passare a quel canale.",
   "player_did_not_recover": "Questo canale non si è ripreso dopo diversi tentativi.",
   "player_no_playable_stream": "Questo canale non ha restituito alcuno stream riproducibile.",
+  "player_no_playable_streams": "Il canale non ha restituito stream riproducibili. Riprova.",
   "ins_in_progress": "In corso",
   "ins_clear_selection": "Cancella selezione",
   "download_choose_provider": "Scegli il provider di download",
