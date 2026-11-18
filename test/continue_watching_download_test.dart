@@ -1,6 +1,7 @@
 import 'package:flixquest/catalog/continue_watching_download.dart';
 import 'package:flixquest/catalog/media_item.dart';
 import 'package:flixquest/catalog/up_next.dart';
+import 'package:flixquest/catalog/watch_history.dart';
 import 'package:flixquest/models/offline_download.dart';
 import 'package:flixquest/models/recently_watched.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -99,6 +100,64 @@ void main() {
       expect(
         completedDownloadForItem(item: item, downloads: [_download()]),
         isNotNull,
+      );
+    });
+
+    test('finished episode card finds its completed download', () {
+      final item = MediaItem.fromWatchHistory(
+        WatchHistoryEntry.episode(
+          contentId: 77236,
+          title: 'A Discovery of Witches',
+          episodeName: 'Episode 8',
+          seasonNumber: 1,
+          episodeNumber: 8,
+          watchedAt: DateTime(2026, 11, 10, 20),
+        ),
+      );
+      expect(
+        completedDownloadForItem(item: item, downloads: [_download()]),
+        isNotNull,
+      );
+    });
+
+    test('finished episode card does not match another episode', () {
+      final item = MediaItem.fromWatchHistory(
+        WatchHistoryEntry.episode(
+          contentId: 77236,
+          title: 'A Discovery of Witches',
+          episodeName: 'Episode 8',
+          seasonNumber: 1,
+          episodeNumber: 8,
+          watchedAt: DateTime(2026, 11, 10, 20),
+        ),
+      );
+      expect(
+        completedDownloadForItem(
+          item: item,
+          downloads: [_download(episodeNumber: 7)],
+        ),
+        isNull,
+      );
+    });
+
+    test('finished movie card finds its completed download', () {
+      final item = MediaItem.fromWatchHistory(
+        WatchHistoryEntry.movie(
+          contentId: 550,
+          title: 'Movie',
+          watchedAt: DateTime(2026, 11, 10, 20),
+        ),
+      );
+      final download = _download(
+        id: 'movie_550',
+        mediaType: 'movie',
+        contentId: 550,
+        seasonNumber: null,
+        episodeNumber: null,
+      );
+      expect(
+        completedDownloadForItem(item: item, downloads: [download]),
+        same(download),
       );
     });
 

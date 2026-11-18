@@ -674,7 +674,12 @@ class _EpisodeStillState extends State<_EpisodeStill> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.download.id != widget.download.id) {
       _maybeResolveStill();
+      return;
     }
+    // A slow or failed lookup must not strand the badge: whenever the
+    // row rebuilds with the still still unknown, try again. The provider
+    // no-ops when the lookup already settled or is still in flight.
+    _maybeResolveStill();
   }
 
   /// Asks the provider to resolve the still of an older download. A

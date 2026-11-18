@@ -108,8 +108,8 @@ class MediaItem {
     );
   }
 
-  /// A title the viewer finished: full progress, and a tap opens its
-  /// details page rather than resuming at the end of the video.
+  /// A title the viewer finished: full progress, and a tap replays it
+  /// from the start — the downloaded file when present, else the stream.
   factory MediaItem.fromWatchHistory(WatchHistoryEntry entry) {
     final isMovie = entry.kind == WatchHistoryKind.movie;
     return MediaItem(

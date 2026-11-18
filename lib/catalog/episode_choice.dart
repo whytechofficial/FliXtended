@@ -25,6 +25,11 @@ class EpisodeChoice {
 /// progress, else the one after a finished episode (on into the next
 /// season), else the very first.
 ///
+/// [replay] replays one exact episode from the start — a finished
+/// Continue Watching card, which has no episode in progress and no next
+/// episode to offer. When that episode is gone from its season, the usual
+/// choice below applies instead.
+///
 /// [seasons] are in the order a series page offers them (specials last).
 /// [loadSeason] fetches a season's episodes; its failure is passed on.
 /// Returns null when there is nothing that can be played.
@@ -34,7 +39,18 @@ Future<EpisodeChoice?> chooseEpisode({
   required Future<List<EpisodeList>> Function(int seasonNumber) loadSeason,
   UpNext? upNext,
   DateTime? now,
+  ({int season, int episode})? replay,
 }) async {
+  // A finished card replays that exact episode from the start.
+  if (replay != null) {
+    final season = await loadSeason(replay.season);
+    final episode = season
+        .where((listed) => listed.episodeNumber == replay.episode)
+        .firstOrNull;
+    if (episode != null) {
+      return EpisodeChoice(episode: episode, seasonEpisodes: season);
+    }
+  }
   // The episode after one just finished, as Continue Watching offered it.
   if (upNext != null) {
     final season = await loadSeason(upNext.season);

@@ -9,6 +9,7 @@ import '../catalog/details_play.dart';
 import '../catalog/episode_choice.dart';
 import '../catalog/media_item.dart';
 import '../catalog/up_next.dart';
+import '../catalog/watch_history.dart';
 import '../functions/function.dart';
 import '../functions/network.dart';
 import '../models/movie.dart';
@@ -102,8 +103,20 @@ abstract final class MobilePlayback {
       episodes: recent?.episodes ?? const <RecentEpisode>[],
       upNext: recent?.upNext ?? const <UpNext>[],
     );
+    // A finished card replays that exact episode from the start: without
+    // this, Play would fall through to the very first episode.
+    final finished = item.finishedHistory;
+    final replay = next == null &&
+            finished?.kind == WatchHistoryKind.series &&
+            finished?.seasonNumber != null &&
+            finished?.episodeNumber != null
+        ? (
+            season: finished!.seasonNumber!,
+            episode: finished.episodeNumber!,
+          )
+        : null;
     return _playSeries(context, item, next == null ? resume : null, next,
-        onReady: onReady);
+        replay: replay, onReady: onReady);
   }
 
   static Future<bool> _online(BuildContext context) async {
@@ -192,6 +205,7 @@ abstract final class MobilePlayback {
     ResumePoint? resume,
     UpNext? upNext, {
     bool Function()? onReady,
+    ({int season, int episode})? replay,
   }) async {
     final settings = context.read<SettingsProvider>();
     final dependencies = context.read<AppDependencyProvider>();
@@ -206,6 +220,7 @@ abstract final class MobilePlayback {
         seasons: details.seasons,
         resume: resume,
         upNext: upNext,
+        replay: replay,
         loadSeason: (season) => controller.loadSeason(
           seriesId: item.id,
           seasonNumber: season,

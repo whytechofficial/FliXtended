@@ -7,12 +7,16 @@ import 'package:flutter/services.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:provider/provider.dart';
 
+import '../../catalog/season_source.dart';
 import '../../catalog/watch_history.dart';
 import '../../functions/language_names.dart';
 import '../../functions/offline_resume.dart';
+import '../../functions/offline_up_next.dart';
+import '../../functions/player_recent_checkpoint.dart';
 import '../../functions/player_subtitle_configuration.dart';
 import '../../models/offline_download.dart';
 import '../../models/movie_stream_metadata.dart';
+import '../../models/tv.dart';
 import '../../models/tv_stream_metadata.dart';
 import '../../models/wellness.dart';
 import '../../constants/app_constants.dart';
@@ -58,6 +62,20 @@ class _OfflinePlayerScreenState extends State<OfflinePlayerScreen> {
   late final String _wellnessSessionId;
   bool _completed = false;
   final PlayerExternalSubtitles _externalSubtitles = PlayerExternalSubtitles();
+
+  /// Periodic Continue Watching checkpoint, mirroring the streaming
+  /// player: at most one save per 30s, only while playing, and only once
+  /// the position has advanced 10s since the last save. Without it, a
+  /// straight-through download watch only saves on pause or exit, so
+  /// Continue Watching keeps pointing at the last streamed episode.
+  Timer? _progressCheckpointTimer;
+  DateTime? _lastCheckpointSaveAt;
+  int? _lastCheckpointSavePositionMs;
+
+  /// Whether this playback already advanced UpNext to the next episode:
+  /// the finish path runs from both the play-to-end event and a
+  /// past-85% save, and the TMDB lookup behind it must run once.
+  var _upNextAdvanced = false;
 
   @override
   void initState() {
@@ -233,6 +251,78 @@ class _OfflinePlayerScreenState extends State<OfflinePlayerScreen> {
       initialPosition:
           resumeMs != null ? Duration(milliseconds: resumeMs) : null,
     );
+    _progressCheckpointTimer =
+        Timer.periodic(const Duration(seconds: 1), _onCheckpointTick);
+  }
+
+  /// The 1-second monitor tick for the periodic checkpoint: the same
+  /// gate the streaming player uses, so a download watched straight
+  /// through keeps its Continue Watching row current instead of only
+  /// saving when paused or left.
+  void _onCheckpointTick(Timer timer) {
+    if (!mounted || !_initialized) return;
+    final value = _controller.videoPlayerController?.value;
+    if (value == null || !value.initialized) return;
+    final now = DateTime.now();
+    if (!shouldSaveRecentProgressCheckpoint(
+      isPlaying: value.isPlaying,
+      isBuffering: value.isBuffering,
+      preRollActive: false,
+      now: now,
+      lastSaveAt: _lastCheckpointSaveAt,
+      positionMs: value.position.inMilliseconds,
+      lastSavePositionMs: _lastCheckpointSavePositionMs,
+    )) {
+      return;
+    }
+    _lastCheckpointSaveAt = now;
+    _lastCheckpointSavePositionMs = value.position.inMilliseconds;
+    unawaited(_saveResumePosition());
+  }
+
+  /// Moves Continue Watching on to the next episode after this download
+  /// finishes, exactly like the streaming player does past 85%: the next
+  /// episode of the season, else the first of the next season, else
+  /// nothing — in which case the finished card stays. Runs once per
+  /// playback. A TMDB failure leaves UpNext untouched, so the finished
+  /// card stays instead of the series vanishing on a network error.
+  Future<void> _advanceUpNext() async {
+    final recent = _recent;
+    final download = widget.download;
+    if (recent == null || download.mediaType != 'episode') return;
+    final seriesId = download.contentId;
+    final season = download.seasonNumber;
+    final episode = download.episodeNumber;
+    if (seriesId == null || season == null || episode == null) return;
+    if (_upNextAdvanced) return;
+    try {
+      final source = TmdbSeasonSource(
+        settings: _settings,
+        dependencies: _appDependencies,
+      );
+      final episodes = await source.episodes(seriesId, season);
+      final details = await source.series(seriesId);
+      final next = upNextForFinishedDownload(
+        seriesId: seriesId,
+        seriesName: download.title,
+        season: season,
+        episode: episode,
+        episodeId: download.episodeId,
+        episodeName: download.subtitle,
+        posterPath: tmdbPosterPathFromDownloadUrl(download.posterUrl),
+        seasonEpisodes: episodes,
+        allSeasons: details.seasons ?? const <Seasons>[],
+      );
+      if (next == null) {
+        await recent.clearUpNext(seriesId);
+      } else {
+        await recent.recordUpNext(next);
+      }
+      _upNextAdvanced = true;
+    } catch (_) {
+      // Without TMDB data there is no next episode to offer: the
+      // finished card stays, and a later finish tries again.
+    }
   }
 
   /// Saves the current playback position for this download, so reopening
@@ -264,6 +354,9 @@ class _OfflinePlayerScreenState extends State<OfflinePlayerScreen> {
       // A finished download leaves a trace in Watch history, mirroring
       // the streaming rule that a finish past 85% is recorded.
       await _recordHistory();
+      // ...and Continue Watching moves on to the next episode, like the
+      // streaming player; with no next episode the finished card stays.
+      await _advanceUpNext();
       return;
     }
     await _settings.setOfflineResumePosition(
@@ -423,6 +516,7 @@ class _OfflinePlayerScreenState extends State<OfflinePlayerScreen> {
         unawaited(_settings.clearOfflineResumePosition(widget.download.id));
         unawaited(_clearSyncedRow());
         unawaited(_recordHistory());
+        unawaited(_advanceUpNext());
         unawaited(_persistWellnessSession(syncImmediately: true));
       default:
         break;
@@ -517,6 +611,7 @@ class _OfflinePlayerScreenState extends State<OfflinePlayerScreen> {
 
   @override
   void dispose() {
+    _progressCheckpointTimer?.cancel();
     if (_initialized) {
       _controller.removeEventsListener(_onPlayerEvent);
       _wellnessTracker.pause();

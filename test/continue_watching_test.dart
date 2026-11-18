@@ -282,6 +282,35 @@ void main() {
       );
     });
 
+    test('a finished card replays that very episode', () async {
+      Future<List<EpisodeList>> load(int season) async => [
+            for (var i = 1; i <= 6; i++)
+              EpisodeList(
+                episodeId: season * 100 + i,
+                episodeNumber: i,
+                seasonNumber: season,
+                airDate: '2020-01-01',
+              ),
+          ];
+      final seasons = [Seasons(seasonNumber: 1), Seasons(seasonNumber: 2)];
+      final choice = await chooseEpisode(
+        seasons: seasons,
+        resume: null,
+        loadSeason: load,
+        replay: (season: 2, episode: 3),
+      );
+      expect(choice!.episode.episodeId, 203);
+      expect(choice.elapsed, isNull);
+      // Gone from the season: start as usual.
+      final fallback = await chooseEpisode(
+        seasons: seasons,
+        resume: null,
+        loadSeason: load,
+        replay: (season: 2, episode: 40),
+      );
+      expect(fallback!.episode.episodeId, 101);
+    });
+
     test('that very episode, else the usual choice', () async {
       Future<List<EpisodeList>> load(int season) async => [
             for (var i = 1; i <= 6; i++)

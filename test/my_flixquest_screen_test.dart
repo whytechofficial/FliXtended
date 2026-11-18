@@ -260,7 +260,8 @@ void main() {
     expect(bars.every((bar) => bar.value != null), isTrue);
   });
 
-  testWidgets('finished titles appear under Watch history',
+  testWidgets(
+      'finished titles stay in Continue Watching, with no Watch history section',
       (tester) async {
     await _pump(
       tester,
@@ -278,9 +279,12 @@ void main() {
     );
 
     expect(tester.takeException(), isNull);
-    expect(find.text('watch_history'), findsOneWidget);
+    // No separate Watch history section: the finished title is a foot
+    // card of Continue Watching instead.
+    expect(find.text('watch_history'), findsNothing);
+    expect(find.text('continue_watching'), findsOneWidget);
     expect(find.text('Series 7'), findsWidgets);
-    expect(find.text('S2 E6  ·  Nov 10, 2026'), findsOneWidget);
+    expect(find.text('S2:E6  ·  watched'), findsOneWidget);
   });
 
   testWidgets('sections and account rows appear in the guide order',

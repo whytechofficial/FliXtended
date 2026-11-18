@@ -219,6 +219,28 @@ void main() {
       expect(working.episodesCalls, 1);
     });
 
+    test('an empty season list records nothing and retries next time',
+        () async {
+      final empty = _FakeSeasonSource(episodesBySeason: const {});
+      final provider = OfflineDownloadProvider(service: _FakeGateway());
+      final item = download(id: 'tv_1396_s1_e2', episodeId: 62086);
+
+      await provider.resolveStill(item, empty);
+      expect(provider.stillFor(item), isNull);
+
+      // The empty list was a transient response, not a missing still:
+      // the next lookup fetches again instead of treating it as settled.
+      final working = _FakeSeasonSource(episodesBySeason: {
+        1: [listed(episodeId: 62086, episodeNumber: 2, stillPath: '/s2.jpg')],
+      });
+      await provider.resolveStill(item, working);
+      expect(
+        provider.stillFor(item),
+        'https://jiofix.aadilsamjeed.workers.dev/im/w300/s2.jpg',
+      );
+      expect(working.episodesCalls, 1);
+    });
+
     test('a stored still wins without any fetch', () async {
       final source = _FakeSeasonSource(episodesBySeason: {
         1: [listed(episodeId: 62086, episodeNumber: 2, stillPath: '/s2.jpg')],

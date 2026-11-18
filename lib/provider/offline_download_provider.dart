@@ -87,6 +87,12 @@ class OfflineDownloadProvider extends ChangeNotifier {
     _resolvingStills.add(download.id);
     try {
       final episodes = await _seasonEpisodes(source, seriesId, season);
+      if (episodes.isEmpty) {
+        // An empty season list says nothing about the episode — a
+        // transient TMDB response, not a missing still — so record
+        // nothing: the next time the row is shown it tries again.
+        return;
+      }
       final url = episodeStillUrlFromEpisodes(
         episodes,
         episodeId: download.episodeId,
@@ -107,7 +113,9 @@ class OfflineDownloadProvider extends ChangeNotifier {
   }
 
   /// A season's episodes, fetched once per show-season; a failure is
-  /// forgotten so the next row asks again.
+  /// forgotten so the next row asks again, and so is an empty list: it
+  /// says nothing about the episodes, so caching it would strand every
+  /// row of that season on the badge until an app restart.
   Future<List<EpisodeList>> _seasonEpisodes(
     SeasonSource source,
     int seriesId,
@@ -116,13 +124,17 @@ class OfflineDownloadProvider extends ChangeNotifier {
     final key = '$seriesId:$season';
     final cached = _seasonLoads[key];
     if (cached != null) return cached;
-    final load = source.episodes(seriesId, season);
+    final load = source
+        .episodes(seriesId, season)
+        .timeout(const Duration(seconds: 45));
     _seasonLoads[key] = load;
     // A block body on purpose: returning the removed future would make
     // this derived future complete with the same error, unhandled, even
     // though the awaiter catches it.
     load.then<void>(
-      (_) {},
+      (episodes) {
+        if (episodes.isEmpty) _seasonLoads.remove(key);
+      },
       onError: (Object _) {
         _seasonLoads.remove(key);
       },

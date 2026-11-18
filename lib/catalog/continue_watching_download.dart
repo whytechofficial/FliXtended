@@ -8,8 +8,9 @@ import 'media_item.dart';
 /// and the position the viewer left at (the offline player resumes it from
 /// the synced row when it has no local position of its own). Movies match
 /// by TMDB id; episodes match by series id plus season and episode number,
-/// from the recently watched row, or from the next-episode entry when that
-/// is what the card shows.
+/// from the recently watched row, from the next-episode entry when that is
+/// what the card shows, or from the finished entry when the card is a
+/// "Watched" one with nothing next to offer.
 ///
 /// Only completed downloads count. A download still in progress, queued,
 /// failed or removed is not a file that can play, so the card streams
@@ -32,9 +33,13 @@ OfflineDownload? completedDownloadForItem({
   }
   final episode = item.recentEpisode;
   final next = item.upNext;
-  final seriesId = episode?.seriesId ?? next?.seriesId;
-  final season = episode?.seasonNum ?? next?.season;
-  final episodeNumber = episode?.episodeNum ?? next?.episode;
+  final finished = item.finishedHistory;
+  final seriesId =
+      episode?.seriesId ?? next?.seriesId ?? finished?.contentId;
+  final season =
+      episode?.seasonNum ?? next?.season ?? finished?.seasonNumber;
+  final episodeNumber =
+      episode?.episodeNum ?? next?.episode ?? finished?.episodeNumber;
   if (seriesId == null || season == null || episodeNumber == null) {
     return null;
   }
