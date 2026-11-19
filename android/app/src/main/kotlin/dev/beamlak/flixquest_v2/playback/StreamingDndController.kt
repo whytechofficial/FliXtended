@@ -63,6 +63,12 @@ class StreamingDndController(private val context: Context) {
                 preferences.edit().remove(RULE_ID).apply()
                 ruleId = null
             }
+            // Adopt, rename and dedupe rules this provider owns. A lost stored
+            // id — app-data clear, reinstall — leaves the old system rule
+            // behind, so a fresh create would add a second mode instead of
+            // reusing the first. The original FlixQuest app (same package and
+            // provider) can also have left one behind.
+            ruleId = adoptOwnedRule(ruleId)
             if (ruleId == null && active) {
                 val policyBuilder = ZenPolicy.Builder()
                     .disallowAllSounds()
@@ -77,7 +83,7 @@ class StreamingDndController(private val context: Context) {
                 }
                 ruleId = manager.addAutomaticZenRule(
                     AutomaticZenRule(
-                        "FlixQuest streaming",
+                        RULE_NAME,
                         ComponentName(context, StreamingDndConditionProvider::class.java),
                         null,
                         conditionId(context),
@@ -97,15 +103,56 @@ class StreamingDndController(private val context: Context) {
         }
     }
 
+    /**
+     * Reuse the one rule this provider owns: rename it to [RULE_NAME] when it
+     * still carries the old "FlixQuest streaming" name, and delete any extra
+     * owned rules so Settings > Modes never lists the mode twice. Returns the
+     * adopted rule id, or null when no owned rule exists.
+     */
+    private fun adoptOwnedRule(storedId: String?): String? {
+        val owner = ComponentName(context, StreamingDndConditionProvider::class.java)
+        val owned = manager.automaticZenRules.filter { it.value.owner == owner }
+        if (owned.isEmpty()) {
+            return storedId?.takeIf { manager.getAutomaticZenRule(it) != null }
+        }
+        // Prefer the stored rule; otherwise keep the first owned one.
+        val keptId = storedId?.takeIf { owned.containsKey(it) } ?: owned.keys.first()
+        val kept = owned.getValue(keptId)
+        if (kept.name != RULE_NAME) {
+            manager.updateAutomaticZenRule(
+                keptId,
+                AutomaticZenRule(
+                    RULE_NAME,
+                    kept.owner,
+                    // No legacy condition Uri: the creation path passes null
+                    // here too; conditionId is what the rule is keyed on.
+                    null,
+                    kept.conditionId,
+                    kept.zenPolicy,
+                    kept.interruptionFilter,
+                    kept.isEnabled,
+                ),
+            )
+        }
+        for ((id, _) in owned) {
+            if (id != keptId) manager.removeAutomaticZenRule(id)
+        }
+        preferences.edit().putString(RULE_ID, keptId).commit()
+        return keptId
+    }
+
     companion object {
         private const val RULE_ID = "rule_id"
+
+        /** The name shown for the mode in Settings > Modes. */
+        const val RULE_NAME = "FliXtended streaming"
 
         fun conditionId(context: Context): Uri =
             Uri.parse("condition://${context.packageName}/streaming")
 
         fun condition(context: Context, active: Boolean) = Condition(
             conditionId(context),
-            "FlixQuest streaming",
+            RULE_NAME,
             if (active) Condition.STATE_TRUE else Condition.STATE_FALSE,
         )
     }

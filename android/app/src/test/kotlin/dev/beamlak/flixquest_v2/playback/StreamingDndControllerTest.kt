@@ -1,8 +1,10 @@
 package dev.beamlak.flixquest_v2.playback
 
 import android.app.Application
+import android.app.AutomaticZenRule
 import android.app.NotificationManager
 import android.app.UiModeManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.res.Configuration
 import android.service.notification.Condition
@@ -114,6 +116,70 @@ class StreamingDndControllerTest {
         // recorded STATE_TRUE call is no longer associated with an existing rule.
         assertTrue(manager.automaticZenRules.isEmpty())
     }
+
+    @Test fun renamesLegacyRuleInPlaceInsteadOfCreatingAnother() {
+        // An existing install: the old build's rule, still named
+        // "FlixQuest streaming", with its id stored in preferences.
+        val legacyId = addOwnedRule("FlixQuest streaming")
+        context.getSharedPreferences("streaming_dnd", Context.MODE_PRIVATE)
+            .edit().putString("rule_id", legacyId).commit()
+
+        val controller = StreamingDndController(context)
+        assertEquals(legacyId, manager.automaticZenRules.keys.single())
+        assertEquals(
+            StreamingDndController.RULE_NAME,
+            manager.automaticZenRules.values.single().name,
+        )
+        controller.setForeground(true)
+        controller.setSessionActive(1, true)
+        assertEquals(legacyId, manager.automaticZenRules.keys.single())
+        assertEquals(Condition.STATE_TRUE, state())
+    }
+
+    @Test fun removesDuplicateOwnedRuleAndKeepsOne() {
+        // The phone's current state: two identical "FlixQuest streaming"
+        // modes, e.g. one left behind by the original app or by a lost
+        // stored id. Only the stored one is kept, renamed in place.
+        val keptId = addOwnedRule("FlixQuest streaming")
+        addOwnedRule("FlixQuest streaming")
+        context.getSharedPreferences("streaming_dnd", Context.MODE_PRIVATE)
+            .edit().putString("rule_id", keptId).commit()
+
+        StreamingDndController(context)
+        assertEquals(keptId, manager.automaticZenRules.keys.single())
+        assertEquals(
+            StreamingDndController.RULE_NAME,
+            manager.automaticZenRules.values.single().name,
+        )
+    }
+
+    @Test fun adoptsOrphanedOwnedRuleWithoutStoredId() {
+        // App data was cleared: the stored id is gone but the system rule
+        // survives. The next launch must reuse it, not add a second mode.
+        val orphanId = addOwnedRule("FlixQuest streaming")
+
+        val controller = StreamingDndController(context)
+        controller.setForeground(true)
+        controller.setSessionActive(1, true)
+        assertEquals(orphanId, manager.automaticZenRules.keys.single())
+        assertEquals(
+            StreamingDndController.RULE_NAME,
+            manager.automaticZenRules.values.single().name,
+        )
+        assertEquals(Condition.STATE_TRUE, state())
+    }
+
+    private fun addOwnedRule(name: String): String = manager.addAutomaticZenRule(
+        AutomaticZenRule(
+            name,
+            ComponentName(context, StreamingDndConditionProvider::class.java),
+            null,
+            StreamingDndController.conditionId(context),
+            ZenPolicy.Builder().disallowAllSounds().build(),
+            NotificationManager.INTERRUPTION_FILTER_PRIORITY,
+            true,
+        ),
+    )!!
 
     @Test fun televisionNeverActivatesSuppression() {
         shadowOf(context.getSystemService(UiModeManager::class.java))
