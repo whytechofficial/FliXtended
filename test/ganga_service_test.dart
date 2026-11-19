@@ -62,14 +62,14 @@ ftp://example.test/stream
   });
 
   group('GangaService', () {
-    test('offers the curated clean catalog from the bundled playlist',
+    test('offers the curated 151-channel catalog from the bundled playlist',
         () async {
       final service = GangaService();
       addTearDown(service.close);
 
       final catalog = await service.getCatalog();
 
-      expect(catalog.channels, hasLength(26));
+      expect(catalog.channels, hasLength(151));
       expect(
         catalog.channels.map((channel) => channel.name),
         <String>[
@@ -99,18 +99,150 @@ ftp://example.test/stream
           '9X Jhakaas',
           '7S Music',
           'Kabaddi 24x7',
+          'News18 Kerala',
+          'Asianet News',
+          'Asianet Suvarna News',
+          'Kappa TV',
+          'Kaumudy TV',
+          'Shalom',
+          'Shalom Global',
+          'Amrita TV',
+          'Media One',
+          'Reporter TV',
+          'Safari TV',
+          'Asianet HD',
+          'Asianet Movies',
+          'Asianet Middle East',
+          'Sun Surya HD',
+          'Mazhavil Manorama SD',
+          'Mazhavil Manorama HD',
+          'Kairali TV',
+          'Kairali News',
+          'Kairali We',
+          'Jaihind TV',
+          'Jeevan TV',
+          'Flowers TV USA',
+          'Suriya TV',
+          'Suriyan TV',
+          'Makkal TV',
+          'Surya Samachar',
+          'Colors Tamil HD',
+          'Star Vijay UK',
+          'Kalaignar TV',
+          'Kalaignar Murasu',
+          'Kalaignar Seithigal',
+          'Polimer TV',
+          'Polimer News',
+          'Puthuyugam TV',
+          'Vendhar TV',
+          'Tamil Janam',
+          'ETV Josh',
+          'ETV Comedy',
+          'ETV News',
+          'Star Maa HD',
+          'Star Maa Movies HD',
+          'Zee Telugu HD',
+          'Sun Gemini',
+          'Zee Telugu News',
+          'Anand TV (United Kingdom)',
+          'Big TV 24x7',
+          'C Malayalam TV',
+          'CCV',
+          'Goodness TV',
+          'Harvest TV Keralam',
+          'Kalika TV',
+          'Kerala Vision',
+          'Kite Victers',
+          'Magnavision TV',
+          'News Malayalam 24x7',
+          'Potta-Divine TV USA',
+          'Pravasi Channel',
+          'Raj Musix Malayalam',
+          'Real News Kerala',
+          'UTV Palakkad',
+          'VCV',
+          '24 News',
+          'Raj News Malayalam',
+          'Sony Yay!',
+          'Aaryaa TV',
+          'Aastha Tamil',
+          'Angel TV',
+          'Angel TV America',
+          'Angel TV Indo-China',
+          'Angel TV Indonesia',
+          'Arputhar Yesu TV',
+          'Bhagyam TV',
+          'Chithiram',
+          'DD Tamil',
+          'DD Tamil HD',
+          'Dhool TV',
+          'Gem TV',
+          'Hebron TV',
+          'History TV18 HD',
+          'Hosanna TV',
+          'Joy TV',
+          'Life TV (India)',
+          'M Nadu TV',
+          'Madha TV',
+          'Madhimugam TV',
+          'Malai Murasu TV',
+          'Marutam TV',
+          'Mei Alai TV',
+          'Moon TV',
+          'Nambikkai TV',
+          'NDTV Good Times',
+          'News 7 Tamil',
+          'News J',
+          'News Tamil 24x7',
+          'News18 Tamil Nadu',
+          'NH Tamil Gold',
+          'Oli TV (India)',
+          'Peppers TV',
+          'Puthiya Thalaimurai',
+          'Sai TV',
+          'Sairam TV',
+          'Sana TV',
+          'Sankara TV',
+          'Shakthi TV',
+          'Sivan TV',
+          'Subin TV',
+          'SVBC 2',
+          'TamilVision-TV',
+          'Thalaa TV',
+          'Tunes 6',
+          'Vaanavil TV',
+          'Vasanth TV',
+          'Velicham TV',
+          'Verbum TV',
+          'Village TV',
+          'WOW Kidz Tamil',
+          'Aaseervatham TV',
+          'Isai Aruvi',
+          'MK Six',
+          'Movies Now HD',
+          'Puthiya Thalaimurai Express',
+          'Sathiyam TV',
+          'Sirippoli TV',
+          'Tamilan TV',
         ],
       );
       expect(catalog.epg.days, isEmpty);
       expect(
         catalog.categories,
         <String>[
+          'Animation',
+          'Comedy',
           'Culture',
+          'Documentary',
+          'Education',
           'Entertainment',
           'General',
+          'Kids',
+          'Lifestyle',
           'Movies',
           'Music',
           'News',
+          'Religious',
           'Sports',
         ],
       );
@@ -138,6 +270,53 @@ ftp://example.test/stream
 
       expect(stream.url, 'https://mumbai-edge.smartplaytv.in/DDNews/index.m3u8');
       expect(stream.headers, isEmpty);
+    });
+
+    test('plays a restream entry directly', () async {
+      final service = GangaService();
+      addTearDown(service.close);
+
+      final stream = await service.getStream('ganga:Asianet.in@HD');
+
+      expect(
+        stream.url,
+        'https://da86m1sqpm3o0.cloudfront.net/28072023/smil:starasianet.smil/chunklist_b1928000.m3u8',
+      );
+      expect(stream.mediaType, 'hls');
+      expect(stream.headers, isEmpty);
+    });
+
+    test('plays an fta.ektv.in restream with its Chrome user agent', () async {
+      final service = GangaService();
+      addTearDown(service.close);
+
+      final stream =
+          await service.getStream('ganga:MazhavilManorama.in@HD');
+
+      expect(stream.url, 'https://fta.ektv.in/live/245/master.m3u8');
+      expect(
+        stream.headers['User-Agent'],
+        startsWith('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'),
+      );
+    });
+
+    test('plays a swept Malayalam/Tamil entry from the bundled playlist',
+        () async {
+      final service = GangaService();
+      addTearDown(service.close);
+
+      final tamil = await service.getStream('ganga:DDTamil.in@HD');
+      expect(
+        tamil.url,
+        'https://cdn.pishow.tv/ott/live/1737/master.m3u8',
+      );
+      expect(tamil.headers, isEmpty);
+
+      final kerala = await service.getStream('ganga:News18Kerala.in@SD');
+      expect(
+        kerala.url,
+        'https://n18syndication.akamaized.net/bpk-tv/News18_Kerala_NW18_MOB/output01/master.m3u8',
+      );
     });
 
     test('reports an unknown channel as unplayable', () async {

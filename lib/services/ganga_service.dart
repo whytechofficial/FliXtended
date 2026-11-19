@@ -82,16 +82,18 @@ List<GangaChannel> parseGangaPlaylist(String playlist) {
   return channels;
 }
 
-/// Ganga: free Indian channels from the public iptv-org India playlist.
+/// Ganga: free Indian channels from public playlists.
 ///
 /// Unlike Awash and Abay, there is no server behind this source at all. The
 /// catalog is a curated subset bundled with the app
 /// (`assets/live_tv/ganga.m3u`); every stream in it was probe-verified
-/// working, and it carries only clean streams — Doordarshan, free news on
-/// the broadcasters' own CDNs, and ad-supported FAST movies and music. No
-/// unauthorized restream of a pay channel belongs here, and there is no EPG
-/// yet, like Abay. Streams rot fast, so entries must be re-verified
-/// periodically rather than assumed working forever.
+/// working. It started in beta81 as clean streams only — Doordarshan, free
+/// news on the broadcasters' own CDNs, and ad-supported FAST movies and
+/// music — and beta82 added restreams of pay channels (only after Aadil
+/// approved restreams) plus more Malayalam and Tamil channels swept from
+/// the public iptv-org language lists. There is no EPG yet, like Abay.
+/// Streams rot fast, so entries must be re-verified periodically rather
+/// than assumed working forever.
 class GangaService implements LiveTvService {
   GangaService({AssetBundle? bundle}) : _bundle = bundle ?? rootBundle;
 
