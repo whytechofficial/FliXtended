@@ -24,6 +24,20 @@ rootProject.buildDir = '../build'
 subprojects {
     project.buildDir = "${rootProject.buildDir}/${project.name}"
 }
+// The StartApp Flutter plugin requests 'com.startapp:inapp-sdk:[5.0.0,6)',
+// a floating range that resolves to whatever is newest. That broke offline
+// builds the day 5.5.1 shipped (its .aar was never cached here, and the
+// sandbox cannot fetch it: Java TLS to the Maven hosts fails). Pin the last
+// fully-cached version so the release build stays reproducible offline.
+// The SDK is dormant in FliXtended (no ads); revisit the pin if the plugin
+// ever needs a newer native SDK.
+subprojects {
+    configurations.all {
+        resolutionStrategy {
+            force 'com.startapp:inapp-sdk:5.4.0'
+        }
+    }
+}
 subprojects {
     project.evaluationDependsOn(':app')
 }
