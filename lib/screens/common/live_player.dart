@@ -609,7 +609,9 @@ class _LivePlayerState extends State<LivePlayer> {
     String? clearKey,
   }) {
     final resolvedHeaders = _playbackHeaders(headers);
-    final isDash = mediaType.toLowerCase() == 'dash';
+    final mediaTypeLower = mediaType.toLowerCase();
+    final isDash = mediaTypeLower == 'dash';
+    final isTs = mediaTypeLower == 'ts';
     final keyParts = clearKey?.split(':');
     final clearKeyJson = keyParts != null && keyParts.length == 2
         ? _clearKeyJson(keyParts[0], keyParts[1])
@@ -623,28 +625,32 @@ class _LivePlayerState extends State<LivePlayer> {
       // window, so playback fails after the cached segments are consumed.
       cacheConfiguration: const BetterPlayerCacheConfiguration(useCache: false),
       headers: resolvedHeaders,
-      videoFormat:
-          isDash ? BetterPlayerVideoFormat.dash : BetterPlayerVideoFormat.hls,
+      videoFormat: isDash
+          ? BetterPlayerVideoFormat.dash
+          : isTs
+              ? BetterPlayerVideoFormat.other
+              : BetterPlayerVideoFormat.hls,
       drmConfiguration: clearKeyJson == null
           ? null
           : BetterPlayerDrmConfiguration(
               drmType: BetterPlayerDrmType.clearKey,
               clearKey: clearKeyJson,
             ),
-      castConfiguration: widget.enableCast && !isDash && clearKeyJson == null
-          ? BetterPlayerCastConfiguration(
-              title: _currentChannelName,
-              subtitle: tr('live_tv'),
-              imageUrl: widget.streamIcon,
-              contentType: 'application/x-mpegURL',
-              isLive: true,
-              requestHeaders: resolvedHeaders,
-              customData: <String, Object?>{
-                'mediaType': 'live',
-                'channelId': _currentChannelId,
-              },
-            )
-          : null,
+      castConfiguration:
+          widget.enableCast && !isDash && !isTs && clearKeyJson == null
+              ? BetterPlayerCastConfiguration(
+                  title: _currentChannelName,
+                  subtitle: tr('live_tv'),
+                  imageUrl: widget.streamIcon,
+                  contentType: 'application/x-mpegURL',
+                  isLive: true,
+                  requestHeaders: resolvedHeaders,
+                  customData: <String, Object?>{
+                    'mediaType': 'live',
+                    'channelId': _currentChannelId,
+                  },
+                )
+              : null,
     );
   }
 
@@ -779,8 +785,7 @@ class _LivePlayerState extends State<LivePlayer> {
       final lastSetupAt = _firstFrameWatchdog.lastSetupAt;
       if (lastSetupAt != null) {
         final elapsed = DateTime.now().difference(lastSetupAt);
-        if (_recoveryProgressSamples == 0 &&
-            elapsed >= _noFrameVerdictWindow) {
+        if (_recoveryProgressSamples == 0 && elapsed >= _noFrameVerdictWindow) {
           _consecutiveNoFrameAttempts++;
           if (_consecutiveNoFrameAttempts >= _maxNoFrameAttempts) {
             _trackPlayerEvent('auto_retry_no_frame_exhausted');

@@ -33,8 +33,8 @@ List<GangaChannel> parseGangaPlaylist(String playlist) {
     index++;
     if (!line.startsWith('#EXTINF:')) continue;
     final attributes = <String, String>{};
-    for (final match in RegExp(r'''([\w-]+)\s*=\s*"([^"]*)"''')
-        .allMatches(line)) {
+    for (final match
+        in RegExp(r'''([\w-]+)\s*=\s*"([^"]*)"''').allMatches(line)) {
       attributes[match.group(1)!] = match.group(2)!;
     }
     final name = line.contains(',')
@@ -123,25 +123,31 @@ class GangaService implements LiveTvService {
     );
   }
 
-  /// Plays the playlist URL as it comes: these are direct HLS streams, and
-  /// NTV already proves direct URLs play fine.
+  /// Plays the playlist URL as it comes: most entries are direct HLS
+  /// streams, and NTV already proves direct URLs play fine.
+  ///
+  /// A handful of entries are raw MPEG-TS streams served over HTTP (no
+  /// .m3u8 playlist). Those must not be handed to the HLS source, which
+  /// expects a playlist and never loads them — they are marked 'ts' so the
+  /// player feeds them to the progressive source (TS extractor) instead.
   @override
   Future<DaddyLiveStream> getStream(String channelId) async {
     final entries = await _load();
     final id = channelId.startsWith(idPrefix)
         ? channelId.substring(idPrefix.length)
         : channelId;
-    final entry =
-        entries.where((candidate) => candidate.channel.id == '$idPrefix$id')
-            .firstOrNull;
+    final entry = entries
+        .where((candidate) => candidate.channel.id == '$idPrefix$id')
+        .firstOrNull;
     if (entry == null || entry.url.isEmpty) {
       throw const DaddyLiveException(_noStream);
     }
+    final isHls = entry.url.toLowerCase().contains('.m3u8');
     return DaddyLiveStream(
       url: entry.url,
       headers: entry.headers,
       embedUrl: '',
-      mediaType: 'hls',
+      mediaType: isHls ? 'hls' : 'ts',
     );
   }
 

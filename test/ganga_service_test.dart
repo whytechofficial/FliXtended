@@ -62,14 +62,14 @@ ftp://example.test/stream
   });
 
   group('GangaService', () {
-    test('offers the curated 151-channel catalog from the bundled playlist',
+    test('offers the curated 342-channel catalog from the bundled playlist',
         () async {
       final service = GangaService();
       addTearDown(service.close);
 
       final catalog = await service.getCatalog();
 
-      expect(catalog.channels, hasLength(343));
+      expect(catalog.channels, hasLength(342));
       expect(
         catalog.channels.map((channel) => channel.name),
         <String>[
@@ -144,6 +144,7 @@ ftp://example.test/stream
           'Zee Telugu HD',
           'Sun Gemini',
           'Zee Telugu News',
+          'Vanitha TV',
           'Anand TV (United Kingdom)',
           'Big TV 24x7',
           'C Malayalam TV',
@@ -231,7 +232,6 @@ ftp://example.test/stream
           'Vision India',
           'Janam TV',
           'Shekinah TV',
-          'Vanitha TV',
           'Star Bharat UK',
           'Star Plus UK',
           'Star Jalsha',
@@ -252,7 +252,6 @@ ftp://example.test/stream
           'HBO 3 CZ',
           'HBO 2 Poland',
           'HBO 3 Poland',
-          'HBO 2 190.93',
           'HBO Plus 190.93',
           'HBO Family 190.93',
           'HBO Signature 190.93',
@@ -416,7 +415,6 @@ ftp://example.test/stream
           'DD Saptagiri',
           'DD Yadagiri',
           'ETV Abhiruchi',
-
         ],
       );
       expect(catalog.epg.days, isEmpty);
@@ -455,13 +453,41 @@ ftp://example.test/stream
       );
     });
 
+    test('marks raw MPEG-TS streams as ts, not hls', () async {
+      final service = GangaService();
+      addTearDown(service.close);
+
+      // The eight Tier 1 raw-TS entries have no .m3u8 playlist; the live
+      // player must feed them to the progressive source (TS extractor),
+      // not the HLS source, or they never load at all.
+      const rawTsIds = <String>[
+        'ganga:SonyPal.in@SD',
+        'ganga:SonyWah.in@SD',
+        'ganga:StarUtsav.in@SD',
+        'ganga:StarUtsavMovies.in@SD',
+        'ganga:HBOAsiaTaiwan.tw@SD',
+        'ganga:CinemaxAsiaTaiwan.tw@SD',
+        'ganga:CinemaxCentralEurope.ce@SD',
+        'ganga:Cinemax2CentralEurope.ce@SD',
+      ];
+      for (final id in rawTsIds) {
+        final stream = await service.getStream(id);
+        expect(stream.mediaType, 'ts', reason: id);
+      }
+
+      // HLS entries are unaffected.
+      final hls = await service.getStream('ganga:DDNational.in@HD');
+      expect(hls.mediaType, 'hls');
+    });
+
     test('plays a plain stream without headers', () async {
       final service = GangaService();
       addTearDown(service.close);
 
       final stream = await service.getStream('DDNews.in@SD');
 
-      expect(stream.url, 'https://mumbai-edge.smartplaytv.in/DDNews/index.m3u8');
+      expect(
+          stream.url, 'https://mumbai-edge.smartplaytv.in/DDNews/index.m3u8');
       expect(stream.headers, isEmpty);
     });
 
@@ -483,8 +509,7 @@ ftp://example.test/stream
       final service = GangaService();
       addTearDown(service.close);
 
-      final stream =
-          await service.getStream('ganga:MazhavilManorama.in@HD');
+      final stream = await service.getStream('ganga:MazhavilManorama.in@HD');
 
       expect(stream.url, 'https://fta.ektv.in/live/245/master.m3u8');
       expect(
@@ -529,8 +554,7 @@ ftp://example.test/stream
 
   group('LiveTvSource with Ganga', () {
     test('tells the source from a channel ID', () {
-      expect(LiveTvSource.forChannel('ganga:DDNews.in@SD'),
-          LiveTvSource.ganga);
+      expect(LiveTvSource.forChannel('ganga:DDNews.in@SD'), LiveTvSource.ganga);
       expect(LiveTvSource.forChannel('51'), LiveTvSource.daddyLive);
     });
 
