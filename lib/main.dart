@@ -19,6 +19,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'provider/settings_provider.dart';
+import 'widgets/animated_splash.dart';
 import 'provider/wellness_provider.dart';
 import 'services/bookmark_sync_service.dart';
 import 'services/named_lists_sync_service.dart';
@@ -293,13 +294,15 @@ void main() async {
     path: 'assets/translations',
     fallbackLocale: Translation.all[0],
     startLocale: Locale(settingsProvider.appLanguage),
-    child: FlixQuest(
-      settingsProvider: settingsProvider,
-      recentProvider: recentProvider,
-      bookmarkProvider: bookmarkProvider,
-      namedListsProvider: namedListsProvider,
-      appDependencyProvider: appDependencyProvider,
-      devicePresentation: devicePresentation,
+    child: SplashGate(
+      child: FlixQuest(
+        settingsProvider: settingsProvider,
+        recentProvider: recentProvider,
+        bookmarkProvider: bookmarkProvider,
+        namedListsProvider: namedListsProvider,
+        appDependencyProvider: appDependencyProvider,
+        devicePresentation: devicePresentation,
+      ),
     ),
   ));
 }

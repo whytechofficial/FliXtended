@@ -3,7 +3,7 @@ description: A Flutter movie app.
 
 publish_to: "none"
 
-version: 4.4.2-beta+85
+version: 4.4.2-beta+86
 
 environment:
   sdk: ">=3.0.0 <4.0.0"
@@ -126,10 +126,10 @@ flutter:
         - asset: assets/fonts/imdb.ttf
 
 flutter_native_splash:
-  color: "#FFFFFF"
-  color_dark: "#000000"
+  color: "#111315"
+  color_dark: "#111315"
   image: assets/images/splash_logo.png
   android_12:
     image: assets/images/splash_logo.png
-    color: "#FFFFFF"
-    color_dark: "#000000"
+    color: "#111315"
+    color_dark: "#111315"

@@ -1,0 +1,25 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- FliXtended F — vector launcher foreground, charcoal+gold theme.
+         Three parallel bars, one slant (26.5 deg). Top two bars 9dp with a
+         9dp gap between them; bottom bar is the base: 18dp thick, sitting
+         just 6dp under the middle bar. Left ends aligned on x=20, right
+         ends 86 / 68 / 44. Glass: soft corner light + a sheen strip along
+         the top edge of each bar. Solid fills only: VectorDrawable
+         gradients need API 24+. -->
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.07"
+        android:pathData="M0,0 L64,0 L0,64 Z"/>
+    <path android:fillColor="#E8C15A"
+        android:pathData="M20,45 L86,12 L86,22.1 L20,55.1 Z"/>
+    <path android:fillColor="#D4AF37"
+        android:pathData="M20,65.1 L68,41.1 L68,51.2 L20,75.2 Z"/>
+    <path android:fillColor="#B08A2E"
+        android:pathData="M20,81.2 L44,69.2 L44,87.2 L20,99.2 Z"/>
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.28"
+        android:pathData="M22,46.5 L84,15.5 L84,18 L22,49 Z"/>
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.18"
+        android:pathData="M22,66.6 L66,44.6 L66,47.1 L22,69.1 Z"/>
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.12"
+        android:pathData="M22,82.7 L42,72.7 L42,75.2 L22,85.2 Z"/>
+</vector>
