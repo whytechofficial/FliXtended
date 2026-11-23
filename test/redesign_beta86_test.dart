@@ -1,0 +1,295 @@
+import 'package:flixquest/catalog/home_feed_controller.dart';
+import 'package:flixquest/catalog/media_item.dart';
+import 'package:flixquest/constants/app_constants.dart';
+import 'package:flixquest/functions/live_playback_policy.dart';
+import 'package:flixquest/mobile/app/mobile_nav_bar.dart';
+import 'package:flixquest/mobile/app/mobile_tabs.dart';
+import 'package:flixquest/mobile/screens/home_screen.dart';
+import 'package:flixquest/mobile/widgets/filter_chips.dart';
+import 'package:flixquest/mobile/widgets/page_kit.dart';
+import 'package:flixquest/mobile/widgets/pill_button.dart';
+import 'package:flixquest/models/genres.dart';
+import 'package:flixquest/provider/app_dependency_provider.dart';
+import 'package:flixquest/provider/bookmark_provider.dart';
+import 'package:flixquest/provider/recently_watched_provider.dart';
+import 'package:flixquest/provider/settings_provider.dart';
+import 'package:flixquest/widgets/liquid_glass.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// A feed source that answers nothing: the header renders over the
+/// loading skeleton either way, which is all the header test needs.
+class _EmptySource implements HomeFeedSource {
+  @override
+  Future<List<MediaItem>> list(MediaKind kind, HomeList list) async =>
+      throw Exception('offline');
+
+  @override
+  Future<List<MediaItem>> discover(
+    MediaKind kind, {
+    required int page,
+    required int year,
+    required int genreId,
+  }) async =>
+      const <MediaItem>[];
+
+  @override
+  Future<List<MediaItem>> genre(MediaKind kind, int genreId) async =>
+      const <MediaItem>[];
+
+  @override
+  Future<List<MediaItem>> service(MediaKind kind, int providerId) async =>
+      const <MediaItem>[];
+
+  @override
+  Future<List<Genres>> genres(MediaKind kind) async => const <Genres>[];
+
+  @override
+  Future<List<MediaItem>> regionalMovies(String languageCode) async =>
+      const <MediaItem>[];
+
+  @override
+  Future<List<MediaItem>> regionalSeries(String languageCode) async =>
+      const <MediaItem>[];
+}
+
+Widget _homeApp(Widget child) => MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => SettingsProvider()),
+        ChangeNotifierProvider(create: (_) => AppDependencyProvider()),
+        // ListenableProvider.value, not a ChangeNotifierProvider: the
+        // real RecentProvider's dispose reaches the sync service, which
+        // needs a Firebase app the tests don't have. The header test
+        // never needs its change notifications.
+        ListenableProvider<RecentProvider>.value(value: RecentProvider()),
+        ChangeNotifierProvider(create: (_) => BookmarkProvider()),
+      ],
+      child: MaterialApp(
+        theme: ThemeData.dark(),
+        home: Scaffold(body: child),
+      ),
+    );
+
+void main() {
+  setUp(() async {
+    dotenv.testLoad(fileInput: 'FLIXQUEST_API_URL=https://example.com');
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    sharedPrefsSingleton = await SharedPreferences.getInstance();
+  });
+
+  group('beta86: the home search bar is gone', () {
+    testWidgets('the header has no search pill, only logo and chips',
+        (tester) async {
+      await tester.pumpWidget(
+        _homeApp(
+          HomeScreen(
+            source: _EmptySource(),
+            findTint: null,
+            showTitleLogos: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // The header is still there: the wordmark and the filter chips.
+      expect(find.text('FLIXTENDED'), findsOneWidget);
+      expect(find.text('filter_all'), findsOneWidget);
+      // But the search pill went with it: no hint text, no floating
+      // glass pill on Home at all. Search lives in the bottom nav.
+      expect(find.text('search_hint'), findsNothing);
+      expect(find.byType(LiquidGlassPill), findsNothing);
+    });
+
+    testWidgets('Search still lives in the bottom nav', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: Scaffold(
+            bottomNavigationBar: MobileNavBar(
+              current: MobileTab.home,
+              onSelect: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('search'), findsOneWidget);
+      expect(find.byType(LiquidGlassPill), findsOneWidget);
+    });
+  });
+
+  group('beta86: glass widgets', () {
+    testWidgets('a glass card blurs, with the gold edge', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: GlassCard(child: SizedBox(width: 120, height: 48)),
+          ),
+        ),
+      );
+      expect(find.byType(BackdropFilter), findsOneWidget);
+      final decoration = tester
+          .widgetList<Container>(find.byType(Container))
+          .map((container) => container.decoration)
+          .whereType<BoxDecoration>()
+          .firstWhere((decoration) => decoration.border is Border);
+      expect(decoration.color, const Color(0xFF1B1C1E).withValues(alpha: 0.62));
+      expect(
+        (decoration.border! as Border).top.color,
+        LiquidGlass.gold.withValues(alpha: 0.28),
+      );
+    });
+
+    testWidgets('a dense-list glass card skips the blur', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: GlassCard(
+              blur: false,
+              child: SizedBox(width: 120, height: 48),
+            ),
+          ),
+        ),
+      );
+      // The same translucent fill and gold edge, no per-frame blur cost.
+      expect(find.byType(BackdropFilter), findsNothing);
+      expect(find.byType(GlassCard), findsOneWidget);
+    });
+
+    testWidgets('reduce-motion gets a solid panel, no blur', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: MediaQuery(
+              data: MediaQueryData(disableAnimations: true),
+              child: GlassCard(child: SizedBox(width: 120, height: 48)),
+            ),
+          ),
+        ),
+      );
+      expect(find.byType(BackdropFilter), findsNothing);
+      final decoration = tester
+          .widgetList<Container>(find.byType(Container))
+          .map((container) => container.decoration)
+          .whereType<BoxDecoration>()
+          .firstWhere((decoration) => decoration.border is Border);
+      expect(decoration.color, const Color(0xFF17181A));
+    });
+
+    testWidgets('a selected chip is gold-tinted glass', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: Scaffold(
+            body: GlassChip(
+              selected: true,
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: const Text('All'),
+              ),
+            ),
+          ),
+        ),
+      );
+      final chip = tester.widget<GlassChip>(find.byType(GlassChip));
+      expect(chip.selected, isTrue);
+      final decoration = tester
+          .widgetList<Container>(find.byType(Container))
+          .map((container) => container.decoration)
+          .whereType<BoxDecoration>()
+          .firstWhere((decoration) => decoration.border is Border);
+      expect(
+        (decoration.border! as Border).top.color,
+        LiquidGlass.gold.withValues(alpha: 0.6),
+      );
+    });
+
+    testWidgets('a glass button keeps its label readable', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: Scaffold(
+            body: PillButton(
+              label: 'Play',
+              primary: true,
+              glass: true,
+              onPressed: () {},
+            ),
+          ),
+        ),
+      );
+      expect(find.byType(LiquidGlass), findsOneWidget);
+      expect(find.text('Play'), findsOneWidget);
+    });
+
+    testWidgets('the search field is glass', (tester) async {
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: Scaffold(
+            body: SearchPill(
+              controller: controller,
+              hint: 'Search',
+              onChanged: (_) {},
+            ),
+          ),
+        ),
+      );
+      expect(find.byType(LiquidGlass), findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget);
+    });
+  });
+
+  group('beta86: filter chips are glass', () {
+    testWidgets('chips render as glass, selection reads in the tint',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: Scaffold(
+            body: FilterChips(
+              chips: <FilterChipSpec>[
+                FilterChipSpec(label: 'All', selected: true, onTap: () {}),
+                FilterChipSpec(label: 'Movies', onTap: () {}),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(find.byType(GlassChip), findsNWidgets(2));
+      // Selection reads through the gold tint and the stronger gold
+      // edge, not gold text: the accent stays reserved for the kicker
+      // and progress (home_screen_test enforces that).
+      final selectedText = tester.widget<Text>(find.text('All'));
+      expect(selectedText.style?.color, isNot(LiquidGlass.gold));
+      final unselectedText = tester.widget<Text>(find.text('Movies'));
+      expect(unselectedText.style?.color,
+          selectedText.style?.color);
+      final chips = tester.widgetList<GlassChip>(find.byType(GlassChip));
+      expect(chips.first.selected, isTrue);
+      expect(chips.last.selected, isFalse);
+    });
+  });
+
+  group('beta86: a dead channel says it is unavailable', () {
+    test('a channel that never played is temporarily unavailable', () {
+      expect(
+        liveTerminalMessageKey(hasPlayedFrame: false),
+        'player_channel_temporarily_unavailable',
+      );
+    });
+
+    test('a channel that played and dropped keeps the old message', () {
+      expect(
+        liveTerminalMessageKey(hasPlayedFrame: true),
+        'player_no_playable_streams',
+      );
+    });
+  });
+}

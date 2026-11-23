@@ -9,6 +9,7 @@ import '../../widgets/playback_action.dart';
 import '../my_list.dart';
 import '../playback.dart';
 import 'media_art.dart';
+import 'page_kit.dart';
 import 'pill_button.dart';
 
 /// "2024 · Movie · ★ 7.6": what a title is, in one short line.
@@ -22,16 +23,8 @@ String mediaFacts(MediaItem item) => <String>[
 /// A title's quick actions, from a long press on its card: Play, My List and
 /// Details, under its poster and synopsis.
 Future<void> showTitleSheet(BuildContext context, MediaItem item) {
-  final palette = AppPalette.of(context);
-  return showModalBottomSheet<void>(
-    context: context,
-    useRootNavigator: true,
-    isScrollControlled: true,
-    showDragHandle: true,
-    backgroundColor: palette.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.sheet)),
-    ),
+  return showAppSheet<void>(
+    context,
     builder: (sheetContext) => _TitleSheet(item: item, host: context),
   );
 }

@@ -6,6 +6,7 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
 import '../../models/named_list.dart';
+import '../../widgets/liquid_glass.dart';
 import '../../models/offline_download.dart';
 import 'media_art.dart';
 import 'poster_card.dart';
@@ -31,20 +32,21 @@ class NamedListCover extends StatelessWidget {
     final first = list.items.isEmpty ? null : list.items.first;
     return AspectRatio(
       aspectRatio: PosterCard.aspectRatio,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadii.card),
-        child: first == null
-            ? ColoredBox(
-                color: palette.surface,
-                child: Center(
-                  child: Icon(
-                    PhosphorIcons.listDashes(),
-                    color: palette.mutedText,
-                    size: 28,
-                  ),
+      child: first == null
+          ? GlassCard(
+              borderRadius: BorderRadius.circular(AppRadii.card),
+              blur: false,
+              child: Center(
+                child: Icon(
+                  PhosphorIcons.listDashes(),
+                  color: palette.mutedText,
+                  size: 28,
                 ),
-              )
-            : LayoutBuilder(
+              ),
+            )
+          : ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadii.card),
+              child: LayoutBuilder(
                 builder: (context, constraints) => Stack(
                   fit: StackFit.expand,
                   children: <Widget>[
@@ -62,7 +64,7 @@ class NamedListCover extends StatelessWidget {
                   ],
                 ),
               ),
-      ),
+            ),
     );
   }
 }
@@ -122,12 +124,9 @@ class NamedListPlusCard extends StatelessWidget {
       onTap: onTap,
       child: AspectRatio(
         aspectRatio: PosterCard.aspectRatio,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: palette.surface,
-            borderRadius: BorderRadius.circular(AppRadii.card),
-            border: Border.all(color: palette.hairline),
-          ),
+        child: GlassCard(
+          borderRadius: BorderRadius.circular(AppRadii.card),
+          blur: false,
           child: Center(
             child: Icon(
               PhosphorIcons.plus(),
@@ -306,8 +305,9 @@ class DownloadPosterCard extends StatelessWidget {
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(AppRadii.card),
                 child: url == null || url.isEmpty
-                    ? ColoredBox(
-                        color: palette.surface,
+                    ? GlassCard(
+                        borderRadius: BorderRadius.circular(AppRadii.card),
+                        blur: false,
                         child: Center(
                           child: Icon(
                             PhosphorIcons.filmSlate(),
@@ -321,8 +321,9 @@ class DownloadPosterCard extends StatelessWidget {
                         fit: BoxFit.cover,
                         placeholder: (_, __) =>
                             ColoredBox(color: palette.surface),
-                        errorWidget: (_, __, ___) => ColoredBox(
-                          color: palette.surface,
+                        errorWidget: (_, __, ___) => GlassCard(
+                          borderRadius: BorderRadius.circular(AppRadii.card),
+                          blur: false,
                           child: Center(
                             child: Icon(
                               PhosphorIcons.filmSlate(),

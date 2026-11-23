@@ -8,6 +8,7 @@ import '../../design/app_tokens.dart';
 import '../../models/named_list.dart';
 import '../../provider/named_lists_provider.dart';
 import '../../services/tmdb_list_import.dart';
+import '../../widgets/liquid_glass.dart';
 import '../widgets/list_cards.dart';
 import '../widgets/media_art.dart';
 import '../widgets/named_list_dialogs.dart';
@@ -152,8 +153,9 @@ class _ListThumbnail extends StatelessWidget {
         width: 44,
         height: 66,
         child: first == null
-            ? ColoredBox(
-                color: palette.surface,
+            ? GlassCard(
+                borderRadius: BorderRadius.circular(AppRadii.card),
+                blur: false,
                 child: Icon(
                   PhosphorIcons.listDashes(),
                   color: palette.mutedText,

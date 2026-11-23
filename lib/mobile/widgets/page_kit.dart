@@ -90,7 +90,8 @@ class PageAppBar extends StatelessWidget implements PreferredSizeWidget {
 }
 
 /// A search field in a soft pill, the text centred in it; the clear button
-/// shows once there is something to clear.
+/// shows once there is something to clear. The pill is liquid glass, as
+/// the home search pill was: the page blurs through it.
 class SearchPill extends StatelessWidget {
   const SearchPill({
     required this.controller,
@@ -122,87 +123,87 @@ class SearchPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
-    return Container(
-      height: height,
-      decoration: BoxDecoration(
-        color: palette.idleFill,
-        borderRadius: BorderRadius.circular(AppRadii.hero),
-      ),
-      child: Row(
-        children: <Widget>[
-          const SizedBox(width: 14),
-          Icon(
-            PhosphorIcons.magnifyingGlass(),
-            size: 20,
-            color: palette.mutedText,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: TextField(
-              controller: controller,
-              focusNode: focusNode,
-              autofocus: autofocus,
-              expands: true,
-              maxLines: null,
-              minLines: null,
-              textAlignVertical: TextAlignVertical.center,
-              onChanged: onChanged,
-              onSubmitted: onSubmitted,
-              textInputAction: TextInputAction.search,
-              style: AppType.body.copyWith(
-                fontSize: 16,
-                color: palette.foreground,
-                // Figtree sits low in its line; even leading centres it.
-                leadingDistribution: TextLeadingDistribution.even,
-              ),
-              decoration: InputDecoration(
-                isCollapsed: true,
-                // The theme pads fields for forms; this one is centred in
-                // its pill instead.
-                contentPadding: EdgeInsets.zero,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                filled: false,
-                hintText: hint,
-                hintStyle: AppType.body.copyWith(
+    return LiquidGlass(
+      borderRadius: BorderRadius.circular(AppRadii.hero),
+      blurSigma: 12,
+      child: SizedBox(
+        height: height,
+        child: Row(
+          children: <Widget>[
+            const SizedBox(width: 14),
+            Icon(
+              PhosphorIcons.magnifyingGlass(),
+              size: 20,
+              color: palette.mutedText,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextField(
+                controller: controller,
+                focusNode: focusNode,
+                autofocus: autofocus,
+                expands: true,
+                maxLines: null,
+                minLines: null,
+                textAlignVertical: TextAlignVertical.center,
+                onChanged: onChanged,
+                onSubmitted: onSubmitted,
+                textInputAction: TextInputAction.search,
+                style: AppType.body.copyWith(
                   fontSize: 16,
-                  color: palette.mutedText,
+                  color: palette.foreground,
+                  // Figtree sits low in its line; even leading centres it.
                   leadingDistribution: TextLeadingDistribution.even,
+                ),
+                decoration: InputDecoration(
+                  isCollapsed: true,
+                  // The theme pads fields for forms; this one is centred in
+                  // its pill instead.
+                  contentPadding: EdgeInsets.zero,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  filled: false,
+                  hintText: hint,
+                  hintStyle: AppType.body.copyWith(
+                    fontSize: 16,
+                    color: palette.mutedText,
+                    leadingDistribution: TextLeadingDistribution.even,
+                  ),
                 ),
               ),
             ),
-          ),
-          ListenableBuilder(
-            listenable: controller,
-            builder: (context, _) {
-              if (searching) {
-                return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: SizedBox.square(
-                    dimension: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: palette.mutedText,
+            ListenableBuilder(
+              listenable: controller,
+              builder: (context, _) {
+                if (searching) {
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: palette.mutedText,
+                      ),
                     ),
-                  ),
+                  );
+                }
+                if (controller.text.isEmpty) return const SizedBox(width: 8);
+                return IconButton(
+                  tooltip: tr('clear'),
+                  color: palette.mutedText,
+                  iconSize: 18,
+                  onPressed: () {
+                    controller.clear();
+                    onChanged('');
+                    onClear?.call();
+                  },
+                  icon: Icon(PhosphorIcons.xCircle(PhosphorIconsStyle.fill)),
                 );
-              }
-              if (controller.text.isEmpty) return const SizedBox(width: 8);
-              return IconButton(
-                tooltip: tr('clear'),
-                color: palette.mutedText,
-                iconSize: 18,
-                onPressed: () {
-                  controller.clear();
-                  onChanged('');
-                  onClear?.call();
-                },
-                icon: Icon(PhosphorIcons.xCircle(PhosphorIconsStyle.fill)),
-              );
-            },
-          ),
-        ],
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -218,7 +219,7 @@ class Segment<T> {
 }
 
 /// Two or three views of one page as one control, the chosen part filled
-/// with ink.
+/// with ink. The rail itself is liquid glass.
 class SegmentSwitch<T> extends StatelessWidget {
   const SegmentSwitch({
     required this.segments,
@@ -236,49 +237,49 @@ class SegmentSwitch<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
-    return Container(
-      height: height,
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: palette.idleFill,
-        borderRadius: BorderRadius.circular(AppRadii.chip),
-      ),
-      child: Row(
-        children: <Widget>[
-          for (final segment in segments)
-            Expanded(
-              child: Semantics(
-                button: true,
-                selected: segment.value == selected,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    if (segment.value == selected) return;
-                    HapticFeedback.selectionClick();
-                    onChanged(segment.value);
-                  },
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    curve: Curves.easeOutCubic,
-                    alignment: Alignment.center,
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    decoration: BoxDecoration(
-                      color: segment.value == selected
-                          ? palette.focusFill
-                          : const Color(0x00000000),
-                      borderRadius: BorderRadius.circular(AppRadii.chip - 2),
-                    ),
-                    child: _SegmentLabel(
-                      segment: segment,
-                      color: segment.value == selected
-                          ? palette.onFocus
-                          : palette.secondaryText,
+    return LiquidGlass(
+      borderRadius: BorderRadius.circular(AppRadii.chip),
+      blurSigma: 12,
+      child: Container(
+        height: height,
+        padding: const EdgeInsets.all(2),
+        child: Row(
+          children: <Widget>[
+            for (final segment in segments)
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  selected: segment.value == selected,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      if (segment.value == selected) return;
+                      HapticFeedback.selectionClick();
+                      onChanged(segment.value);
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeOutCubic,
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      decoration: BoxDecoration(
+                        color: segment.value == selected
+                            ? palette.focusFill
+                            : const Color(0x00000000),
+                        borderRadius: BorderRadius.circular(AppRadii.chip - 2),
+                      ),
+                      child: _SegmentLabel(
+                        segment: segment,
+                        color: segment.value == selected
+                            ? palette.onFocus
+                            : palette.secondaryText,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -334,7 +335,10 @@ class TogglePill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
-    final foreground = selected ? palette.onFocus : palette.foreground;
+    // The label stays in the foreground in both states, as on a filter
+    // chip: selection reads through the gold-tinted glass and the
+    // stronger gold edge, not through gold text.
+    final foreground = palette.foreground;
     final marked = selected && check;
     void tap() {
       HapticFeedback.selectionClick();
@@ -354,36 +358,39 @@ class TogglePill extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 48),
           child: Center(
             widthFactor: 1,
-            child: Material(
-              color: selected ? palette.focusFill : palette.idleFill,
-              borderRadius: BorderRadius.circular(AppRadii.chip),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: tap,
-                child: AnimatedPadding(
-                  duration: const Duration(milliseconds: 160),
-                  padding: EdgeInsetsDirectional.fromSTEB(
-                    marked ? 11 : 15,
-                    9,
-                    15,
-                    9,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      if (marked) ...<Widget>[
-                        Icon(PhosphorIcons.check(),
-                            size: 15, color: foreground),
-                        const SizedBox(width: 5),
-                      ],
-                      Text(
-                        label,
-                        style: AppType.cardTitle.copyWith(
-                          fontSize: 14,
-                          color: foreground,
+            child: GlassChip(
+              selected: selected,
+              child: Material(
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(AppRadii.chip),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: tap,
+                  child: AnimatedPadding(
+                    duration: const Duration(milliseconds: 160),
+                    padding: EdgeInsetsDirectional.fromSTEB(
+                      marked ? 11 : 15,
+                      9,
+                      15,
+                      9,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        if (marked) ...<Widget>[
+                          Icon(PhosphorIcons.check(),
+                              size: 15, color: foreground),
+                          const SizedBox(width: 5),
+                        ],
+                        Text(
+                          label,
+                          style: AppType.cardTitle.copyWith(
+                            fontSize: 14,
+                            color: foreground,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -750,8 +757,7 @@ Future<T?> showAppSheet<T>(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.sheet)),
     ),
-    builder: (sheetContext) =>
-        LiquidGlassSheet(child: builder(sheetContext)),
+    builder: (sheetContext) => LiquidGlassSheet(child: builder(sheetContext)),
   );
 }
 
@@ -776,78 +782,81 @@ Future<bool?> showConfirmDialog(
       final palette = AppPalette.of(dialogContext);
       final colors = Theme.of(dialogContext).colorScheme;
       return Dialog(
-        backgroundColor: palette.surface,
+        backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         insetPadding: const EdgeInsets.symmetric(horizontal: 28),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadii.hero),
         ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpace.xl,
-              AppSpace.xxl,
-              AppSpace.xl,
-              AppSpace.xl,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                if (icon != null) ...<Widget>[
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: destructive
-                          ? colors.error.withValues(alpha: .12)
-                          : palette.idleFill,
-                      shape: BoxShape.circle,
+        child: GlassCard(
+          borderRadius: BorderRadius.circular(AppRadii.hero),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.xl,
+                AppSpace.xxl,
+                AppSpace.xl,
+                AppSpace.xl,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  if (icon != null) ...<Widget>[
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: destructive
+                            ? colors.error.withValues(alpha: .12)
+                            : palette.idleFill,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        icon,
+                        size: 22,
+                        color: destructive ? colors.error : palette.foreground,
+                      ),
                     ),
-                    child: Icon(
-                      icon,
-                      size: 22,
-                      color: destructive ? colors.error : palette.foreground,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpace.lg),
-                ],
-                Text(
-                  title,
-                  style: AppType.sectionHeader.copyWith(
-                    fontFamily: AppType.bold,
-                    color: palette.foreground,
-                  ),
-                ),
-                if (message != null) ...<Widget>[
-                  const SizedBox(height: AppSpace.sm),
+                    const SizedBox(height: AppSpace.lg),
+                  ],
                   Text(
-                    message,
-                    style: AppType.body.copyWith(color: palette.mutedText),
-                  ),
-                ],
-                const SizedBox(height: AppSpace.xxl),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: PillButton(
-                        label: cancelLabel ?? tr('cancel'),
-                        onPressed: () => Navigator.pop(dialogContext, false),
-                      ),
+                    title,
+                    style: AppType.sectionHeader.copyWith(
+                      fontFamily: AppType.bold,
+                      color: palette.foreground,
                     ),
-                    const SizedBox(width: AppSpace.md),
-                    Expanded(
-                      child: PillButton(
-                        label: confirmLabel,
-                        primary: true,
-                        destructive: destructive,
-                        onPressed: () => Navigator.pop(dialogContext, true),
-                      ),
+                  ),
+                  if (message != null) ...<Widget>[
+                    const SizedBox(height: AppSpace.sm),
+                    Text(
+                      message,
+                      style: AppType.body.copyWith(color: palette.mutedText),
                     ),
                   ],
-                ),
-              ],
+                  const SizedBox(height: AppSpace.xxl),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: PillButton(
+                          label: cancelLabel ?? tr('cancel'),
+                          onPressed: () => Navigator.pop(dialogContext, false),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpace.md),
+                      Expanded(
+                        child: PillButton(
+                          label: confirmLabel,
+                          primary: true,
+                          destructive: destructive,
+                          onPressed: () => Navigator.pop(dialogContext, true),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),

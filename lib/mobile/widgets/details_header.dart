@@ -266,6 +266,7 @@ class DetailsPlayButton extends StatelessWidget {
             label: label,
             icon: PhosphorIcons.play(PhosphorIconsStyle.fill),
             primary: true,
+            glass: true,
             busy: busy,
             height: 48,
             onPressed: busy ? null : onPressed,
@@ -322,6 +323,7 @@ class DetailsSecondaryButton extends StatelessWidget {
           child: PillButton(
             label: label,
             icon: icon,
+            glass: true,
             height: 48,
             onPressed: onPressed,
           ),

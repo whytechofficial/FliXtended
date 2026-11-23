@@ -14,6 +14,7 @@ import '../../design/app_tokens.dart';
 import '../../provider/app_dependency_provider.dart';
 import '../../provider/settings_provider.dart';
 import '../../widgets/common_widgets.dart' show appStreamingServices;
+import '../../widgets/liquid_glass.dart';
 import '../app/mobile_tabs.dart';
 import '../widgets/page_kit.dart';
 import '../widgets/pill_button.dart';
@@ -126,7 +127,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       ),
     );
   }
-
 
   @override
   void dispose() {
@@ -723,36 +723,38 @@ class _ActiveFilters extends StatelessWidget {
               behavior: HitTestBehavior.opaque,
               onTap: remove,
               child: Center(
-                child: Material(
-                  color: palette.raisedSurface,
-                  borderRadius: BorderRadius.circular(AppRadii.chip),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: remove,
-                    child: Padding(
-                      padding: const EdgeInsetsDirectional.fromSTEB(
-                        14,
-                        9,
-                        10,
-                        9,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          Text(
-                            label,
-                            style: AppType.cardTitle.copyWith(
-                              fontSize: 13,
-                              color: palette.foreground,
+                child: GlassChip(
+                  child: Material(
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(AppRadii.chip),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: remove,
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.fromSTEB(
+                          14,
+                          9,
+                          10,
+                          9,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Text(
+                              label,
+                              style: AppType.cardTitle.copyWith(
+                                fontSize: 13,
+                                color: palette.foreground,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 6),
-                          Icon(
-                            PhosphorIcons.x(),
-                            size: 13,
-                            color: palette.mutedText,
-                          ),
-                        ],
+                            const SizedBox(width: 6),
+                            Icon(
+                              PhosphorIcons.x(),
+                              size: 13,
+                              color: palette.mutedText,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -843,37 +845,45 @@ class _SortGrid extends StatelessWidget {
                 child: Semantics(
                   button: true,
                   selected: i == selected,
-                  child: Material(
-                    color: i == selected ? palette.focusFill : palette.surface,
+                  child: GlassCard(
                     borderRadius: BorderRadius.circular(AppRadii.hero),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: () => onSelect(i),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        child: Row(
-                          children: <Widget>[
-                            Icon(
-                              options[i].$2,
-                              size: 20,
-                              color: i == selected
-                                  ? palette.onFocus
-                                  : palette.secondaryText,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                tr(options[i].$1),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppType.cardTitle.copyWith(
-                                  color: i == selected
-                                      ? palette.onFocus
-                                      : palette.foreground,
+                    blur: false,
+                    tint: i == selected
+                        ? LiquidGlass.gold.withValues(alpha: 0.22)
+                        : null,
+                    borderColor: i == selected
+                        ? LiquidGlass.gold.withValues(alpha: 0.6)
+                        : null,
+                    child: Material(
+                      color: Colors.transparent,
+                      borderRadius: BorderRadius.circular(AppRadii.hero),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () => onSelect(i),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          child: Row(
+                            children: <Widget>[
+                              Icon(
+                                options[i].$2,
+                                size: 20,
+                                color: i == selected
+                                    ? palette.foreground
+                                    : palette.secondaryText,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  tr(options[i].$1),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppType.cardTitle.copyWith(
+                                    color: palette.foreground,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),

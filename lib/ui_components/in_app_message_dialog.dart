@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../design/app_palette.dart';
 import '../design/app_tokens.dart';
+import '../widgets/liquid_glass.dart';
 import '../mobile/widgets/page_kit.dart';
 import '../models/in_app_message_payload.dart';
 import 'app_ui_components.dart';
@@ -58,27 +59,29 @@ class InAppMessageDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = AppPalette.of(context);
     return Dialog(
-      backgroundColor: palette.surface,
+      backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
       clipBehavior: Clip.antiAlias,
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadii.hero),
       ),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
-        child: SingleChildScrollView(
-          child: _MessageContent(
-            payload: payload,
-            dismissLabel: tr('in_app_dismiss'),
-            imageRadius: 0,
-            padding: const EdgeInsets.fromLTRB(
-              AppSpace.xl,
-              AppSpace.lg,
-              AppSpace.xl,
-              AppSpace.lg,
+      child: GlassCard(
+        borderRadius: BorderRadius.circular(AppRadii.hero),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: SingleChildScrollView(
+            child: _MessageContent(
+              payload: payload,
+              dismissLabel: tr('in_app_dismiss'),
+              imageRadius: 0,
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.xl,
+                AppSpace.lg,
+                AppSpace.xl,
+                AppSpace.lg,
+              ),
             ),
           ),
         ),
@@ -240,89 +243,92 @@ class _InAppBannerWidget extends StatelessWidget {
         AppSpace.md,
         AppSpace.sm,
       ),
-      child: Material(
-        color: palette.raisedSurface,
+      child: GlassCard(
         borderRadius: BorderRadius.circular(AppRadii.hero),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: hasAction
-              ? () async {
-                  messenger.hideCurrentMaterialBanner();
-                  await _openUrl(payload.actionUrl!);
-                }
-              : null,
-          child: Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(
-              AppSpace.md,
-              AppSpace.md,
-              AppSpace.xs,
-              AppSpace.md,
-            ),
-            child: Row(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadii.card),
-                  child: SizedBox.square(
-                    dimension: 44,
-                    child: ColoredBox(
-                      color: palette.surface,
-                      child: image == null || image.isEmpty
-                          ? placeholderIcon()
-                          : CachedNetworkImage(
-                              imageUrl: image,
-                              fit: BoxFit.cover,
-                              errorWidget: (_, __, ___) => placeholderIcon(),
-                            ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(AppRadii.hero),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: hasAction
+                ? () async {
+                    messenger.hideCurrentMaterialBanner();
+                    await _openUrl(payload.actionUrl!);
+                  }
+                : null,
+            child: Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                AppSpace.md,
+                AppSpace.md,
+                AppSpace.xs,
+                AppSpace.md,
+              ),
+              child: Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadii.card),
+                    child: SizedBox.square(
+                      dimension: 44,
+                      child: ColoredBox(
+                        color: palette.surface,
+                        child: image == null || image.isEmpty
+                            ? placeholderIcon()
+                            : CachedNetworkImage(
+                                imageUrl: image,
+                                fit: BoxFit.cover,
+                                errorWidget: (_, __, ___) => placeholderIcon(),
+                              ),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: AppSpace.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        payload.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppType.cardTitle.copyWith(
-                          fontSize: 15,
-                          color: palette.foreground,
-                        ),
-                      ),
-                      if (payload.body.isNotEmpty) ...[
-                        const SizedBox(height: 2),
+                  const SizedBox(width: AppSpace.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
                         Text(
-                          payload.body,
-                          maxLines: 2,
+                          payload.title,
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: AppType.metadata.copyWith(
-                            fontSize: 13,
-                            color: palette.mutedText,
+                          style: AppType.cardTitle.copyWith(
+                            fontSize: 15,
+                            color: palette.foreground,
                           ),
                         ),
+                        if (payload.body.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            payload.body,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppType.metadata.copyWith(
+                              fontSize: 13,
+                              color: palette.mutedText,
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-                IconButton(
-                  tooltip: hasAction
-                      ? payload.buttonText ?? tr('in_app_open')
-                      : tr('close'),
-                  color: palette.foreground,
-                  onPressed: () async {
-                    messenger.hideCurrentMaterialBanner();
-                    if (hasAction) await _openUrl(payload.actionUrl!);
-                  },
-                  icon: Icon(
-                    hasAction
-                        ? PhosphorIcons.arrowSquareOut()
-                        : PhosphorIcons.x(),
-                    size: 20,
+                  IconButton(
+                    tooltip: hasAction
+                        ? payload.buttonText ?? tr('in_app_open')
+                        : tr('close'),
+                    color: palette.foreground,
+                    onPressed: () async {
+                      messenger.hideCurrentMaterialBanner();
+                      if (hasAction) await _openUrl(payload.actionUrl!);
+                    },
+                    icon: Icon(
+                      hasAction
+                          ? PhosphorIcons.arrowSquareOut()
+                          : PhosphorIcons.x(),
+                      size: 20,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

@@ -12,6 +12,7 @@ import '../../catalog/continue_watching.dart';
 import '../../catalog/media_item.dart';
 import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
+import '../../widgets/liquid_glass.dart';
 import '../../provider/bookmark_provider.dart';
 import '../../provider/named_lists_provider.dart';
 import '../../provider/offline_download_provider.dart';
@@ -179,8 +180,7 @@ class _MyFlixQuestScreenState extends State<MyFlixQuestScreen> {
               ),
             NamedListsCardRow(
               lists: namedLists.lists.take(4).toList(),
-              onList: (list) =>
-                  _push(NamedListDetailScreen(listId: list.id)),
+              onList: (list) => _push(NamedListDetailScreen(listId: list.id)),
               onPlus: () => showNamedListPlusSheet(
                 context,
                 onNewList: _createList,
@@ -534,7 +534,6 @@ class _ProfileAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = AppPalette.of(context);
     Widget asset() => Image.asset(
           'assets/images/profiles/${profile.profileId}.png',
           fit: BoxFit.cover,
@@ -543,22 +542,31 @@ class _ProfileAvatar extends StatelessWidget {
             fit: BoxFit.cover,
           ),
         );
-    return Container(
+    // A glass ring around the round avatar: the gold hairline in place
+    // of the old hairline border, the page blurring through behind it.
+    // The outer size stays 64, as the header's layout maths expects —
+    // a content-sized glass panel grows by its border, so the size is
+    // forced here rather than left to the panel.
+    return SizedBox(
       width: size,
       height: size,
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(color: palette.hairline),
-      ),
-      child: ClipOval(
-        child: profile.photoUrl.trim().isEmpty
-            ? asset()
-            : Image.network(
-                profile.photoUrl,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => asset(),
-              ),
+      child: LiquidGlass(
+        borderRadius: BorderRadius.circular(999),
+        blurSigma: 12,
+        padding: const EdgeInsets.all(2),
+        child: SizedBox(
+          width: size - 4,
+          height: size - 4,
+          child: ClipOval(
+            child: profile.photoUrl.trim().isEmpty
+                ? asset()
+                : Image.network(
+                    profile.photoUrl,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => asset(),
+                  ),
+          ),
+        ),
       ),
     );
   }

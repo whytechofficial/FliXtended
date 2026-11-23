@@ -1003,9 +1003,16 @@ class _LivePlayerState extends State<LivePlayer> {
     // retries — a resolve that kept failing, a source that never showed a
     // frame, or a stream that dropped and never came back. Say so plainly,
     // whatever the last underlying error was, instead of reporting the
-    // final attempt's timeout.
+    // final attempt's timeout. A channel that never showed a picture is
+    // "temporarily unavailable" (its panel was down); one that played and
+    // then dropped keeps the no-playable-streams message. The overlay
+    // already titles this "Channel unavailable" with Retry and a channel
+    // picker, so the dead channel ends in a visible state with an action
+    // instead of spinning forever.
     _playbackFailure.value = _LivePlaybackFailure(
-      message: tr('player_no_playable_streams'),
+      message: tr(
+        liveTerminalMessageKey(hasPlayedFrame: _hasPlayedFrame),
+      ),
     );
     _betterPlayerController.setControlsEnabled(false);
     _trackPlayerEvent('reconnect_exhausted', error: error.toString());

@@ -1,6 +1,7 @@
 import 'package:better_player_plus/better_player_plus.dart';
 
 import '../models/live_tv.dart';
+import '../translations/locale_keys.g.dart';
 
 /// The manifest determines the live offset; these are only loading ceilings.
 const liveBufferingConfiguration = BetterPlayerBufferingConfiguration(
@@ -97,6 +98,17 @@ class LiveFirstFrameWatchdog {
     _lastProgressAt = null;
   }
 }
+
+/// Which terminal message a dead channel shows, as a translation key.
+///
+/// A channel that never showed a picture was unavailable — its panel was
+/// down, its playlist never loaded — so it says so plainly instead of
+/// reporting the last attempt's timeout. A channel that played and then
+/// dropped keeps the no-playable-streams message: its stream broke
+/// mid-play, which is a different failure to retry from.
+String liveTerminalMessageKey({required bool hasPlayedFrame}) => hasPlayedFrame
+    ? LocaleKeys.player_no_playable_streams
+    : LocaleKeys.player_channel_temporarily_unavailable;
 
 /// Keeps backup live streams in their advertised order across player errors.
 ///

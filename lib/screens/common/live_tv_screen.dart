@@ -24,6 +24,7 @@ import '../../services/media_link.dart';
 import '../../services/adsterra_playback_ads_service.dart';
 import '../../services/analytics_service.dart';
 import '../../mobile/widgets/filter_chips.dart';
+import '../../widgets/liquid_glass.dart';
 import '../../mobile/widgets/page_kit.dart';
 import '../../mobile/widgets/pill_button.dart';
 import 'live_player.dart';
@@ -665,7 +666,7 @@ class _ChannelListState extends State<ChannelList> {
           // In the bar, so it stays to hand while a source loads or fails.
           if (_sourceKnown)
             Semantics(
-            label: tr('live_tv_source'),
+              label: tr('live_tv_source'),
               child: ChoicePill(
                 spec: FilterChipSpec(
                   label: _source.label,
@@ -1177,85 +1178,86 @@ class _ChannelCard extends StatelessWidget {
         (channel.categories.isEmpty
             ? tr('channel_number', namedArgs: {'id': channel.id})
             : channel.categories.take(2).join(' · '));
-    return Material(
-      color: palette.surface,
-      shape: RoundedRectangleBorder(
+    return GlassCard(
+      borderRadius: BorderRadius.circular(AppRadii.card),
+      blur: false,
+      borderColor: highlighted ? palette.foreground : null,
+      borderWidth: highlighted ? 1.5 : 1,
+      child: Material(
+        color: Colors.transparent,
         borderRadius: BorderRadius.circular(AppRadii.card),
-        side: highlighted
-            ? BorderSide(color: palette.foreground, width: 1.5)
-            : BorderSide.none,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: resolving ? null : onPlay,
-        child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 4, 0),
-          child: Row(
-            children: <Widget>[
-              _ChannelAvatar(channel: channel, resolving: resolving),
-              const SizedBox(width: AppSpace.md),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      channel.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppType.cardTitle.copyWith(
-                        fontSize: 15,
-                        height: 1.3,
-                        color: palette.foreground,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: resolving ? null : onPlay,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 4, 0),
+            child: Row(
+              children: <Widget>[
+                _ChannelAvatar(channel: channel, resolving: resolving),
+                const SizedBox(width: AppSpace.md),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        channel.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppType.cardTitle.copyWith(
+                          fontSize: 15,
+                          height: 1.3,
+                          color: palette.foreground,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Row(
-                      children: <Widget>[
-                        if (live) ...<Widget>[
-                          const _LiveDot(),
-                          const SizedBox(width: 6),
-                        ],
-                        Expanded(
-                          child: Text(
-                            subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppType.metadata.copyWith(
-                              fontSize: 13,
-                              height: 1.35,
-                              color: live
-                                  ? palette.secondaryText
-                                  : palette.mutedText,
+                      const SizedBox(height: 2),
+                      Row(
+                        children: <Widget>[
+                          if (live) ...<Widget>[
+                            const _LiveDot(),
+                            const SizedBox(width: 6),
+                          ],
+                          Expanded(
+                            child: Text(
+                              subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppType.metadata.copyWith(
+                                fontSize: 13,
+                                height: 1.35,
+                                color: live
+                                    ? palette.secondaryText
+                                    : palette.mutedText,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ],
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              if (onShare != null)
+                if (onShare != null)
+                  IconButton(
+                    tooltip: tr('share_channel'),
+                    onPressed: onShare,
+                    color: palette.mutedText,
+                    icon: Icon(PhosphorIcons.shareNetwork(), size: 20),
+                  ),
                 IconButton(
-                  tooltip: tr('share_channel'),
-                  onPressed: onShare,
-                  color: palette.mutedText,
-                  icon: Icon(PhosphorIcons.shareNetwork(), size: 20),
+                  tooltip: favorite
+                      ? tr('remove_from_favorites')
+                      : tr('add_to_favorites'),
+                  onPressed: onFavorite,
+                  color: favorite ? palette.foreground : palette.mutedText,
+                  icon: Icon(
+                    favorite
+                        ? PhosphorIcons.heart(PhosphorIconsStyle.fill)
+                        : PhosphorIcons.heart(),
+                    size: 20,
+                  ),
                 ),
-              IconButton(
-                tooltip: favorite
-                    ? tr('remove_from_favorites')
-                    : tr('add_to_favorites'),
-                onPressed: onFavorite,
-                color: favorite ? palette.foreground : palette.mutedText,
-                icon: Icon(
-                  favorite
-                      ? PhosphorIcons.heart(PhosphorIconsStyle.fill)
-                      : PhosphorIcons.heart(),
-                  size: 20,
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -1347,108 +1349,112 @@ class _ScheduleEventTile extends StatelessWidget {
     final channelCount = event.channels.length;
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpace.sm),
-      child: Material(
-        color: palette.surface,
+      child: GlassCard(
         borderRadius: BorderRadius.circular(AppRadii.card),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            InkWell(
-              onTap: channelCount == 0 ? null : onToggle,
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpace.md),
-                child: Row(
-                  children: <Widget>[
-                    Container(
-                      constraints: const BoxConstraints(minWidth: 60),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 7,
-                      ),
-                      decoration: BoxDecoration(
-                        color: palette.idleFill,
-                        borderRadius: BorderRadius.circular(AppRadii.card),
-                      ),
-                      child: Text(
-                        event.displayTime,
-                        textAlign: TextAlign.center,
-                        style: AppType.cardTitle.copyWith(
-                          fontSize: 13,
-                          color: palette.foreground,
+        blur: false,
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(AppRadii.card),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              InkWell(
+                onTap: channelCount == 0 ? null : onToggle,
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpace.md),
+                  child: Row(
+                    children: <Widget>[
+                      Container(
+                        constraints: const BoxConstraints(minWidth: 60),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: palette.idleFill,
+                          borderRadius: BorderRadius.circular(AppRadii.card),
+                        ),
+                        child: Text(
+                          event.displayTime,
+                          textAlign: TextAlign.center,
+                          style: AppType.cardTitle.copyWith(
+                            fontSize: 13,
+                            color: palette.foreground,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: AppSpace.md),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            event.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppType.cardTitle.copyWith(
-                              fontSize: 15,
-                              height: 1.3,
-                              color: palette.foreground,
+                      const SizedBox(width: AppSpace.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              event.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppType.cardTitle.copyWith(
+                                fontSize: 15,
+                                height: 1.3,
+                                color: palette.foreground,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            plural('channel_count', channelCount),
-                            style: AppType.metadata.copyWith(
-                              fontSize: 13,
-                              color: palette.mutedText,
+                            const SizedBox(height: 2),
+                            Text(
+                              plural('channel_count', channelCount),
+                              style: AppType.metadata.copyWith(
+                                fontSize: 13,
+                                color: palette.mutedText,
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (channelCount > 0) ...<Widget>[
-                      const SizedBox(width: AppSpace.sm),
-                      AnimatedRotation(
-                        turns: expanded ? .5 : 0,
-                        duration: const Duration(milliseconds: 180),
-                        child: Icon(
-                          PhosphorIcons.caretDown(),
-                          size: 18,
-                          color: palette.mutedText,
+                          ],
                         ),
                       ),
+                      if (channelCount > 0) ...<Widget>[
+                        const SizedBox(width: AppSpace.sm),
+                        AnimatedRotation(
+                          turns: expanded ? .5 : 0,
+                          duration: const Duration(milliseconds: 180),
+                          child: Icon(
+                            PhosphorIcons.caretDown(),
+                            size: 18,
+                            color: palette.mutedText,
+                          ),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
-            ),
-            AnimatedSize(
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOutCubic,
-              alignment: AlignmentDirectional.topCenter,
-              child: expanded && channelCount > 0
-                  ? Padding(
-                      padding: const EdgeInsetsDirectional.fromSTEB(
-                        AppSpace.md,
-                        0,
-                        AppSpace.md,
-                        AppSpace.md,
-                      ),
-                      child: Wrap(
-                        spacing: AppSpace.sm,
-                        runSpacing: AppSpace.sm,
-                        children: <Widget>[
-                          for (final channel in event.channels)
-                            _ChannelChip(
-                              channel: channel,
-                              resolving: resolvingChannelId == channel.id,
-                              onPlay: () => onPlay(channel),
-                            ),
-                        ],
-                      ),
-                    )
-                  : const SizedBox(width: double.infinity),
-            ),
-          ],
+              AnimatedSize(
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOutCubic,
+                alignment: AlignmentDirectional.topCenter,
+                child: expanded && channelCount > 0
+                    ? Padding(
+                        padding: const EdgeInsetsDirectional.fromSTEB(
+                          AppSpace.md,
+                          0,
+                          AppSpace.md,
+                          AppSpace.md,
+                        ),
+                        child: Wrap(
+                          spacing: AppSpace.sm,
+                          runSpacing: AppSpace.sm,
+                          children: <Widget>[
+                            for (final channel in event.channels)
+                              _ChannelChip(
+                                channel: channel,
+                                resolving: resolvingChannelId == channel.id,
+                                onPlay: () => onPlay(channel),
+                              ),
+                          ],
+                        ),
+                      )
+                    : const SizedBox(width: double.infinity),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1469,45 +1475,47 @@ class _ChannelChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
-    return Material(
-      color: palette.idleFill,
-      borderRadius: BorderRadius.circular(AppRadii.chip),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: resolving ? null : onPlay,
-        child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(10, 8, 14, 8),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              if (resolving)
-                SizedBox.square(
-                  dimension: 14,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
+    return GlassChip(
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(AppRadii.chip),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: resolving ? null : onPlay,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(10, 8, 14, 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (resolving)
+                  SizedBox.square(
+                    dimension: 14,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: palette.foreground,
+                    ),
+                  )
+                else
+                  PlaybackIcon(
+                    PhosphorIcons.play(PhosphorIconsStyle.fill),
+                    size: 14,
                     color: palette.foreground,
                   ),
-                )
-              else
-                PlaybackIcon(
-                  PhosphorIcons.play(PhosphorIconsStyle.fill),
-                  size: 14,
-                  color: palette.foreground,
-                ),
-              const SizedBox(width: 6),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 180),
-                child: Text(
-                  channel.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppType.cardTitle.copyWith(
-                    fontSize: 13,
-                    color: palette.foreground,
+                const SizedBox(width: 6),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 180),
+                  child: Text(
+                    channel.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.cardTitle.copyWith(
+                      fontSize: 13,
+                      color: palette.foreground,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

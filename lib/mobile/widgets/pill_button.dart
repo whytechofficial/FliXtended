@@ -4,9 +4,15 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
+import '../../widgets/liquid_glass.dart';
 
 /// A touch button in the TV's language: the main action solid ink (Play),
 /// others a soft fill (My List). Never the accent.
+///
+/// With [glass] the button is liquid glass instead: a gold-tinted glass
+/// for the main action, plain glass for the rest — the hero buttons on
+/// artwork and on the details page, where the glass reads against the
+/// picture or the page behind.
 class PillButton extends StatelessWidget {
   const PillButton({
     required this.label,
@@ -17,6 +23,7 @@ class PillButton extends StatelessWidget {
     this.height = 48,
     this.onArtwork = false,
     this.destructive = false,
+    this.glass = false,
     super.key,
   }) : assert(height >= 48, 'A button is at least 48 dp tall');
 
@@ -37,6 +44,9 @@ class PillButton extends StatelessWidget {
   /// colour.
   final bool destructive;
 
+  /// Liquid glass instead of a solid fill. Not combined with [destructive].
+  final bool glass;
+
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
@@ -46,6 +56,14 @@ class PillButton extends StatelessWidget {
       final colors = Theme.of(context).colorScheme;
       background = colors.error;
       foreground = colors.onError;
+    } else if (glass) {
+      // On glass the label stays in the text colour (white on artwork,
+      // the theme's foreground on the page); the gold tint is what marks
+      // the main action, as on a selected chip.
+      foreground = onArtwork
+          ? (primary ? const Color(0xFF000000) : const Color(0xFFFFFFFF))
+          : palette.foreground;
+      background = Colors.transparent;
     } else if (onArtwork) {
       background = primary ? const Color(0xF2FFFFFF) : const Color(0x38FFFFFF);
       foreground = primary ? const Color(0xFF000000) : const Color(0xFFFFFFFF);
@@ -54,7 +72,7 @@ class PillButton extends StatelessWidget {
       foreground = primary ? palette.onFocus : palette.foreground;
     }
     final icon = this.icon;
-    return Semantics(
+    final button = Semantics(
       button: true,
       enabled: onPressed != null && !busy,
       // Unavailable reads as such, without changing the button's shape.
@@ -115,6 +133,24 @@ class PillButton extends StatelessWidget {
           ),
         ),
       ),
+    );
+    if (!glass) return button;
+    // The glass skin around the transparent button: a white wash over
+    // the dark glass for the main action on artwork (the old white
+    // button, blurred), a gold tint for the main action on the page,
+    // plain glass for the rest.
+    return LiquidGlass(
+      borderRadius: BorderRadius.circular(AppRadii.button),
+      blurSigma: 12,
+      tint: primary
+          ? (onArtwork
+              ? Colors.white.withValues(alpha: 0.55)
+              : LiquidGlass.gold.withValues(alpha: 0.22))
+          : null,
+      borderColor: primary && !onArtwork
+          ? LiquidGlass.gold.withValues(alpha: 0.5)
+          : null,
+      child: button,
     );
   }
 }

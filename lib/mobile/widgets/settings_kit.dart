@@ -5,6 +5,7 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
+import '../../widgets/liquid_glass.dart';
 import 'page_kit.dart';
 import 'pill_button.dart';
 
@@ -35,18 +36,21 @@ class SettingsGroup extends StatelessWidget {
             style: AppType.kicker.copyWith(color: palette.mutedText),
           ),
         ),
-        Material(
-          color: palette.surface,
+        GlassCard(
           borderRadius: BorderRadius.circular(AppRadii.card),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: <Widget>[
-              for (var i = 0; i < children.length; i++) ...<Widget>[
-                children[i],
-                if (i != children.length - 1)
-                  Divider(height: 1, thickness: 1, color: palette.hairline),
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(AppRadii.card),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: <Widget>[
+                for (var i = 0; i < children.length; i++) ...<Widget>[
+                  children[i],
+                  if (i != children.length - 1)
+                    Divider(height: 1, thickness: 1, color: palette.hairline),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ],

@@ -26,7 +26,6 @@ import '../../widgets/app_logo.dart';
 import '../../widgets/common_widgets.dart'
     show AppStreamingService, appStreamingServices;
 import '../../widgets/hosted_ads_banner.dart';
-import '../../widgets/liquid_glass.dart';
 import '../app/mobile_tabs.dart';
 import '../collections.dart';
 import '../my_list.dart';
@@ -467,7 +466,6 @@ class _HomeScreenState extends State<HomeScreen>
                   palette: palette,
                   reduceMotion: media.disableAnimations,
                   chips: _chips(feed),
-                  onSearch: () => _tabs?.select(MobileTab.search),
                   onDownloads: () => Navigator.of(context).push<void>(
                     MaterialPageRoute<void>(
                       builder: (_) => const DownloadsScreen(),
@@ -532,16 +530,18 @@ class _HomeScreenState extends State<HomeScreen>
   }
 }
 
-/// Home's top: the logo, Downloads and Search, and the filter chips. It
-/// sits clear over the featured title's wash, and takes on the page colour,
-/// frosted, once the page scrolls under it.
+/// Home's top: the logo, Downloads and the filter chips. It sits clear
+/// over the featured title's wash, and takes on the page colour, frosted,
+/// once the page scrolls under it.
+///
+/// Search lives in the bottom nav, not here: the bar used to carry a
+/// floating search pill, removed in beta86.
 class _HomeHeaderDelegate extends SliverPersistentHeaderDelegate {
   _HomeHeaderDelegate({
     required this.topInset,
     required this.palette,
     required this.reduceMotion,
     required this.chips,
-    required this.onSearch,
     required this.onDownloads,
   });
 
@@ -549,7 +549,6 @@ class _HomeHeaderDelegate extends SliverPersistentHeaderDelegate {
   final AppPalette palette;
   final bool reduceMotion;
   final List<FilterChipSpec> chips;
-  final VoidCallback onSearch;
   final VoidCallback onDownloads;
 
   /// Scrolled this far, the bar is fully solid.
@@ -571,7 +570,6 @@ class _HomeHeaderDelegate extends SliverPersistentHeaderDelegate {
     final header = _HomeHeader(
       topInset: topInset,
       chips: chips,
-      onSearch: onSearch,
       onDownloads: onDownloads,
     );
     final background = DecoratedBox(
@@ -616,19 +614,15 @@ class _HomeHeader extends StatelessWidget {
   const _HomeHeader({
     required this.topInset,
     required this.chips,
-    required this.onSearch,
     required this.onDownloads,
   });
 
   final double topInset;
   final List<FilterChipSpec> chips;
-  final VoidCallback onSearch;
   final VoidCallback onDownloads;
 
   static const _appBarHeight = 52.0;
-  static const _searchHeight = 48.0;
-  static const barHeight =
-      _appBarHeight + _searchHeight + 10 + FilterChips.height + 12;
+  static const barHeight = _appBarHeight + FilterChips.height + 12;
 
   @override
   Widget build(BuildContext context) {
@@ -695,45 +689,6 @@ class _HomeHeader extends StatelessWidget {
                     icon: Icon(PhosphorIcons.downloadSimple(), size: 24),
                   ),
                 ],
-              ),
-            ),
-          ),
-          Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(gutter, 10, gutter, 0),
-            child: Semantics(
-              button: true,
-              label: tr('search'),
-              child: GestureDetector(
-                onTap: onSearch,
-                child: LiquidGlassPill(
-                  child: SizedBox(
-                    height: _searchHeight,
-                    child: Row(
-                      children: <Widget>[
-                        const SizedBox(width: 16),
-                        Icon(
-                          PhosphorIcons.magnifyingGlass(),
-                          size: 20,
-                          color: LiquidGlass.gold,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            tr('search_hint'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: palette.mutedText,
-                              fontFamily: 'Figtree',
-                              fontSize: 15,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                      ],
-                    ),
-                  ),
-                ),
               ),
             ),
           ),

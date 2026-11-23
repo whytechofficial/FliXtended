@@ -15,6 +15,7 @@ import '../../services/imdb_list_import.dart';
 import '../../services/media_link.dart';
 import '../../services/shared_list_service.dart';
 import '../../services/tmdb_list_import.dart';
+import '../../widgets/liquid_glass.dart';
 import '../screens/imdb_import_screen.dart';
 import 'list_cards.dart';
 import 'media_art.dart' show posterWidth;
@@ -50,76 +51,81 @@ Future<({String name, String description})?> showNamedListNameDialog(
     builder: (dialogContext) {
       final palette = AppPalette.of(dialogContext);
       return Dialog(
-        backgroundColor: palette.surface,
+        backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         insetPadding: const EdgeInsets.symmetric(horizontal: 28),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadii.hero),
         ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpace.xl,
-              AppSpace.xxl,
-              AppSpace.xl,
-              AppSpace.xl,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  title,
-                  style: AppType.sectionHeader.copyWith(
-                    fontFamily: AppType.bold,
-                    color: palette.foreground,
-                  ),
-                ),
-                const SizedBox(height: AppSpace.lg),
-                TextField(
-                  controller: controller,
-                  autofocus: true,
-                  textCapitalization: TextCapitalization.sentences,
-                  style: AppType.body.copyWith(color: palette.foreground),
-                  decoration: InputDecoration(
-                    hintText: tr('list_name_hint'),
-                    hintStyle: AppType.body.copyWith(color: palette.mutedText),
-                  ),
-                  onSubmitted: (_) => Navigator.pop(dialogContext, read()),
-                ),
-                const SizedBox(height: AppSpace.lg),
-                TextField(
-                  controller: descriptionController,
-                  maxLines: 3,
-                  textCapitalization: TextCapitalization.sentences,
-                  style: AppType.body.copyWith(color: palette.foreground),
-                  decoration: InputDecoration(
-                    hintText: tr('playlist_description'),
-                    hintStyle: AppType.body.copyWith(color: palette.mutedText),
-                  ),
-                  onSubmitted: (_) => Navigator.pop(dialogContext, read()),
-                ),
-                const SizedBox(height: AppSpace.xxl),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: PillButton(
-                        label: tr('cancel'),
-                        onPressed: () => Navigator.pop(dialogContext),
-                      ),
+        child: GlassCard(
+          borderRadius: BorderRadius.circular(AppRadii.hero),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.xl,
+                AppSpace.xxl,
+                AppSpace.xl,
+                AppSpace.xl,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    title,
+                    style: AppType.sectionHeader.copyWith(
+                      fontFamily: AppType.bold,
+                      color: palette.foreground,
                     ),
-                    const SizedBox(width: AppSpace.md),
-                    Expanded(
-                      child: PillButton(
-                        label: confirmLabel,
-                        primary: true,
-                        onPressed: () => Navigator.pop(dialogContext, read()),
-                      ),
+                  ),
+                  const SizedBox(height: AppSpace.lg),
+                  TextField(
+                    controller: controller,
+                    autofocus: true,
+                    textCapitalization: TextCapitalization.sentences,
+                    style: AppType.body.copyWith(color: palette.foreground),
+                    decoration: InputDecoration(
+                      hintText: tr('list_name_hint'),
+                      hintStyle:
+                          AppType.body.copyWith(color: palette.mutedText),
                     ),
-                  ],
-                ),
-              ],
+                    onSubmitted: (_) => Navigator.pop(dialogContext, read()),
+                  ),
+                  const SizedBox(height: AppSpace.lg),
+                  TextField(
+                    controller: descriptionController,
+                    maxLines: 3,
+                    textCapitalization: TextCapitalization.sentences,
+                    style: AppType.body.copyWith(color: palette.foreground),
+                    decoration: InputDecoration(
+                      hintText: tr('playlist_description'),
+                      hintStyle:
+                          AppType.body.copyWith(color: palette.mutedText),
+                    ),
+                    onSubmitted: (_) => Navigator.pop(dialogContext, read()),
+                  ),
+                  const SizedBox(height: AppSpace.xxl),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: PillButton(
+                          label: tr('cancel'),
+                          onPressed: () => Navigator.pop(dialogContext),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpace.md),
+                      Expanded(
+                        child: PillButton(
+                          label: confirmLabel,
+                          primary: true,
+                          onPressed: () => Navigator.pop(dialogContext, read()),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -137,78 +143,82 @@ Future<String?> showImportTmdbListDialog(BuildContext context) {
     builder: (dialogContext) {
       final palette = AppPalette.of(dialogContext);
       return Dialog(
-        backgroundColor: palette.surface,
+        backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         insetPadding: const EdgeInsets.symmetric(horizontal: 28),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadii.hero),
         ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpace.xl,
-              AppSpace.xxl,
-              AppSpace.xl,
-              AppSpace.xl,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  tr('import_tmdb_list'),
-                  style: AppType.sectionHeader.copyWith(
-                    fontFamily: AppType.bold,
-                    color: palette.foreground,
-                  ),
-                ),
-                const SizedBox(height: AppSpace.sm),
-                Text(
-                  tr('import_tmdb_list_note'),
-                  style: AppType.body.copyWith(color: palette.mutedText),
-                ),
-                const SizedBox(height: AppSpace.lg),
-                TextField(
-                  controller: controller,
-                  autofocus: true,
-                  keyboardType: TextInputType.url,
-                  style: AppType.body.copyWith(color: palette.foreground),
-                  decoration: InputDecoration(
-                    hintText: tr('tmdb_list_link_hint'),
-                    hintStyle: AppType.body.copyWith(color: palette.mutedText),
-                  ),
-                  onSubmitted: (_) {
-                    final link = controller.text.trim();
-                    Navigator.pop(dialogContext, link.isEmpty ? null : link);
-                  },
-                ),
-                const SizedBox(height: AppSpace.xxl),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: PillButton(
-                        label: tr('cancel'),
-                        onPressed: () => Navigator.pop(dialogContext),
-                      ),
+        child: GlassCard(
+          borderRadius: BorderRadius.circular(AppRadii.hero),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.xl,
+                AppSpace.xxl,
+                AppSpace.xl,
+                AppSpace.xl,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    tr('import_tmdb_list'),
+                    style: AppType.sectionHeader.copyWith(
+                      fontFamily: AppType.bold,
+                      color: palette.foreground,
                     ),
-                    const SizedBox(width: AppSpace.md),
-                    Expanded(
-                      child: PillButton(
-                        label: tr('import'),
-                        primary: true,
-                        onPressed: () {
-                          final link = controller.text.trim();
-                          Navigator.pop(
-                            dialogContext,
-                            link.isEmpty ? null : link,
-                          );
-                        },
-                      ),
+                  ),
+                  const SizedBox(height: AppSpace.sm),
+                  Text(
+                    tr('import_tmdb_list_note'),
+                    style: AppType.body.copyWith(color: palette.mutedText),
+                  ),
+                  const SizedBox(height: AppSpace.lg),
+                  TextField(
+                    controller: controller,
+                    autofocus: true,
+                    keyboardType: TextInputType.url,
+                    style: AppType.body.copyWith(color: palette.foreground),
+                    decoration: InputDecoration(
+                      hintText: tr('tmdb_list_link_hint'),
+                      hintStyle:
+                          AppType.body.copyWith(color: palette.mutedText),
                     ),
-                  ],
-                ),
-              ],
+                    onSubmitted: (_) {
+                      final link = controller.text.trim();
+                      Navigator.pop(dialogContext, link.isEmpty ? null : link);
+                    },
+                  ),
+                  const SizedBox(height: AppSpace.xxl),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: PillButton(
+                          label: tr('cancel'),
+                          onPressed: () => Navigator.pop(dialogContext),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpace.md),
+                      Expanded(
+                        child: PillButton(
+                          label: tr('import'),
+                          primary: true,
+                          onPressed: () {
+                            final link = controller.text.trim();
+                            Navigator.pop(
+                              dialogContext,
+                              link.isEmpty ? null : link,
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -228,58 +238,59 @@ Future<void> showNamedListPlusSheet(
 }) {
   return showModalBottomSheet<void>(
     context: context,
-    backgroundColor: AppPalette.of(context).surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
+    // Transparent: the glass skin below blurs the page through. The
+    // sheet keeps its own handle and navigator, unlike showAppSheet.
+    backgroundColor: Colors.transparent,
     builder: (sheetContext) {
       final palette = AppPalette.of(sheetContext);
-      return SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            const SizedBox(height: AppSpace.md),
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: palette.mutedText,
-                  borderRadius: BorderRadius.circular(2),
+      return LiquidGlassSheet(
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              const SizedBox(height: AppSpace.md),
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: palette.mutedText,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
               ),
-            ),
-            ListTile(
-              leading: Icon(
-                PhosphorIcons.plus(),
-                color: palette.foreground,
+              ListTile(
+                leading: Icon(
+                  PhosphorIcons.plus(),
+                  color: palette.foreground,
+                ),
+                title: Text(
+                  tr('new_list'),
+                  style: AppType.body.copyWith(color: palette.foreground),
+                ),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  onNewList();
+                },
               ),
-              title: Text(
-                tr('new_list'),
-                style: AppType.body.copyWith(color: palette.foreground),
+              ListTile(
+                leading: Icon(
+                  PhosphorIcons.downloadSimple(),
+                  color: palette.foreground,
+                ),
+                title: Text(
+                  tr('import_from_tmdb_imdb'),
+                  style: AppType.body.copyWith(color: palette.foreground),
+                ),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  onImport();
+                },
               ),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                onNewList();
-              },
-            ),
-            ListTile(
-              leading: Icon(
-                PhosphorIcons.downloadSimple(),
-                color: palette.foreground,
-              ),
-              title: Text(
-                tr('import_from_tmdb_imdb'),
-                style: AppType.body.copyWith(color: palette.foreground),
-              ),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                onImport();
-              },
-            ),
-            const SizedBox(height: AppSpace.md),
-          ],
+              const SizedBox(height: AppSpace.md),
+            ],
+          ),
         ),
       );
     },
@@ -316,139 +327,140 @@ Future<void> showAddToListSheet(BuildContext context, MediaItem item) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: AppPalette.of(context).surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
+    // Transparent: the glass skin below blurs the page through. The
+    // sheet keeps its own handle and navigator, unlike showAppSheet.
+    backgroundColor: Colors.transparent,
     builder: (sheetContext) {
       final palette = AppPalette.of(sheetContext);
-      return SafeArea(
-        child: Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              const SizedBox(height: AppSpace.md),
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: palette.mutedText,
-                    borderRadius: BorderRadius.circular(2),
+      return LiquidGlassSheet(
+        child: SafeArea(
+          child: Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                const SizedBox(height: AppSpace.md),
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: palette.mutedText,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
                   ),
                 ),
-              ),
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  AppSpace.gutter(sheetContext),
-                  AppSpace.lg,
-                  AppSpace.gutter(sheetContext),
-                  AppSpace.sm,
-                ),
-                child: Text(
-                  tr('add_to_list'),
-                  style: AppType.sectionHeader.copyWith(
-                    fontFamily: AppType.bold,
-                    color: palette.foreground,
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    AppSpace.gutter(sheetContext),
+                    AppSpace.lg,
+                    AppSpace.gutter(sheetContext),
+                    AppSpace.sm,
+                  ),
+                  child: Text(
+                    tr('add_to_list'),
+                    style: AppType.sectionHeader.copyWith(
+                      fontFamily: AppType.bold,
+                      color: palette.foreground,
+                    ),
                   ),
                 ),
-              ),
-              Flexible(
-                child: Consumer<NamedListsProvider>(
-                  builder: (context, lists, _) {
-                    final containingIds = lists
-                        .listsContaining(item)
-                        .map((list) => list.id)
-                        .toSet();
-                    Future<void> createAndAdd() async {
-                      final form = await showNamedListNameDialog(
-                        sheetContext,
-                        title: tr('new_list'),
-                        confirmLabel: tr('create'),
-                      );
-                      if (form == null) return;
-                      final created = await lists.createList(
-                        form.name,
-                        description: form.description,
-                      );
-                      if (created != null) {
-                        await lists.addToList(created.id, item);
-                      }
-                    }
-
-                    if (lists.lists.isEmpty) {
-                      return SingleChildScrollView(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: AppSpace.gutter(context),
-                                vertical: AppSpace.lg,
-                              ),
-                              child: Text(
-                                tr('no_lists_yet'),
-                                style: AppType.body
-                                    .copyWith(color: palette.mutedText),
-                              ),
-                            ),
-                            Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: AppSpace.gutter(context),
-                              ),
-                              child: SizedBox(
-                                width: posterWidth(context),
-                                child: NamedListPlusCard(onTap: createAndAdd),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }
-                    return GridView.builder(
-                      shrinkWrap: true,
-                      padding: EdgeInsets.symmetric(
-                        horizontal: AppSpace.gutter(context),
-                      ),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 3,
-                        mainAxisSpacing: 12,
-                        crossAxisSpacing: 10,
-                        childAspectRatio: 0.50,
-                      ),
-                      itemCount: lists.lists.length + 1,
-                      itemBuilder: (context, index) {
-                        if (index == lists.lists.length) {
-                          return NamedListPlusCard(onTap: createAndAdd);
-                        }
-                        final list = lists.lists[index];
-                        return NamedListSheetCard(
-                          list: list,
-                          contained: containingIds.contains(list.id),
-                          onTap: () async {
-                            if (containingIds.contains(list.id)) {
-                              await lists.removeFromList(
-                                list.id,
-                                item.kind,
-                                item.id,
-                              );
-                            } else {
-                              await lists.addToList(list.id, item);
-                            }
-                          },
+                Flexible(
+                  child: Consumer<NamedListsProvider>(
+                    builder: (context, lists, _) {
+                      final containingIds = lists
+                          .listsContaining(item)
+                          .map((list) => list.id)
+                          .toSet();
+                      Future<void> createAndAdd() async {
+                        final form = await showNamedListNameDialog(
+                          sheetContext,
+                          title: tr('new_list'),
+                          confirmLabel: tr('create'),
                         );
-                      },
-                    );
-                  },
+                        if (form == null) return;
+                        final created = await lists.createList(
+                          form.name,
+                          description: form.description,
+                        );
+                        if (created != null) {
+                          await lists.addToList(created.id, item);
+                        }
+                      }
+
+                      if (lists.lists.isEmpty) {
+                        return SingleChildScrollView(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: AppSpace.gutter(context),
+                                  vertical: AppSpace.lg,
+                                ),
+                                child: Text(
+                                  tr('no_lists_yet'),
+                                  style: AppType.body
+                                      .copyWith(color: palette.mutedText),
+                                ),
+                              ),
+                              Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: AppSpace.gutter(context),
+                                ),
+                                child: SizedBox(
+                                  width: posterWidth(context),
+                                  child: NamedListPlusCard(onTap: createAndAdd),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }
+                      return GridView.builder(
+                        shrinkWrap: true,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: AppSpace.gutter(context),
+                        ),
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 3,
+                          mainAxisSpacing: 12,
+                          crossAxisSpacing: 10,
+                          childAspectRatio: 0.50,
+                        ),
+                        itemCount: lists.lists.length + 1,
+                        itemBuilder: (context, index) {
+                          if (index == lists.lists.length) {
+                            return NamedListPlusCard(onTap: createAndAdd);
+                          }
+                          final list = lists.lists[index];
+                          return NamedListSheetCard(
+                            list: list,
+                            contained: containingIds.contains(list.id),
+                            onTap: () async {
+                              if (containingIds.contains(list.id)) {
+                                await lists.removeFromList(
+                                  list.id,
+                                  item.kind,
+                                  item.id,
+                                );
+                              } else {
+                                await lists.addToList(list.id, item);
+                              }
+                            },
+                          );
+                        },
+                      );
+                    },
+                  ),
                 ),
-              ),
-              const SizedBox(height: AppSpace.md),
-            ],
+                const SizedBox(height: AppSpace.md),
+              ],
+            ),
           ),
         ),
       );
@@ -470,11 +482,10 @@ Future<void> showAddToListSheet(BuildContext context, MediaItem item) {
 Future<void> showListShareSheet(BuildContext context, NamedList list) {
   return showModalBottomSheet<void>(
     context: context,
-    backgroundColor: AppPalette.of(context).surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
-    builder: (sheetContext) => _ListShareSheet(list: list),
+    // Transparent: the glass skin below blurs the page through.
+    backgroundColor: Colors.transparent,
+    builder: (sheetContext) =>
+        LiquidGlassSheet(child: _ListShareSheet(list: list)),
   );
 }
 
@@ -530,8 +541,7 @@ class _ListShareSheetState extends State<_ListShareSheet> {
     setState(() => _busy = true);
     try {
       if (value) {
-        final published =
-            await SharedListService.instance.publish(widget.list);
+        final published = await SharedListService.instance.publish(widget.list);
         if (!published) {
           _snack(tr('playlist_share_sign_in'));
           return;

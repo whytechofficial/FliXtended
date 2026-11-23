@@ -4,6 +4,7 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
+import '../../widgets/liquid_glass.dart';
 
 /// One of Home's chips: a filter that stays selected, or an action such as
 /// Live TV or Categories that opens something.
@@ -68,7 +69,11 @@ class ChoicePill extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     final selected = spec.selected;
-    final foreground = selected ? palette.onFocus : palette.foreground;
+    // The label stays in the foreground in both states: selection reads
+    // through the gold-tinted glass and the stronger gold edge, and the
+    // accent stays reserved for the kicker and progress (the accent
+    // tests on Home and New & Hot enforce that).
+    final foreground = palette.foreground;
     final icon = spec.icon;
     return Semantics(
       button: true,
@@ -85,41 +90,44 @@ class ChoicePill extends StatelessWidget {
             widthFactor: 1,
             child: SizedBox(
               height: FilterChips.pillHeight,
-              child: Material(
-                color: selected ? palette.focusFill : palette.idleFill,
-                borderRadius: BorderRadius.circular(AppRadii.chip),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: _tap,
-                  child: Padding(
-                    padding: EdgeInsetsDirectional.fromSTEB(
-                      icon == null ? 14 : 11,
-                      0,
-                      spec.dropdown ? 10 : 14,
-                      0,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        if (icon != null) ...<Widget>[
-                          Icon(icon, size: 16, color: foreground),
-                          const SizedBox(width: 6),
-                        ],
-                        Text(
-                          spec.label,
-                          style: TextStyle(
-                            fontFamily: AppType.semiBold,
-                            fontSize: 14,
-                            height: 1.1,
-                            color: foreground,
+              child: GlassChip(
+                selected: selected,
+                child: Material(
+                  color: Colors.transparent,
+                  borderRadius: BorderRadius.circular(AppRadii.chip),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: _tap,
+                    child: Padding(
+                      padding: EdgeInsetsDirectional.fromSTEB(
+                        icon == null ? 14 : 11,
+                        0,
+                        spec.dropdown ? 10 : 14,
+                        0,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          if (icon != null) ...<Widget>[
+                            Icon(icon, size: 16, color: foreground),
+                            const SizedBox(width: 6),
+                          ],
+                          Text(
+                            spec.label,
+                            style: TextStyle(
+                              fontFamily: AppType.semiBold,
+                              fontSize: 14,
+                              height: 1.1,
+                              color: foreground,
+                            ),
                           ),
-                        ),
-                        if (spec.dropdown) ...<Widget>[
-                          const SizedBox(width: 4),
-                          Icon(PhosphorIcons.caretDown(),
-                              size: 14, color: foreground),
+                          if (spec.dropdown) ...<Widget>[
+                            const SizedBox(width: 4),
+                            Icon(PhosphorIcons.caretDown(),
+                                size: 14, color: foreground),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),

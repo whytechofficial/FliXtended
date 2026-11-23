@@ -498,27 +498,16 @@ void main() {
       final accentIcons = tester
           .widgetList<Icon>(find.byType(Icon))
           .where((icon) => icon.color == accent);
-      // Beta85 redesign: the floating glass search pill carries a gold
-      // magnifying-glass icon — the one deliberate accent icon outside
-      // the kicker and progress. Any other accent icon is still a
-      // regression. In light mode the pill icon is the raw brand gold,
-      // not the darker bronze primary, so it is not an accent icon
-      // there — but it must still be the only gold icon on the screen.
-      if (mode == 'light') {
-        expect(accentIcons, isEmpty);
-      } else {
-        expect(
-          accentIcons.map((icon) => icon.icon?.codePoint).toList(),
-          <int>[0xE30C], // PhosphorIcons.magnifyingGlass
-        );
-      }
+      // Beta86 removed the home search pill (Search lives in the bottom
+      // nav), so the gold magnifying-glass icon it carried is gone too:
+      // no accent icon anywhere on Home now, in any mode. The hero's
+      // mark is an image, not an icon, so it doesn't show up here.
+      expect(accentIcons, isEmpty);
       expect(
         tester
             .widgetList<Icon>(find.byType(Icon))
-            .where((icon) => icon.color == const Color(0xFFC5A577))
-            .map((icon) => icon.icon?.codePoint)
-            .toList(),
-        <int>[0xE30C], // PhosphorIcons.magnifyingGlass
+            .where((icon) => icon.color == const Color(0xFFC5A577)),
+        isEmpty,
       );
     });
   }

@@ -12,6 +12,7 @@ import '../../models/credits.dart';
 import '../../models/movie.dart';
 import '../../models/videos.dart';
 import '../../screens/person/cast_detail.dart';
+import '../../widgets/liquid_glass.dart';
 import 'media_art.dart';
 import 'pill_button.dart';
 import 'poster_card.dart';
@@ -51,7 +52,9 @@ class DetailsMessage extends StatelessWidget {
   }
 }
 
-/// One of the page's actions: an icon over its label, in ink.
+/// One of the page's actions: an icon over its label, in ink, on a glass
+/// tile — the Watchlist, Lists, Trailer and Share actions under the Play
+/// button, and the episode page's actions too.
 class DetailsAction extends StatelessWidget {
   const DetailsAction({
     required this.icon,
@@ -71,29 +74,37 @@ class DetailsAction extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: onPressed != null,
-      child: InkWell(
-        onTap: onPressed,
+      child: GlassCard(
         borderRadius: BorderRadius.circular(AppRadii.button),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 64, minHeight: 56),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpace.xs,
-              vertical: AppSpace.sm,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Icon(icon, size: 24, color: color),
-                const SizedBox(height: 6),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: AppType.metadata.copyWith(color: color),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(AppRadii.button),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onPressed,
+            borderRadius: BorderRadius.circular(AppRadii.button),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 64, minHeight: 56),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpace.xs,
+                  vertical: AppSpace.sm,
                 ),
-              ],
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Icon(icon, size: 24, color: color),
+                    const SizedBox(height: 6),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: AppType.metadata.copyWith(color: color),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),

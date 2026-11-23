@@ -5,6 +5,7 @@ import '../../catalog/media_item.dart';
 import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
 import '../../models/genres.dart';
+import 'page_kit.dart';
 
 /// Home's Categories: the genres of the kinds on show, under a heading per
 /// kind. Resolves to the genre picked, with its kind, or null.
@@ -14,15 +15,8 @@ Future<(MediaKind, Genres)?> showGenreSheet(
   required List<Genres> seriesGenres,
 }) {
   final palette = AppPalette.of(context);
-  return showModalBottomSheet<(MediaKind, Genres)>(
-    context: context,
-    useRootNavigator: true,
-    isScrollControlled: true,
-    showDragHandle: true,
-    backgroundColor: palette.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.sheet)),
-    ),
+  return showAppSheet<(MediaKind, Genres)>(
+    context,
     builder: (context) => DraggableScrollableSheet(
       expand: false,
       initialChildSize: .7,

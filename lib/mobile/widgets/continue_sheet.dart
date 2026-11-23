@@ -17,6 +17,7 @@ import '../../screens/tv/tv_video_loader.dart';
 import '../../widgets/playback_action.dart';
 import '../playback.dart';
 import 'media_art.dart';
+import 'page_kit.dart';
 import 'pill_button.dart';
 
 /// "S2:E4 · 23m left", "S2:E5 · Next episode", "S2:E6 · Watched", or
@@ -63,18 +64,10 @@ String continueAction(MediaItem item) {
 /// A Continue Watching title's options, from its ⋮ or a long press: resume
 /// it, pick an episode, open its details, or take it off the row (with Undo).
 Future<void> showContinueSheet(BuildContext context, MediaItem item) {
-  final palette = AppPalette.of(context);
-  return showModalBottomSheet<void>(
-    context: context,
-    useRootNavigator: true,
-    // Sized to its options, and scrolling when a short screen can't fit
-    // them.
-    isScrollControlled: true,
-    showDragHandle: true,
-    backgroundColor: palette.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.sheet)),
-    ),
+  // Sized to its options, and scrolling when a short screen can't fit
+  // them.
+  return showAppSheet<void>(
+    context,
     builder: (_) => _ContinueSheet(item: item, host: context),
   );
 }

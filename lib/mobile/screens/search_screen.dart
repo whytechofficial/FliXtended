@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/material.dart';
+import '../../widgets/liquid_glass.dart';
 import '../../widgets/playback_action.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:provider/provider.dart';
@@ -718,51 +719,54 @@ class _BrowseWithFilters extends StatelessWidget {
     final gutter = AppSpace.gutter(context);
     return Padding(
       padding: EdgeInsets.fromLTRB(gutter, 0, gutter, AppSpace.rowGap),
-      child: Material(
-        color: palette.surface,
+      child: GlassCard(
         borderRadius: BorderRadius.circular(AppRadii.hero),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(
-              children: <Widget>[
-                Icon(
-                  PhosphorIcons.slidersHorizontal(),
-                  size: 24,
-                  color: palette.foreground,
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        tr('browse_with_filters'),
-                        style: AppType.cardTitle.copyWith(
-                          fontSize: 15,
-                          color: palette.foreground,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        tr('browse_with_filters_hint'),
-                        style: AppType.metadata.copyWith(
-                          color: palette.mutedText,
-                        ),
-                      ),
-                    ],
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(AppRadii.hero),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: <Widget>[
+                  Icon(
+                    PhosphorIcons.slidersHorizontal(),
+                    size: 24,
+                    color: palette.foreground,
                   ),
-                ),
-                Icon(
-                  Directionality.of(context) == TextDirection.rtl
-                      ? PhosphorIcons.caretLeft()
-                      : PhosphorIcons.caretRight(),
-                  size: 18,
-                  color: palette.mutedText,
-                ),
-              ],
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          tr('browse_with_filters'),
+                          style: AppType.cardTitle.copyWith(
+                            fontSize: 15,
+                            color: palette.foreground,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          tr('browse_with_filters_hint'),
+                          style: AppType.metadata.copyWith(
+                            color: palette.mutedText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    Directionality.of(context) == TextDirection.rtl
+                        ? PhosphorIcons.caretLeft()
+                        : PhosphorIcons.caretRight(),
+                    size: 18,
+                    color: palette.mutedText,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -903,26 +907,30 @@ class _GenreTiles extends StatelessWidget {
                       SizedBox(
                         width: tile,
                         height: 52,
-                        child: Material(
-                          color: palette.surface,
+                        child: GlassCard(
                           borderRadius: BorderRadius.circular(AppRadii.card),
-                          clipBehavior: Clip.antiAlias,
-                          child: InkWell(
-                            onTap: () =>
-                                openGenreCollection(context, kind, genre),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                              ),
-                              child: Align(
-                                alignment: AlignmentDirectional.centerStart,
-                                child: Text(
-                                  genre.genreName ?? '',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppType.cardTitle.copyWith(
-                                    fontSize: 15,
-                                    color: palette.foreground,
+                          blur: false,
+                          child: Material(
+                            color: Colors.transparent,
+                            borderRadius: BorderRadius.circular(AppRadii.card),
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              onTap: () =>
+                                  openGenreCollection(context, kind, genre),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                ),
+                                child: Align(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: Text(
+                                    genre.genreName ?? '',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppType.cardTitle.copyWith(
+                                      fontSize: 15,
+                                      color: palette.foreground,
+                                    ),
                                   ),
                                 ),
                               ),

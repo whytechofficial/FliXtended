@@ -222,6 +222,7 @@ class _HeroCardState extends State<HeroCard> {
                                   child: PillButton(
                                     onArtwork: true,
                                     primary: true,
+                                    glass: true,
                                     busy: _starting,
                                     icon: PhosphorIcons.play(
                                       PhosphorIconsStyle.fill,
@@ -235,6 +236,7 @@ class _HeroCardState extends State<HeroCard> {
                               Expanded(
                                 child: PillButton(
                                   onArtwork: true,
+                                  glass: true,
                                   icon: saved
                                       ? PhosphorIcons.check()
                                       : PhosphorIcons.plus(),
