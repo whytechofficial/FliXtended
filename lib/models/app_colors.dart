@@ -28,29 +28,33 @@ class AppColor {
     );
   }
 
-  /// FliXtended brand default: lavender primary + gold secondary.
-  /// Used when Material You dynamic color is off and the user picked no color.
+  /// FliXtended brand default: near-black charcoal page with a gold
+  /// primary accent. Used when Material You dynamic color is off and the
+  /// user picked no color. (Lavender was the brand default through beta84;
+  /// it stays available as a selectable swatch in [AppColorsList].)
   static ColorScheme flixtendedDefault(bool isDark) {
-    const lavender = Color(0xFFA78BFA);
     const gold = Color(0xFFC5A577);
     final brightness = isDark ? Brightness.dark : Brightness.light;
-    final base = ColorScheme.fromSeed(
-      seedColor: lavender,
-      brightness: brightness,
-    );
     final goldScheme = ColorScheme.fromSeed(
       seedColor: gold,
       brightness: brightness,
     );
-    return base.copyWith(
-      secondary: goldScheme.secondary,
-      onSecondary: goldScheme.onSecondary,
-      secondaryContainer: goldScheme.secondaryContainer,
-      onSecondaryContainer: goldScheme.onSecondaryContainer,
-      tertiary: goldScheme.tertiary,
-      onTertiary: goldScheme.onTertiary,
-      tertiaryContainer: goldScheme.tertiaryContainer,
-      onTertiaryContainer: goldScheme.onTertiaryContainer,
+    if (!isDark) {
+      // Light mode: the raw gold is too light for white-on-primary text
+      // (selected chips, filled buttons: 2.3:1). Keep the seed's tonal
+      // primary instead — a darker bronze that stays in the gold family
+      // and stays readable — the same pattern the old lavender default
+      // used (its light primary was the seed's darkened derivative).
+      return goldScheme;
+    }
+    return goldScheme.copyWith(
+      // Keep the exact brand gold as the accent rather than the seed's
+      // tinted derivative, so progress, selection marks and the nav's
+      // active tab read gold on the charcoal page.
+      primary: gold,
+      onPrimary: ThemeData.estimateBrightnessForColor(gold) == Brightness.dark
+          ? Colors.white
+          : Colors.black,
     );
   }
 }
@@ -59,6 +63,7 @@ class AppColorsList {
   List<AppColor> appColors(bool isDark, {int? customColor}) {
     // Curated color palette with modern, vibrant colors
     final List<Color> baseColors = [
+      const Color(0xFFA78BFA), // Lavender - the former brand color
       const Color(0xFF6366F1), // Indigo - Modern purple-blue
       const Color(0xFFEC4899), // Pink - Vibrant hot pink
       const Color(0xFF10B981), // Emerald - Fresh green

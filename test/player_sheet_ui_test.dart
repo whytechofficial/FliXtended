@@ -5,6 +5,7 @@ import 'package:flixquest/models/app_colors.dart';
 import 'package:flixquest/models/occasional_theme.dart';
 import 'package:flixquest/screens/common/player/player_feedback_ui.dart';
 import 'package:flixquest/screens/common/player/player_sheet_ui.dart';
+import 'package:flixquest/widgets/liquid_glass.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -119,9 +120,28 @@ void main() {
           expect(theme.extensions[extension.type], extension);
         }
       }
+      // Beta85 redesign: the sheet is glass — the BottomSheet itself is
+      // transparent so the blur shows, and the visible surface is the
+      // fixed charcoal glass fill (the redesign's chrome, the same in
+      // every mode; the palette is carried by the sheet theme above).
       expect(
           tester.widget<BottomSheet>(find.byType(BottomSheet)).backgroundColor,
-          appTheme.scaffoldBackgroundColor);
+          Colors.transparent);
+      expect(find.byType(LiquidGlassSheet), findsOneWidget);
+      final glassFill = tester
+              .widget<Container>(
+                find
+                    .descendant(
+                      of: find.byType(LiquidGlassSheet),
+                      matching: find.byType(Container),
+                    )
+                    .first,
+              )
+              .decoration as BoxDecoration;
+      expect(
+        glassFill.color,
+        const Color(0xFF1B1C1E).withValues(alpha: 0.62),
+      );
 
       Navigator.pop(pageContext);
       await tester.pumpAndSettle();

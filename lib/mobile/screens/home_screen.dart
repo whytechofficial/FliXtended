@@ -26,6 +26,7 @@ import '../../widgets/app_logo.dart';
 import '../../widgets/common_widgets.dart'
     show AppStreamingService, appStreamingServices;
 import '../../widgets/hosted_ads_banner.dart';
+import '../../widgets/liquid_glass.dart';
 import '../app/mobile_tabs.dart';
 import '../collections.dart';
 import '../my_list.dart';
@@ -625,7 +626,9 @@ class _HomeHeader extends StatelessWidget {
   final VoidCallback onDownloads;
 
   static const _appBarHeight = 52.0;
-  static const barHeight = _appBarHeight + FilterChips.height + 12;
+  static const _searchHeight = 48.0;
+  static const barHeight =
+      _appBarHeight + _searchHeight + 10 + FilterChips.height + 12;
 
   @override
   Widget build(BuildContext context) {
@@ -691,14 +694,46 @@ class _HomeHeader extends StatelessWidget {
                     onPressed: onDownloads,
                     icon: Icon(PhosphorIcons.downloadSimple(), size: 24),
                   ),
-                  // Search last, at the bar's far end.
-                  IconButton(
-                    tooltip: tr('search'),
-                    color: palette.foreground,
-                    onPressed: onSearch,
-                    icon: Icon(PhosphorIcons.magnifyingGlass(), size: 24),
-                  ),
                 ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: EdgeInsetsDirectional.fromSTEB(gutter, 10, gutter, 0),
+            child: Semantics(
+              button: true,
+              label: tr('search'),
+              child: GestureDetector(
+                onTap: onSearch,
+                child: LiquidGlassPill(
+                  child: SizedBox(
+                    height: _searchHeight,
+                    child: Row(
+                      children: <Widget>[
+                        const SizedBox(width: 16),
+                        Icon(
+                          PhosphorIcons.magnifyingGlass(),
+                          size: 20,
+                          color: LiquidGlass.gold,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            tr('search_hint'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: palette.mutedText,
+                              fontFamily: 'Figtree',
+                              fontSize: 15,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
           ),

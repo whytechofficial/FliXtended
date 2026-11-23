@@ -5,6 +5,7 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
+import '../../widgets/liquid_glass.dart';
 import '../../design/skeleton.dart';
 import 'pill_button.dart';
 
@@ -737,19 +738,20 @@ Future<T?> showAppSheet<T>(
   bool scrollControlled = true,
   bool useRootNavigator = true,
 }) {
-  final palette = AppPalette.of(context);
   return showModalBottomSheet<T>(
     context: context,
     useRootNavigator: useRootNavigator,
     isScrollControlled: scrollControlled,
     useSafeArea: true,
     showDragHandle: true,
-    backgroundColor: palette.surface,
+    // Transparent: the glass skin below blurs the page through.
+    backgroundColor: Colors.transparent,
     constraints: appSheetConstraints(context),
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.sheet)),
     ),
-    builder: builder,
+    builder: (sheetContext) =>
+        LiquidGlassSheet(child: builder(sheetContext)),
   );
 }
 

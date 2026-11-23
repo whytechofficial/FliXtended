@@ -3,7 +3,7 @@ description: A Flutter movie app.
 
 publish_to: "none"
 
-version: 4.4.2-beta+84
+version: 4.4.2-beta+85
 
 environment:
   sdk: ">=3.0.0 <4.0.0"

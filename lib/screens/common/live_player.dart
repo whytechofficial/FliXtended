@@ -612,6 +612,14 @@ class _LivePlayerState extends State<LivePlayer> {
     final mediaTypeLower = mediaType.toLowerCase();
     final isDash = mediaTypeLower == 'dash';
     final isTs = mediaTypeLower == 'ts';
+    // Beta85 TS diagnostics: the native side logs the media source it
+    // builds; this line records the Dart decision that feeds it, so the
+    // next log proves the TS path was taken for raw-TS channels.
+    debugPrint(
+      'FliXtended live data source: mediaType=$mediaType '
+      'format=${isDash ? 'dash' : isTs ? 'other (progressive TS)' : 'hls'} '
+      'channel=$_currentChannelName',
+    );
     final keyParts = clearKey?.split(':');
     final clearKeyJson = keyParts != null && keyParts.length == 2
         ? _clearKeyJson(keyParts[0], keyParts[1])

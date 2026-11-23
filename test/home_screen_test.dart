@@ -498,7 +498,28 @@ void main() {
       final accentIcons = tester
           .widgetList<Icon>(find.byType(Icon))
           .where((icon) => icon.color == accent);
-      expect(accentIcons, isEmpty);
+      // Beta85 redesign: the floating glass search pill carries a gold
+      // magnifying-glass icon — the one deliberate accent icon outside
+      // the kicker and progress. Any other accent icon is still a
+      // regression. In light mode the pill icon is the raw brand gold,
+      // not the darker bronze primary, so it is not an accent icon
+      // there — but it must still be the only gold icon on the screen.
+      if (mode == 'light') {
+        expect(accentIcons, isEmpty);
+      } else {
+        expect(
+          accentIcons.map((icon) => icon.icon?.codePoint).toList(),
+          <int>[0xE30C], // PhosphorIcons.magnifyingGlass
+        );
+      }
+      expect(
+        tester
+            .widgetList<Icon>(find.byType(Icon))
+            .where((icon) => icon.color == const Color(0xFFC5A577))
+            .map((icon) => icon.icon?.codePoint)
+            .toList(),
+        <int>[0xE30C], // PhosphorIcons.magnifyingGlass
+      );
     });
   }
 

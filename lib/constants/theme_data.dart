@@ -585,6 +585,61 @@ ThemeData _applyAmbientColor(ThemeData base, Color seedColor) {
   );
 }
 
+/// The redesign's screen motion (LSPosed-style): the incoming page
+/// slides in a touch from the side while settling from a slight scale and
+/// fading in; the outgoing page drifts back a touch. One motion, every
+/// screen, so navigation feels fluid instead of stacked.
+///
+/// The visible motion completes inside an interval of the route's 300ms
+/// duration, so it lands in ~250ms: fast enough to never feel slow.
+class _FliXtendedPageTransitionsBuilder extends PageTransitionsBuilder {
+  const _FliXtendedPageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final motion = CurvedAnimation(
+      parent: animation,
+      curve: const Interval(0, 0.85, curve: Curves.easeOutCubic),
+      reverseCurve: Curves.easeInCubic,
+    );
+    final fade = CurvedAnimation(
+      parent: animation,
+      curve: const Interval(0, 0.7, curve: Curves.easeOut),
+      reverseCurve: Curves.easeIn,
+    );
+    final slide = Tween<Offset>(
+      begin: const Offset(0.06, 0),
+      end: Offset.zero,
+    ).animate(motion);
+    final scale = Tween<double>(begin: 0.985, end: 1).animate(motion);
+    final outgoing = Tween<Offset>(
+      begin: Offset.zero,
+      end: const Offset(-0.04, 0),
+    ).animate(
+      CurvedAnimation(
+        parent: secondaryAnimation,
+        curve: Curves.easeOutCubic,
+      ),
+    );
+    return SlideTransition(
+      position: outgoing,
+      child: SlideTransition(
+        position: slide,
+        child: ScaleTransition(
+          scale: scale,
+          child: FadeTransition(opacity: fade, child: child),
+        ),
+      ),
+    );
+  }
+}
+
 ThemeData _applyFlixQuestUI(
   ThemeData base, {
   Color? surfaceOverride,
@@ -653,6 +708,16 @@ ThemeData _applyFlixQuestUI(
 
   return base.copyWith(
     colorScheme: colors.copyWith(onPrimary: solidButtonForeground),
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: <TargetPlatform, PageTransitionsBuilder>{
+        TargetPlatform.android: _FliXtendedPageTransitionsBuilder(),
+        TargetPlatform.iOS: _FliXtendedPageTransitionsBuilder(),
+        TargetPlatform.macOS: _FliXtendedPageTransitionsBuilder(),
+        TargetPlatform.windows: _FliXtendedPageTransitionsBuilder(),
+        TargetPlatform.linux: _FliXtendedPageTransitionsBuilder(),
+        TargetPlatform.fuchsia: _FliXtendedPageTransitionsBuilder(),
+      },
+    ),
     splashColor: ink.withValues(alpha: .08),
     highlightColor: ink.withValues(alpha: .04),
     hoverColor: ink.withValues(alpha: .035),

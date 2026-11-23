@@ -7,6 +7,7 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../../../design/app_tokens.dart';
 import '../../../ui_components/app_ui_components.dart';
 import '../../../widgets/playback_action.dart';
+import '../../../widgets/liquid_glass.dart';
 
 final Expando<ThemeData> _playerThemes = Expando<ThemeData>('playerTheme');
 final Expando<ThemeData> _videoThemes = Expando<ThemeData>('videoTheme');
@@ -88,21 +89,23 @@ Future<T?> showPlayerSheet<T>({
   bool isDismissible = true,
 }) {
   final theme = playerSheetTheme(context);
-  final colors = theme.extension<BetterPlayerPanelColors>() ??
-      BetterPlayerPanelColors.dark;
   return showModalBottomSheet<T>(
     context: context,
     useRootNavigator: useRootNavigator,
     useSafeArea: true,
     isScrollControlled: true,
     isDismissible: isDismissible,
-    backgroundColor: colors.panel,
+    // Transparent: the glass skin below blurs the player through.
+    backgroundColor: Colors.transparent,
     barrierColor: Colors.black54,
     constraints: const BoxConstraints(maxWidth: 720),
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
     ),
-    builder: (_) => Theme(data: theme, child: Builder(builder: builder)),
+    builder: (_) => Theme(
+          data: theme,
+          child: LiquidGlassSheet(child: Builder(builder: builder)),
+        ),
   );
 }
 

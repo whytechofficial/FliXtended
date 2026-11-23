@@ -1,5 +1,3 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,10 +5,12 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
+import '../../widgets/liquid_glass.dart';
 import 'mobile_tabs.dart';
 
-/// The phone's bottom bar: flush with the screen's edge, the page showing
-/// faintly through it, the current tab in ink with a filled icon.
+/// The phone's bottom bar: a floating liquid-glass pill, the page showing
+/// faintly through it, the current tab in a gold pill that slides between
+/// tabs, with a filled icon.
 class MobileNavBar extends StatelessWidget {
   const MobileNavBar({
     required this.current,
@@ -25,49 +25,70 @@ class MobileNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = AppPalette.of(context);
     final media = MediaQuery.of(context);
-    // Blur costs a frame budget some phones don't have; those that ask for
-    // less motion get a solid bar instead.
-    final solid = media.disableAnimations;
-    final bar = DecoratedBox(
-      decoration: BoxDecoration(
-        color: solid ? palette.page : palette.scrim(0.82),
-        border: solid
-            ? null
-            : Border(
-                top: BorderSide(
-                  color: palette.foreground.withValues(alpha: 0.10),
-                ),
-              ),
-      ),
-      child: Padding(
-        padding: EdgeInsets.only(bottom: media.padding.bottom),
+    final tabs = MobileTab.values;
+    final selectedIndex = tabs.indexOf(current);
+    // The gold pill slides between tabs (250ms, the redesign's motion);
+    // its x runs -1..1 across the bar.
+    final indicatorX = tabs.length > 1
+        ? -1 + 2 * selectedIndex / (tabs.length - 1)
+        : 0.0;
+    return Padding(
+      // The pill floats: clear of the screen's edges, clear of the
+      // gesture bar, the page showing through around it.
+      padding: EdgeInsets.fromLTRB(16, 0, 16, 8 + media.padding.bottom),
+      child: LiquidGlassPill(
         child: SizedBox(
           height: height,
           child: MediaQuery.withClampedTextScaling(
             maxScaleFactor: 1.3,
-            child: Row(
-              children: <Widget>[
-                for (final tab in MobileTab.values)
-                  Expanded(
-                    child: _NavItem(
-                      tab: tab,
-                      selected: tab == current,
-                      onTap: () => onSelect(tab),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final itemWidth = constraints.maxWidth / tabs.length;
+                return Stack(
+                  children: <Widget>[
+                    AnimatedAlign(
+                      duration: const Duration(milliseconds: 250),
+                      curve: Curves.easeOutCubic,
+                      alignment: Alignment(indicatorX, 0),
+                      child: SizedBox(
+                        width: itemWidth,
+                        height: height,
+                        child: Center(
+                          child: Container(
+                            width: itemWidth - 10,
+                            height: 46,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(999),
+                              color: LiquidGlass.gold.withValues(alpha: 0.22),
+                              border: Border.all(
+                                color: LiquidGlass.gold
+                                    .withValues(alpha: 0.35),
+                                width: 1,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-              ],
+                    Row(
+                      children: <Widget>[
+                        for (final tab in tabs)
+                          Expanded(
+                            child: _NavItem(
+                              tab: tab,
+                              selected: tab == current,
+                              onTap: () => onSelect(tab),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ),
-      ),
-    );
-    if (solid) return bar;
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: bar,
       ),
     );
   }
@@ -192,7 +213,8 @@ class _NavItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     final (icon, selectedIcon, labelKey) = _look;
-    final color = selected ? palette.foreground : palette.mutedText;
+    final color =
+        selected ? LiquidGlass.gold : palette.mutedText;
     return Semantics(
       button: true,
       selected: selected,
