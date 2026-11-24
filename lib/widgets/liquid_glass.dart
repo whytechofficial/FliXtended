@@ -385,6 +385,25 @@ class GlassRoundButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     final enabled = onPressed != null;
+    // Beta92 item 2: with glass off in light mode the circle is an opaque
+    // near-white panel, so a white (or near-white) icon — the sync
+    // screen's delete button over a poster, the ad overlay's close button
+    // over video — vanishes on it. A light icon falls back to the page ink
+    // there; any darker caller colour is kept. A missing provider (a bare
+    // widget test) leaves glass on — the same try/catch default-on pattern
+    // LiquidGlass uses.
+    var glassEnabled = true;
+    try {
+      glassEnabled = context.watch<SettingsProvider>().glassmorphismEnabled;
+    } catch (_) {
+      glassEnabled = true;
+    }
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final requestedIconColor = iconColor ?? palette.foreground;
+    final resolvedIconColor =
+        !glassEnabled && !dark && requestedIconColor.computeLuminance() > 0.6
+            ? palette.foreground
+            : requestedIconColor;
     // The tap target never drops below the 48 dp Android floor, even
     // when the visual circle is smaller — beta89 headers and episode
     // rows use 40 dp circles (36 dp in one toolbar). The glass circle
@@ -409,7 +428,7 @@ class GlassRoundButton extends StatelessWidget {
                   child: Icon(
                     icon,
                     size: iconSize,
-                    color: iconColor ?? palette.foreground,
+                    color: resolvedIconColor,
                   ),
                 ),
               ),

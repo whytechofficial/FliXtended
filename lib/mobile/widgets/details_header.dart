@@ -4,10 +4,12 @@ import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:provider/provider.dart';
 
 import '../../catalog/details_controller.dart';
 import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
+import '../../provider/settings_provider.dart';
 import '../../widgets/liquid_glass.dart';
 import 'pill_button.dart';
 
@@ -193,6 +195,11 @@ class DetailsBackdrop extends StatelessWidget {
 /// A round button over the artwork: liquid glass with a white icon, so it
 /// reads over bright artwork; then the page's own ink once the artwork has
 /// scrolled away, where the old transparent fill already reads.
+///
+/// Beta92 item 2: with glass off in light mode the circle is an opaque
+/// near-white panel, so the white icon over the backdrop vanishes — dark
+/// ink there instead. Glass on, or dark mode, keeps white: the fill is
+/// translucent over dark artwork, or dark itself.
 class DetailsRoundButton extends StatelessWidget {
   const DetailsRoundButton({
     required this.icon,
@@ -210,6 +217,19 @@ class DetailsRoundButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
+    // Beta92 item 2 (see the class doc): a missing provider (a bare widget
+    // test) leaves glass on — the same try/catch default-on pattern
+    // LiquidGlass uses.
+    var glassEnabled = true;
+    try {
+      glassEnabled = context.watch<SettingsProvider>().glassmorphismEnabled;
+    } catch (_) {
+      glassEnabled = true;
+    }
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final iconColor = onArtwork && (glassEnabled || dark)
+        ? const Color(0xFFFFFFFF)
+        : palette.foreground;
     return SizedBox.square(
       dimension: 48,
       child: Stack(
@@ -229,7 +249,7 @@ class DetailsRoundButton extends StatelessWidget {
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints.tightFor(width: 48, height: 48),
             onPressed: onPressed,
-            color: onArtwork ? const Color(0xFFFFFFFF) : palette.foreground,
+            color: iconColor,
             icon: Icon(icon, size: 22),
           ),
         ],

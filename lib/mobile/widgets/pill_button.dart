@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:provider/provider.dart';
 
 import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
+import '../../provider/settings_provider.dart';
 import '../../widgets/liquid_glass.dart';
 
 /// A touch button in the TV's language: the main action in gold (Play),
@@ -52,6 +54,16 @@ class PillButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
+    // Beta92 item 2: the glass toggle. A missing provider (a bare widget
+    // test) leaves glass on — the same try/catch default-on pattern
+    // LiquidGlass uses.
+    var glassEnabled = true;
+    try {
+      glassEnabled = context.watch<SettingsProvider>().glassmorphismEnabled;
+    } catch (_) {
+      glassEnabled = true;
+    }
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final Color background;
     final Color foreground;
     if (destructive) {
@@ -62,8 +74,19 @@ class PillButton extends StatelessWidget {
       // On glass the label stays in the text colour (white on artwork,
       // the theme's foreground on the page); the gold tint is what marks
       // the main action, as on a selected chip.
+      //
+      // Beta92 item 2: with glass off in light mode the solid fill is a
+      // near-white panel, so a white label on artwork — the hero's
+      // Watchlist button — vanishes on it. Dark ink on the light solid
+      // surface instead, like the primary button's black label. Glass on,
+      // or dark mode, keeps the white label: the fill is translucent over
+      // dark artwork there, or dark itself.
       foreground = onArtwork
-          ? (primary ? const Color(0xFF000000) : const Color(0xFFFFFFFF))
+          ? (primary
+              ? const Color(0xFF000000)
+              : (!glassEnabled && !dark
+                  ? palette.foreground
+                  : const Color(0xFFFFFFFF)))
           : palette.foreground;
       background = Colors.transparent;
     } else if (onArtwork) {
