@@ -68,15 +68,15 @@ MIXPANEL_API_KEY=<redacted>
   }
 
   /// The cap is the only CustomPaint in a bare GlassCard's subtree that
-  /// is not the border light: beta94 paints the top-edge light with a
-  /// CustomPaint too ([TopBorderLightPainter]), so the finder excludes
+  /// is not the border glow: beta95 paints the soft border reflection
+  /// with a CustomPaint too ([BorderGlowPainter]), so the finder excludes
   /// it and only matches the snow drift.
   Finder capFinder() => find.descendant(
         of: find.byType(GlassCard),
         matching: find.byWidgetPredicate(
           (widget) =>
               widget is CustomPaint &&
-              widget.painter is! TopBorderLightPainter,
+              widget.painter is! BorderGlowPainter,
         ),
       );
 
@@ -107,7 +107,7 @@ MIXPANEL_API_KEY=<redacted>
     final provider = providerForSeason('christmas');
     await pumpCard(tester, provider);
     expect(capFinder(), findsOneWidget);
-    // And the cap replaces the gloss highlight — no 2 dp sheen beside it.
+    // And the cap replaces the border glow — no glow beside it.
     final positioned = tester.widgetList<Positioned>(
       find.descendant(
         of: find.byType(GlassCard),
