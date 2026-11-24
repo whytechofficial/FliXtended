@@ -316,6 +316,8 @@ class _ServerStatusScreenState extends State<ServerStatusScreen> {
     // Beta90 item 14: the flat status card is glass now.
     return GlassCard(
       borderRadius: BorderRadius.circular(AppRadii.hero),
+      // Beta93 item 4: Christmas snow settles on the status card.
+      snowCap: true,
       padding: const EdgeInsets.all(AppSpace.xl),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

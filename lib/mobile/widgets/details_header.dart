@@ -287,6 +287,9 @@ class DetailsPlayButton extends StatelessWidget {
             icon: PhosphorIcons.play(PhosphorIconsStyle.fill),
             primary: true,
             glass: true,
+            // Beta93 item 4: Christmas snow settles on the details
+            // buttons.
+            snowCap: true,
             busy: busy,
             height: 48,
             onPressed: busy ? null : onPressed,
@@ -344,6 +347,9 @@ class DetailsSecondaryButton extends StatelessWidget {
             label: label,
             icon: icon,
             glass: true,
+            // Beta93 item 4: Christmas snow settles on the details
+            // buttons.
+            snowCap: true,
             height: 48,
             onPressed: onPressed,
           ),

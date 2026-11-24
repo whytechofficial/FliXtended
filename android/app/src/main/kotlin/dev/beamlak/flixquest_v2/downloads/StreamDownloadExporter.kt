@@ -1,6 +1,7 @@
 package dev.beamlak.flixquest_v2.downloads
 
 import android.content.Context
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.text.format.Formatter
@@ -9,6 +10,8 @@ import androidx.media3.common.Format
 import androidx.media3.common.util.Clock
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSourceBitmapLoader
+import androidx.media3.datasource.DataSourceInputStream
+import androidx.media3.datasource.DataSpec
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.transformer.AssetLoader
@@ -21,7 +24,10 @@ import androidx.media3.transformer.InAppMp4Muxer
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import java.io.File
+import java.io.RandomAccessFile
 import java.util.concurrent.CancellationException
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 @UnstableApi
 class StreamDownloadExporter(
@@ -37,6 +43,30 @@ class StreamDownloadExporter(
     private var activeTransformer: Transformer? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private val callbacks = mutableListOf<(Result<File>) -> Unit>()
+    private val copyExecutor = Executors.newSingleThreadExecutor()
+    private val copyCancelled = AtomicBoolean(false)
+
+    /** Copy progress (0..1) while the progressive fast path runs, null otherwise. */
+    @Volatile
+    private var copyProgress: Float? = null
+
+    /** Reports the active export's progress to the export foreground service. */
+    private val progressReporter = object : Runnable {
+        override fun run() {
+            if (activeExportId == null) return
+            // ProgressHolder.progress is a 0..100 int; the service takes 0..1.
+            val progress = copyProgress ?: activeTransformer?.let { transformer ->
+                val holder = ProgressHolder()
+                if (transformer.getProgress(holder) == Transformer.PROGRESS_STATE_AVAILABLE) {
+                    (holder.progress / 100f).takeIf { it in 0f..1f }
+                } else {
+                    null
+                }
+            }
+            if (progress != null) StreamExportService.progress = progress
+            mainHandler.postDelayed(this, 500L)
+        }
+    }
 
     fun export(downloadId: String, callback: (Result<File>) -> Unit) {
         val download = store.getDownload(downloadId)
@@ -46,10 +76,18 @@ class StreamDownloadExporter(
         }
 
         val output = outputFile(download)
-        if (output.isFile && output.length() > 0) {
+        // Beta93 item 2: a cached export is only trusted if it still parses
+        // as a complete MP4. An export killed mid-write (app backgrounded,
+        // process died) used to leave a partial file behind that was
+        // returned as a success on the next attempt because it merely
+        // existed and was non-empty. A truncated remux has no `moov` box —
+        // it is written last — so validate and re-export instead of handing
+        // back a broken file.
+        if (output.isFile && isCompleteMp4File(output)) {
             callback(Result.success(output))
             return
         }
+        if (output.isFile) output.delete()
         if (activeExportId == downloadId) {
             callbacks.add(callback)
             return
@@ -70,8 +108,146 @@ class StreamDownloadExporter(
 
         activeExportId = downloadId
         callbacks.add(callback)
+        copyCancelled.set(false)
+        copyProgress = null
+        // Beta93 item 2: keep the process alive while the export runs. The
+        // export used to run in the plain process and died with the app when
+        // it was backgrounded or the phone locked, leaving a partial file.
+        val title = StreamDownloadStore.requestMetadata(download.request)
+            .optString("title", "video").takeIf { it.isNotBlank() } ?: "video"
+        StreamExportService.start(appContext, title)
+        mainHandler.post(progressReporter)
+        // Beta93 item 2: progressive downloads are already a single MP4 in
+        // the cache — remuxing them through Transformer is pure overhead.
+        // Copy the cached bytes straight to the output and only fall back to
+        // the remux when the copy or its validation fails.
+        if (startProgressiveCopy(download, output)) return
         startTransformer(download, output, inAppMuxer = false)
     }
+
+    /**
+     * Starts the progressive fast path on the copy thread. Returns false
+     * when the download is not a progressive single file (or the cache key
+     * is custom), so the caller falls through to the Transformer remux.
+     * A started copy finishes the export itself — success, or a fallback to
+     * the remux when the copy or its validation fails.
+     */
+    private fun startProgressiveCopy(download: Download, output: File): Boolean {
+        val metadata = StreamDownloadStore.requestMetadata(download.request)
+        if (metadata.optString("format").lowercase() != "progressive") return false
+        if (download.request.customCacheKey != null) return false
+        val length = download.bytesDownloaded
+        if (length <= 0) return false
+        val uri = download.request.uri
+        val tmp = tmpFile(output)
+        copyExecutor.execute {
+            try {
+                val copied = copyCachedProgressive(uri, length, tmp)
+                if (copyCancelled.get()) {
+                    tmp.delete()
+                    finish(
+                        Result.failure(
+                            CancellationException("Video export was cancelled."),
+                        ),
+                    )
+                    return@execute
+                }
+                if (!copied || !tmp.renameTo(output)) {
+                    // The cache could not serve the bytes, or they failed
+                    // validation: fall back to the remux rather than failing.
+                    tmp.delete()
+                    mainHandler.post {
+                        if (activeExportId == download.request.id) {
+                            startTransformer(download, output, inAppMuxer = false)
+                        }
+                    }
+                    return@execute
+                }
+                finish(Result.success(output))
+            } catch (error: Exception) {
+                tmp.delete()
+                mainHandler.post {
+                    if (activeExportId == download.request.id) {
+                        startTransformer(download, output, inAppMuxer = false)
+                    }
+                }
+            }
+        }
+        return true
+    }
+
+    /**
+     * Streams a progressive download straight out of the read-only cache
+     * into [tmp], validating as it goes: the first box must be `ftyp` and a
+     * `moov` box must appear somewhere (a truncated file has no complete
+     * `moov`). Returns false when the cache cannot serve the bytes or the
+     * validation fails, so the caller can fall back to the Transformer remux.
+     */
+    private fun copyCachedProgressive(uri: Uri, length: Long, tmp: File): Boolean {
+        var seenFtyp = false
+        var seenMoov = false
+        var copied = 0L
+        // Rolling 4-byte window so a `moov` straddling a chunk boundary is seen.
+        val window = ByteArray(4)
+        var windowLength = 0
+        // The `ftyp` header is the first 8 stream bytes, which may arrive
+        // split across reads.
+        val header = ByteArray(8)
+        var headerLength = 0
+        var headerChecked = false
+        val dataSource = store.readOnlyCacheFactory().createDataSource()
+        DataSourceInputStream(dataSource, DataSpec(uri, 0, length)).use { input ->
+            tmp.outputStream().use { output ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read == -1) break
+                    if (copyCancelled.get()) return false
+                    if (!headerChecked) {
+                        var i = 0
+                        while (headerLength < 8 && i < read) {
+                            header[headerLength++] = buffer[i++]
+                        }
+                        if (headerLength == 8) {
+                            seenFtyp = header[4] == 'f'.code.toByte() &&
+                                header[5] == 't'.code.toByte() &&
+                                header[6] == 'y'.code.toByte() &&
+                                header[7] == 'p'.code.toByte()
+                            headerChecked = true
+                            if (!seenFtyp) return false
+                        }
+                    }
+                    if (!seenMoov) {
+                        for (i in 0 until read) {
+                            window[windowLength] = buffer[i]
+                            windowLength++
+                            if (windowLength == 4) {
+                                if (window[0] == 'm'.code.toByte() &&
+                                    window[1] == 'o'.code.toByte() &&
+                                    window[2] == 'o'.code.toByte() &&
+                                    window[3] == 'v'.code.toByte()
+                                ) {
+                                    seenMoov = true
+                                }
+                                window[0] = window[1]
+                                window[1] = window[2]
+                                window[2] = window[3]
+                                windowLength = 3
+                            }
+                        }
+                    }
+                    output.write(buffer, 0, read)
+                    copied += read
+                    copyProgress = (copied.toFloat() / length).coerceIn(0f, 1f)
+                }
+            }
+        }
+        return copied == length && seenFtyp && seenMoov
+    }
+
+    /** Transformer output goes to a temp file and is renamed on completion. */
+    private fun tmpFile(output: File): File =
+        File(output.parentFile, "${output.name}.tmp")
 
     /**
      * Remuxes [download] into [output]. Android's MediaMuxer rejects some
@@ -80,6 +256,10 @@ class StreamDownloadExporter(
      */
     private fun startTransformer(download: Download, output: File, inAppMuxer: Boolean) {
         val downloadId = download.request.id
+        // Beta93 item 2: write to a temp file and rename only on completion,
+        // so a killed export never leaves a partial file at the output path.
+        val tmp = tmpFile(output)
+        tmp.delete()
         val mediaSourceFactory = DefaultMediaSourceFactory(store.readOnlyCacheFactory())
         val assetLoaderFactory = DefaultAssetLoaderFactory(
             appContext,
@@ -90,7 +270,21 @@ class StreamDownloadExporter(
         )
         val listener = object : Transformer.Listener {
             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
-                finish(Result.success(output))
+                if (tmp.renameTo(output)) {
+                    finish(Result.success(output))
+                } else {
+                    tmp.delete()
+                    finish(
+                        Result.failure(
+                            StreamDownloadExportException(
+                                code = "EXPORT_FAILED",
+                                message = "Could not prepare this video. " +
+                                    "You can still watch it in FlixQuest.",
+                                cause = null,
+                            ),
+                        ),
+                    )
+                }
             }
 
             override fun onError(
@@ -98,7 +292,7 @@ class StreamDownloadExporter(
                 exportResult: ExportResult,
                 exportException: ExportException,
             ) {
-                output.delete()
+                tmp.delete()
                 Log.e(
                     TAG,
                     "Export of $downloadId failed with the " +
@@ -126,20 +320,24 @@ class StreamDownloadExporter(
                 .apply { if (inAppMuxer) setMuxerFactory(InAppMp4Muxer.Factory()) }
                 .addListener(listener)
                 .build()
-                .also { it.start(download.request.toMediaItem(), output.absolutePath) }
+                .also { it.start(download.request.toMediaItem(), tmp.absolutePath) }
         } catch (error: Exception) {
-            output.delete()
+            tmp.delete()
             finish(Result.failure(describeFailure(download, error)))
         }
     }
 
     fun deleteExport(downloadId: String) {
         if (activeExportId == downloadId) {
+            // Stop an in-flight progressive copy too: without this it would
+            // recreate the output file after the download was removed.
+            copyCancelled.set(true)
             activeTransformer?.cancel()
             finish(Result.failure(CancellationException("Video export was cancelled.")))
         }
+        val suffix = "-${Integer.toHexString(downloadId.hashCode())}.mp4"
         exportDirectory.listFiles()
-            ?.filter { it.name.endsWith("-${Integer.toHexString(downloadId.hashCode())}.mp4") }
+            ?.filter { it.name.contains(suffix) }
             ?.forEach(File::delete)
     }
 
@@ -147,6 +345,11 @@ class StreamDownloadExporter(
     fun progress(downloadId: String): Map<String, Any?> {
         if (activeExportId != downloadId) {
             return mapOf("state" to "idle", "progress" to null)
+        }
+        val copy = copyProgress
+        if (copy != null) {
+            // The channel reports progress 0..100, like the Transformer path.
+            return mapOf("state" to "available", "progress" to (copy * 100).toInt())
         }
         val transformer = activeTransformer
             ?: return mapOf("state" to "starting", "progress" to null)
@@ -169,6 +372,9 @@ class StreamDownloadExporter(
         callbacks.clear()
         activeTransformer = null
         activeExportId = null
+        copyProgress = null
+        mainHandler.removeCallbacks(progressReporter)
+        StreamExportService.stop(appContext)
         completedCallbacks.forEach { it(result) }
     }
 
@@ -230,6 +436,60 @@ class StreamDownloadExporter(
     private companion object {
         const val TAG = "StreamDownloadExporter"
         const val EXPORT_HEADROOM_BYTES = 64L * 1024 * 1024
+    }
+}
+
+/**
+ * A remux is only complete once the `moov` box is written — it goes last —
+ * so a killed export leaves a file that starts with `ftyp` but has no
+ * `moov`, or a `moov` whose declared size runs past the end of the file.
+ * Walk the top-level box headers only; the media data itself is never read.
+ */
+internal fun isCompleteMp4File(file: File): Boolean {
+    if (!file.isFile || file.length() < 8) return false
+    try {
+        RandomAccessFile(file, "r").use { raf ->
+            val length = raf.length()
+            var offset = 0L
+            var first = true
+            while (offset + 8 <= length) {
+                raf.seek(offset)
+                val header = ByteArray(8)
+                if (raf.read(header) != 8) return false
+                val size32 = ((header[0].toLong() and 0xFF) shl 24) or
+                    ((header[1].toLong() and 0xFF) shl 16) or
+                    ((header[2].toLong() and 0xFF) shl 8) or
+                    (header[3].toLong() and 0xFF)
+                val type = String(header, 4, 4, Charsets.US_ASCII)
+                if (first) {
+                    if (type != "ftyp") return false
+                    first = false
+                }
+                // The box's full size: a 32-bit size of 1 means a 64-bit
+                // size follows; 0 means the box runs to the end of the file.
+                val size = when {
+                    size32 == 1L -> {
+                        if (offset + 16 > length) return false
+                        raf.seek(offset + 8)
+                        val large = ByteArray(8)
+                        if (raf.read(large) != 8) return false
+                        var value = 0L
+                        for (byte in large) {
+                            value = (value shl 8) or (byte.toLong() and 0xFF)
+                        }
+                        value
+                    }
+                    size32 == 0L -> length - offset
+                    else -> size32
+                }
+                if (type == "moov") return offset + size <= length
+                if (size < 8) return false
+                offset += size
+            }
+            return false
+        }
+    } catch (_: Exception) {
+        return false
     }
 }
 

@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/widgets.dart';
 
 /// Spacing, radii and type for the handheld UI. Colours are roles in
@@ -45,8 +47,22 @@ abstract final class AppBreakpoints {
   static bool isTablet(BuildContext context) {
     final view = View.maybeOf(context);
     if (view == null) return false;
+    return isTabletView(view);
+  }
+
+  /// Whether [view]'s window is a tablet's, judged by its shortest side.
+  static bool isTabletView(ui.FlutterView view) {
     final size = view.physicalSize / view.devicePixelRatio;
     return size.shortestSide >= tabletShortestSide;
+  }
+
+  /// Whether this window is a tablet's. For places with no [BuildContext]
+  /// yet — the player builds its controller in `initState`, where there is
+  /// no [MediaQuery] — read from the platform dispatcher's first view.
+  static bool isTabletWindow() {
+    final views = WidgetsBinding.instance.platformDispatcher.views;
+    if (views.isEmpty) return false;
+    return isTabletView(views.first);
   }
 }
 

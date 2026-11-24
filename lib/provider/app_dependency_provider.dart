@@ -408,6 +408,13 @@ class AppDependencyProvider extends ChangeNotifier {
         theme.effect.type != OccasionalEffectType.none;
   }
 
+  /// Beta93 item 4: snow caps on glass chrome show only while falling
+  /// snow is active — the same gate as the overlay (theme active, effects
+  /// on, no player suppression), narrowed to the snow effect type.
+  bool get showSnowCaps =>
+      shouldShowOccasionalEffects &&
+      activeOccasionalTheme?.effect.type == OccasionalEffectType.snow;
+
   String get effectiveLogoUrl {
     final occasionalLogo = activeOccasionalTheme?.logoUrl.trim() ?? '';
     if (occasionalLogo.isNotEmpty) return occasionalLogo;

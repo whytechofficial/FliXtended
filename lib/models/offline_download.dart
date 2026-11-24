@@ -31,6 +31,7 @@ class OfflineDownload {
     this.subtitle,
     this.posterUrl,
     this.error,
+    this.waitingForNetwork = false,
     this.contentId,
     this.seasonNumber,
     this.episodeNumber,
@@ -54,6 +55,11 @@ class OfflineDownload {
   final double networkRateBytesPerSecond;
   final String? posterUrl;
   final String? error;
+
+  /// Beta93 item 2: stopped only because the network requirement is unmet —
+  /// the download resumes on its own when the network returns. Distinct from
+  /// a user pause and from a failure.
+  final bool waitingForNetwork;
   final int? contentId;
   final int? seasonNumber;
   final int? episodeNumber;
@@ -105,6 +111,7 @@ class OfflineDownload {
       subtitle: subtitle,
       posterUrl: posterUrl,
       error: error,
+      waitingForNetwork: waitingForNetwork,
       contentId: contentId,
       seasonNumber: seasonNumber,
       episodeNumber: episodeNumber,
@@ -140,6 +147,7 @@ class OfflineDownload {
           value<num>('networkRateBytesPerSecond')?.toDouble() ?? 0,
       posterUrl: value<String>('posterUrl'),
       error: value<String>('error'),
+      waitingForNetwork: value<bool>('waitingForNetwork') ?? false,
       contentId: value<num>('contentId')?.toInt(),
       seasonNumber: value<num>('seasonNumber')?.toInt(),
       episodeNumber: value<num>('episodeNumber')?.toInt(),

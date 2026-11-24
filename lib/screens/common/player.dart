@@ -591,11 +591,19 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
                   _showExternalPlayerSheet,
                 ),
               ]);
+    // Beta93 item 6: on a tablet the watch page stays a two-pane layout in
+    // landscape instead of going full screen — never let the player (or the
+    // user's auto-fullscreen setting) force it there. The controller is
+    // built in initState, where there is no MediaQuery, so the window is
+    // judged from the view.
+    final isTablet = AppBreakpoints.isTabletWindow();
     BetterPlayerConfiguration betterPlayerConfiguration =
         BetterPlayerConfiguration(
-            autoDetectFullscreenDeviceOrientation: !widget.useTvControls,
-            fullScreenByDefault:
-                widget.useTvControls ? false : widget.settings.defaultViewMode,
+            autoDetectFullscreenDeviceOrientation:
+                !widget.useTvControls && !isTablet,
+            fullScreenByDefault: widget.useTvControls || isTablet
+                ? false
+                : widget.settings.defaultViewMode,
             autoPlay: true,
             fit: BoxFit.contain,
             // Ambient glow continuously samples the video frame and is costly
@@ -3204,6 +3212,28 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
         ),
       );
     }
+    // Beta93 item 6: tablet landscape shows the episodes / More like this
+    // beside the video instead of going straight to full screen.
+    if (useTabletLandscapeWatchLayout(
+      context,
+      useTvControls: widget.useTvControls,
+      isFullScreen: _betterPlayerController.isFullScreen,
+    )) {
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _exitPlayer();
+        },
+        child: PlayerTheme(
+          child: Builder(
+            builder: (context) => Scaffold(
+              backgroundColor: BetterPlayerPanelColors.of(context).page,
+              body: _buildTabletLandscapeLayout(context),
+            ),
+          ),
+        ),
+      );
+    }
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -3276,6 +3306,9 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
     }
     if (!changed ||
         widget.useTvControls ||
+        // Beta93 item 6: a tablet never goes full screen on rotation — the
+        // landscape watch page is the two-pane layout instead.
+        AppBreakpoints.isTablet(context) ||
         _betterPlayerController.isFullScreen ||
         _landscapeFullscreenRequestPending) {
       return;
@@ -3300,6 +3333,18 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
 
   Widget _buildPortraitInlineLayout(BuildContext context) {
     return PlayerWatchLayout(
+      video: BetterPlayer(
+        controller: _betterPlayerController,
+        key: _betterPlayerKey,
+      ),
+      slivers: widget.mediaType == MediaType.tvShow
+          ? _seriesWatchSlivers()
+          : _movieWatchSlivers(),
+    );
+  }
+
+  Widget _buildTabletLandscapeLayout(BuildContext context) {
+    return PlayerWatchLandscapeLayout(
       video: BetterPlayer(
         controller: _betterPlayerController,
         key: _betterPlayerKey,

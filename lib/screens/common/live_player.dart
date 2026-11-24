@@ -160,6 +160,9 @@ class _LivePlayerState extends State<LivePlayer> {
   // attempts are paced and counted so a dead channel fails fast; once
   // true, the fast retry loop is untouched.
   bool _hasPlayedFrame = false;
+  // Since when the player has been playing with a moving position but no
+  // video size (beta93 item 3). Null while the condition is not active.
+  DateTime? _noVideoSizeSince;
   late final DateTime _sessionStartedAt;
   late final String _sessionId;
   late final WellnessPlaybackTracker _wellnessTracker;
@@ -253,9 +256,15 @@ class _LivePlayerState extends State<LivePlayer> {
     betterPlayerControlsConfiguration =
         _buildControlsConfiguration(_currentChannelName);
 
+    // Beta93 item 6: on a tablet the watch page stays a two-pane layout in
+    // landscape instead of going full screen — never let the player force
+    // it there. The controller is built in initState, where there is no
+    // MediaQuery, so the window is judged from the view.
+    final isTablet = AppBreakpoints.isTabletWindow();
     BetterPlayerConfiguration betterPlayerConfiguration =
         BetterPlayerConfiguration(
-      autoDetectFullscreenDeviceOrientation: !widget.useTvControls,
+      autoDetectFullscreenDeviceOrientation:
+          !widget.useTvControls && !isTablet,
       looping: false,
       autoPlay: true,
       // PlaybackWakeLock keeps the screen on for the whole session. Better
@@ -331,6 +340,7 @@ class _LivePlayerState extends State<LivePlayer> {
         _playbackFailure.value != null ||
         value == null ||
         value.hasError) {
+      _noVideoSizeSince = null;
       _watchdog.reset();
       return;
     }
@@ -346,9 +356,31 @@ class _LivePlayerState extends State<LivePlayer> {
         _firstFrameWatchdog.reset();
         _beginPlaybackRecovery(tr('player_live_stalled'));
       }
+      _noVideoSizeSince = null;
       _watchdog.reset();
       return;
     }
+    // Beta93 item 3: a position that advances with no video size means
+    // audio is playing while no picture renders (Starz-type black
+    // screen). Position alone must not count as life: after a full
+    // verdict window with a moving position but still no size, hand the
+    // channel to recovery, which paces no-frame attempts and then fails
+    // fast to "Channel unavailable" instead of playing a black screen
+    // forever. A slow channel that reports its size late leaves this
+    // branch on its own.
+    if (value.initialized &&
+        value.isPlaying &&
+        !value.isBuffering &&
+        value.size == Size.zero) {
+      final since = _noVideoSizeSince ??= DateTime.now();
+      if (DateTime.now().difference(since) >= _noFrameVerdictWindow) {
+        _noVideoSizeSince = null;
+        _beginPlaybackRecovery(tr('player_live_stalled'));
+      }
+      _watchdog.reset();
+      return;
+    }
+    _noVideoSizeSince = null;
     var bufferedAhead = Duration.zero;
     for (final range in value.buffered) {
       if (range.start <= value.position && range.end > value.position) {
@@ -379,7 +411,11 @@ class _LivePlayerState extends State<LivePlayer> {
         operation,
       );
       if (!didSetup || !_isActiveSourceOperation(operation)) return;
-      if (widget.autoFullScreen && !_betterPlayerController.isFullScreen) {
+      // Beta93 item 6: a tablet never goes full screen on entry — the
+      // landscape watch page is the two-pane layout instead.
+      if (widget.autoFullScreen &&
+          !AppBreakpoints.isTabletWindow() &&
+          !_betterPlayerController.isFullScreen) {
         _betterPlayerController.enterFullScreen();
       }
     } catch (error) {
@@ -1126,13 +1162,25 @@ class _LivePlayerState extends State<LivePlayer> {
             isAd: _betterPlayerController.isPreRollActive,
           );
         }
-        // A picture is showing: the position is moving while playing and
-        // not buffering. Once any frame has rendered, the no-frame
-        // fail-fast no longer applies to this channel.
+        // A picture is showing: the player reports a real video size (a
+        // video track was configured) while the position moves. A
+        // position alone proves nothing — audio can advance it while no
+        // picture ever renders (Starz-type black screen) — so the
+        // no-frame fail-fast only stands down once a size is known
+        // (beta93 item 3).
+        final hasVideoSize =
+            value?.size != null && value!.size != Size.zero;
         if (value?.isPlaying == true &&
             value?.isBuffering == false &&
+            hasVideoSize &&
             position is Duration &&
             position > Duration.zero) {
+          if (!_hasPlayedFrame) {
+            debugPrint(
+              '[LivePlayer] first video size: ${value.size} '
+              'channel=$_currentChannelName',
+            );
+          }
           _hasPlayedFrame = true;
         }
         if (_recoveryStartedAt != null &&
@@ -1140,6 +1188,7 @@ class _LivePlayerState extends State<LivePlayer> {
             value?.isPlaying == true &&
             value?.isBuffering == false &&
             value?.hasError == false &&
+            hasVideoSize &&
             position is Duration &&
             (_lastRecoveryProgress == null ||
                 position != _lastRecoveryProgress!)) {
@@ -1539,6 +1588,7 @@ class _LivePlayerState extends State<LivePlayer> {
     _cancelPlaybackRecovery();
     // A new channel starts with no picture shown yet.
     _hasPlayedFrame = false;
+    _noVideoSizeSince = null;
     final operation = _beginSourceOperation();
     final hadPlaybackFailure = _playbackFailure.value != null;
     final failure = _playbackFailure.value;
@@ -1724,6 +1774,29 @@ class _LivePlayerState extends State<LivePlayer> {
         ),
       );
     }
+    // Beta93 item 6: tablet landscape shows the channels beside the video
+    // instead of going straight to full screen.
+    if (useTabletLandscapeWatchLayout(
+      context,
+      useTvControls: widget.useTvControls,
+      isFullScreen: _betterPlayerController.isFullScreen,
+    )) {
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          _exitPlayer();
+        },
+        child: PlayerTheme(
+          child: Builder(
+            builder: (context) => Scaffold(
+              backgroundColor: BetterPlayerPanelColors.of(context).page,
+              body: _buildTabletLandscapeLayout(context),
+            ),
+          ),
+        ),
+      );
+    }
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -1844,6 +1917,9 @@ class _LivePlayerState extends State<LivePlayer> {
     }
     if (!changed ||
         widget.useTvControls ||
+        // Beta93 item 6: a tablet never goes full screen on rotation — the
+        // landscape watch page is the two-pane layout instead.
+        AppBreakpoints.isTablet(context) ||
         _betterPlayerController.isFullScreen ||
         _landscapeFullscreenRequestPending) {
       return;
@@ -1867,59 +1943,74 @@ class _LivePlayerState extends State<LivePlayer> {
   }
 
   Widget _buildPortraitInlineLayout(BuildContext context) {
-    final channel = _currentChannel;
-    final nextUp = channel?.nextUp;
     return PlayerWatchLayout(
-      video: Stack(
-        children: <Widget>[
-          Positioned.fill(
-            child: BetterPlayer(
-              key: _betterPlayerKey,
-              controller: _betterPlayerController,
-            ),
-          ),
-          Positioned(
-            top: 12,
-            left: 0,
-            right: 0,
-            child: _SwitchBanner(text: _bannerText, switching: _isSwitching),
-          ),
-        ],
-      ),
-      slivers: <Widget>[
-        SliverToBoxAdapter(
-          child: WatchHeader(
-            kicker: WatchLiveBadge(trailing: channel?.categories.firstOrNull),
-            title: _currentChannelName,
-            subtitle: channel?.nowPlaying,
-            meta: nextUp == null || nextUp.isEmpty
-                ? null
-                : tr('player_next_up', namedArgs: {'title': nextUp}),
-            actions: <WatchAction>[
-              if (canSwitchVariants)
-                WatchAction(
-                  icon: PhosphorIcons.hardDrives(),
-                  label: tr('player_backup_streams'),
-                  onTap: () => unawaited(_showStreamVariantSwitcher()),
-                ),
-              WatchAction(
-                icon: PhosphorIcons.arrowClockwise(),
-                label: tr('player_reload'),
-                onTap: () => unawaited(_retryStream()),
-              ),
-            ],
+      video: _liveVideoWidget(),
+      slivers: _liveWatchSlivers(),
+    );
+  }
+
+  Widget _buildTabletLandscapeLayout(BuildContext context) {
+    return PlayerWatchLandscapeLayout(
+      video: _liveVideoWidget(),
+      slivers: _liveWatchSlivers(),
+    );
+  }
+
+  Widget _liveVideoWidget() {
+    return Stack(
+      children: <Widget>[
+        Positioned.fill(
+          child: BetterPlayer(
+            key: _betterPlayerKey,
+            controller: _betterPlayerController,
           ),
         ),
-        if (widget.channels.isNotEmpty)
-          _LiveChannelBrowser(
-            channels: widget.channels,
-            currentChannelId: _currentChannelId,
-            onSelect: canSwitchChannels
-                ? (channel) => unawaited(_switchChannel(channel))
-                : null,
-          ),
+        Positioned(
+          top: 12,
+          left: 0,
+          right: 0,
+          child: _SwitchBanner(text: _bannerText, switching: _isSwitching),
+        ),
       ],
     );
+  }
+
+  List<Widget> _liveWatchSlivers() {
+    final channel = _currentChannel;
+    final nextUp = channel?.nextUp;
+    return <Widget>[
+      SliverToBoxAdapter(
+        child: WatchHeader(
+          kicker: WatchLiveBadge(trailing: channel?.categories.firstOrNull),
+          title: _currentChannelName,
+          subtitle: channel?.nowPlaying,
+          meta: nextUp == null || nextUp.isEmpty
+              ? null
+              : tr('player_next_up', namedArgs: {'title': nextUp}),
+          actions: <WatchAction>[
+            if (canSwitchVariants)
+              WatchAction(
+                icon: PhosphorIcons.hardDrives(),
+                label: tr('player_backup_streams'),
+                onTap: () => unawaited(_showStreamVariantSwitcher()),
+              ),
+            WatchAction(
+              icon: PhosphorIcons.arrowClockwise(),
+              label: tr('player_reload'),
+              onTap: () => unawaited(_retryStream()),
+            ),
+          ],
+        ),
+      ),
+      if (widget.channels.isNotEmpty)
+        _LiveChannelBrowser(
+          channels: widget.channels,
+          currentChannelId: _currentChannelId,
+          onSelect: canSwitchChannels
+              ? (channel) => unawaited(_switchChannel(channel))
+              : null,
+        ),
+    ];
   }
 
   Channel? get _currentChannel {

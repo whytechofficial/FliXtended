@@ -358,9 +358,6 @@ class _SyncScreenState extends State<SyncScreen>
       padding: EdgeInsets.fromLTRB(gutter, AppSpace.xs, gutter, 0),
       child: GlassCard(
         borderRadius: BorderRadius.circular(AppRadii.hero),
-        // Beta92 item 1: no inner gloss band on this card — same as
-        // beta90 item 13 on the insight cards.
-        gloss: false,
         padding: const EdgeInsets.all(AppSpace.lg),
         child: ValueListenableBuilder<DateTime?>(
           valueListenable: BookmarkSyncService.instance.lastSyncedNotifier,
@@ -658,9 +655,6 @@ class _MetricTile extends StatelessWidget {
     return GlassCard(
       borderRadius: BorderRadius.circular(AppRadii.card),
       blur: false,
-      // Beta92 item 1: no inner gloss band on these tiles — same as
-      // beta90 item 13 on the insight cards.
-      gloss: false,
       padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

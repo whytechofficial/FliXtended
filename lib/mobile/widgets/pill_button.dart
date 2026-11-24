@@ -28,6 +28,7 @@ class PillButton extends StatelessWidget {
     this.onArtwork = false,
     this.destructive = false,
     this.glass = false,
+    this.snowCap = false,
     super.key,
   }) : assert(height >= 48, 'A button is at least 48 dp tall');
 
@@ -50,6 +51,10 @@ class PillButton extends StatelessWidget {
 
   /// Liquid glass instead of a solid fill. Not combined with [destructive].
   final bool glass;
+
+  /// Beta93 item 4: Christmas snow settles on this button's top edge.
+  /// Opt-in — the hero and details buttons only.
+  final bool snowCap;
 
   @override
   Widget build(BuildContext context) {
@@ -171,6 +176,7 @@ class PillButton extends StatelessWidget {
     return LiquidGlass(
       borderRadius: BorderRadius.circular(999),
       blurSigma: 12,
+      snowCap: snowCap,
       tint: primary
           ? (onArtwork
               ? LiquidGlass.accentOf(context).withValues(alpha: 0.55)

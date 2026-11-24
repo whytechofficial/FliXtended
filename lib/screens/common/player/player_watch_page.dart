@@ -94,6 +94,103 @@ class PlayerWatchLayout extends StatelessWidget {
   }
 }
 
+/// Whether the watch page shows the tablet landscape layout: the video
+/// beside the page instead of going straight to full screen (beta93 item 6).
+/// TV keeps its own layout, a phone landscape still goes full screen, and a
+/// viewer who tapped full screen stays there.
+bool useTabletLandscapeWatchLayout(
+  BuildContext context, {
+  required bool useTvControls,
+  required bool isFullScreen,
+}) {
+  return !useTvControls &&
+      AppBreakpoints.isTablet(context) &&
+      MediaQuery.orientationOf(context) == Orientation.landscape &&
+      !isFullScreen;
+}
+
+/// The tablet landscape watch page: the video on the left at 16:9, the page
+/// — episodes, More like this, channels — scrolling beside it, instead of
+/// going straight to full screen. The pane reports its own narrowed width
+/// through [MediaQuery], the details page's trick, so [WatchPosterGrid]
+/// picks 3 columns there instead of 5.
+class PlayerWatchLandscapeLayout extends StatelessWidget {
+  const PlayerWatchLandscapeLayout({
+    required this.video,
+    required this.slivers,
+    this.controller,
+    super.key,
+  });
+
+  final Widget video;
+  final List<Widget> slivers;
+  final ScrollController? controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = BetterPlayerPanelColors.of(context);
+    final media = MediaQuery.of(context);
+    final size = media.size;
+    final padding = media.padding;
+    // A little over half the width for the video, never taller than the
+    // window once the system bars are accounted for.
+    final maxVideoWidth =
+        math.max(0.0, size.height - padding.top - padding.bottom) * 16 / 9;
+    final videoWidth = math.min(size.width * .58, maxVideoWidth);
+    final paneWidth = size.width - videoWidth;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      // The strip above the video is black in every mode.
+      value: SystemUiOverlayStyle.light.copyWith(
+        statusBarColor: Colors.transparent,
+      ),
+      child: ColoredBox(
+        color: colors.page,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            ColoredBox(
+              color: Colors.black,
+              child: SizedBox(
+                width: videoWidth,
+                child: Padding(
+                  padding: EdgeInsets.only(top: padding.top),
+                  child: Center(
+                    child: AspectRatio(aspectRatio: 16 / 9, child: video),
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: MediaQuery(
+                data: media.copyWith(size: Size(paneWidth, size.height)),
+                // The Builder's context sits under the narrowed MediaQuery,
+                // so removePadding keeps the narrowed size and only drops
+                // the top padding.
+                child: Builder(
+                  builder: (context) => MediaQuery.removePadding(
+                    context: context,
+                    removeTop: true,
+                    child: CustomScrollView(
+                      controller: controller,
+                      slivers: <Widget>[
+                        ...slivers,
+                        SliverToBoxAdapter(
+                          child:
+                              SizedBox(height: padding.bottom + AppSpace.xxxl),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// What's playing: a kicker, the title, a line under it, the facts, an
 /// optional synopsis and the actions, over a wash of the title's artwork.
 class WatchHeader extends StatelessWidget {

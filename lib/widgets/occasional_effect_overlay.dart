@@ -301,28 +301,51 @@ class _OccasionalEffectPainter extends CustomPainter {
   }
 
   void _paintSnow(Canvas canvas, Size size) {
-    for (var i = 0; i < effect.density; i++) {
-      final depth = .45 + _unit(i * 11 + 2) * .8;
-      final y = _wrap(_unit(i * 31 + 5) + _time * .26 * depth);
-      final drift = math.sin((_time * 2 + i) * math.pi) * 18 * depth;
-      final x = _unit(i * 19 + 9) * size.width + drift;
-      final radius = 1.7 + 3.2 * depth;
-      final color = _color(i, (.28 + .5 * depth) * effect.opacity);
-      final paint = Paint()
-        ..color = color
-        ..strokeWidth = math.max(1, radius * .24)
-        ..strokeCap = StrokeCap.round
-        ..style = PaintingStyle.stroke;
-      final center = Offset(x, y * size.height);
-      if (i % 4 == 0) {
-        for (var arm = 0; arm < 3; arm++) {
-          final angle = arm * math.pi / 3;
-          final vector = Offset(math.cos(angle), math.sin(angle)) * radius;
-          canvas.drawLine(center - vector, center + vector, paint);
+    // Beta93 item 4: wind + depth. Flakes fall in three layers (far / mid /
+    // near, painted far-first so near flakes overlap far ones), each with
+    // its own size, opacity, fall speed, sway and wind push; a slow
+    // time-varying wind carries the whole field sideways and wraps at the
+    // edges, so the field never thins out. Density stays at the effect
+    // default — no new draw calls, only arithmetic.
+    const layerRadius = <double>[2.2, 3.4, 5.0];
+    const layerOpacity = <double>[0.35, 0.55, 0.85];
+    const layerFall = <double>[0.12, 0.2, 0.3];
+    const layerSway = <double>[6, 12, 20];
+    const layerWind = <double>[0.3, 0.6, 1.0];
+    // Wind in dp per clock cycle: a steady breeze plus a slow gust that
+    // breathes in and out. Near flakes ride it fully, far flakes barely.
+    final wind = 22 + 14 * math.sin(_time * 0.23);
+    for (var layer = 0; layer < 3; layer++) {
+      for (var i = 0; i < effect.density; i++) {
+        if (i % 3 != layer) continue;
+        final y = _wrap(_unit(i * 31 + 5) + _time * layerFall[layer]);
+        final sway = math.sin((_time * 2 + i) * math.pi) * layerSway[layer];
+        final x = _wrap(
+              _unit(i * 19 + 9) +
+                  _time * wind * layerWind[layer] / size.width,
+            ) *
+            size.width +
+            sway;
+        final radius = layerRadius[layer] + _unit(i * 11 + 2) * 1.2;
+        final color = _color(i, layerOpacity[layer] * effect.opacity);
+        final paint = Paint()
+          ..color = color
+          ..strokeWidth = math.max(1, radius * .24)
+          ..strokeCap = StrokeCap.round
+          ..style = PaintingStyle.stroke;
+        final center = Offset(x, y * size.height);
+        if (i % 4 == 0) {
+          // Near flakes lean with the wind; far flakes stay upright.
+          final slant = 0.18 * layerWind[layer];
+          for (var arm = 0; arm < 3; arm++) {
+            final angle = slant + arm * math.pi / 3;
+            final vector = Offset(math.cos(angle), math.sin(angle)) * radius;
+            canvas.drawLine(center - vector, center + vector, paint);
+          }
+        } else {
+          canvas.drawCircle(
+              center, radius * .42, paint..style = PaintingStyle.fill);
         }
-      } else {
-        canvas.drawCircle(
-            center, radius * .42, paint..style = PaintingStyle.fill);
       }
     }
   }

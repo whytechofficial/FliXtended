@@ -862,6 +862,16 @@ class _StatusChip extends StatelessWidget {
           _localized(context, 'download_status_queued', 'Queued'),
           palette.mutedText
         ),
+      // Beta93 item 2: waiting for the network is not a failure and not a
+      // pause — the download resumes on its own when the network returns.
+      OfflineDownloadState.stopped when download.waitingForNetwork => (
+          _localized(
+            context,
+            'download_status_waiting_network',
+            'Waiting for network — resumes automatically',
+          ),
+          palette.mutedText
+        ),
       OfflineDownloadState.stopped => (
           _localized(context, 'download_status_stopped', 'Paused'),
           palette.mutedText
@@ -1110,7 +1120,10 @@ class _DownloadActionsSheet extends StatelessWidget {
                 subtitle: 'You can continue from the same point later',
                 onTap: () => Navigator.pop(context, _DownloadAction.pause),
               ),
-            if (download.state == OfflineDownloadState.stopped)
+            // Beta93 item 2: a download waiting for the network resumes on
+            // its own — Resume would be a no-op tap, so it is not offered.
+            if (download.state == OfflineDownloadState.stopped &&
+                !download.waitingForNetwork)
               _DownloadActionTile(
                 icon: PhosphorIcons.play(PhosphorIconsStyle.fill),
                 title: 'Resume download',

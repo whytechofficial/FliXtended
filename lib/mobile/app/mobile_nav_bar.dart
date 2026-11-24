@@ -38,6 +38,8 @@ class MobileNavBar extends StatelessWidget {
       // gesture bar, the page showing through around it.
       padding: EdgeInsets.fromLTRB(16, 0, 16, 8 + media.padding.bottom),
       child: LiquidGlassPill(
+        // Beta93 item 4: Christmas snow settles on the nav pill.
+        snowCap: true,
         child: SizedBox(
           height: height,
           child: MediaQuery.withClampedTextScaling(
@@ -141,11 +143,9 @@ class MobileNavRail extends StatelessWidget {
                 child: ConstrainedBox(
                   constraints: BoxConstraints(minHeight: constraints.maxHeight),
                   child: Column(
-                    // From the top on a tablet, level with the page's own
-                    // top bar, as Material's rail sits.
-                    mainAxisAlignment: tablet
-                        ? MainAxisAlignment.start
-                        : MainAxisAlignment.center,
+                    // Beta93 item 6: the rail buttons sit centred on
+                    // tablets too, level with the page — not top-aligned.
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: <Widget>[
                       if (tablet) const SizedBox(height: AppSpace.sm),
                       for (final tab in MobileTab.values)

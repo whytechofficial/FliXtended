@@ -117,7 +117,11 @@ class StreamDownloadsBridge(
             try {
                 appContext.contentResolver.openOutputStream(destination, "w").use { output ->
                     checkNotNull(output) { "Could not open the selected destination." }
-                    pending.file.inputStream().use { input -> input.copyTo(output) }
+                    // Beta93 item 2: the default 8 KB copy buffer made
+                    // "Save a copy" of a large file needlessly slow.
+                    pending.file.inputStream().use { input ->
+                        input.copyTo(output, bufferSize = 1024 * 1024)
+                    }
                 }
                 mainHandler.post { pending.result.success(true) }
             } catch (error: Exception) {

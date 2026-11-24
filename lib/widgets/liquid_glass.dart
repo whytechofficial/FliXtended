@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:easy_localization/easy_localization.dart';
@@ -7,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import '../design/app_palette.dart';
 import '../design/app_tokens.dart';
+import '../provider/app_dependency_provider.dart';
 import '../provider/settings_provider.dart';
 
 /// Liquid glass: the redesign's chrome, everywhere on the phone.
@@ -38,6 +40,7 @@ class LiquidGlass extends StatelessWidget {
     this.blurSigma = 8,
     this.blur = true,
     this.gloss = true,
+    this.snowCap = false,
     this.tint,
     this.borderColor,
     this.borderWidth = 1,
@@ -66,12 +69,21 @@ class LiquidGlass extends StatelessWidget {
   /// frames on scroll. The panel still reads as glass.
   final bool blur;
 
-  /// False drops the glossy highlight along the top edge: the insight
-  /// cards on Viewing Insights (beta90 item 13) read the sheen as a
-  /// glow/dark band inside the card, above the heading. The glow
-  /// belongs on the surface/border, so those cards opt out; the frost,
-  /// blur and hairline stay, so the glass feel is not lost.
+  /// False drops the top-edge highlight: the sheen sits ON the card's
+  /// border line (beta93), never inside the card. Beta90 item 13 and
+  /// beta92 item 1 turned it off per-card because the old 18 dp interior
+  /// wash read as a glow/dark band inside the card; the component now
+  /// draws the highlight on the edge instead, so no card opts out.
   final bool gloss;
+
+  /// True lets Christmas snow settle on this surface's top edge (beta93
+  /// item 4): a static wavy drift, drawn instead of the gloss highlight
+  /// while snow is active. Opt-in per surface — the nav pill, hero and
+  /// details buttons, and large hero cards — never on chips, circles,
+  /// dense list cards, sheets or dialogs. Gated on the seasonal snow
+  /// state, not on the glass toggle, so caps still show on the solid
+  /// panel with glass off; hidden under reduced motion like the overlay.
+  final bool snowCap;
 
   /// A wash over the fill, under the gloss: a gold tint marks a selected
   /// chip or a primary button, a white wash a primary button on artwork.
@@ -115,6 +127,15 @@ class LiquidGlass extends StatelessWidget {
     } catch (_) {
       glassEnabled = true;
     }
+    // Beta93 item 4: snow caps. Same try/catch pattern — a missing
+    // provider (a bare widget test) means no caps, never a crash.
+    var snowActive = false;
+    try {
+      snowActive = context.watch<AppDependencyProvider>().showSnowCaps;
+    } catch (_) {
+      snowActive = false;
+    }
+    final showCap = snowCap && snowActive && !reduceMotion;
     // Solid whenever there is no blur: reduced motion, or the toggle
     // off. The solid fill is the opaque panel (never translucent), so
     // an off-toggle surface reads as a solid card, not a see-through
@@ -181,15 +202,31 @@ class LiquidGlass extends StatelessWidget {
                 child: ColoredBox(color: tint),
               ),
             ),
-          // Glossy highlight along the top edge: a soft white wash that
-          // fades out a few pixels down, the liquid-glass sheen. Skipped
-          // when [gloss] is false (beta90 item 13, insight cards).
-          if (gloss)
+          // Beta93 item 4: on a capped surface the snow drift replaces
+          // the gloss highlight while snow is active — both sit on the
+          // same top edge, so they never double up.
+          if (showCap)
             Positioned(
               left: 0,
               right: 0,
               top: 0,
-              height: 18,
+              height: 6,
+              child: IgnorePointer(
+                child: ClipRRect(
+                  borderRadius: radius,
+                  child: const CustomPaint(painter: _SnowCapPainter()),
+                ),
+              ),
+            )
+          else if (gloss && !reduceMotion)
+            // Top-edge highlight (beta93): a 2 dp white sheen sitting ON
+            // the card's border line, fading out within those 2 dp —
+            // never inside the card.
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              height: 2,
               child: ClipRRect(
                 borderRadius: radius,
                 child: DecoratedBox(
@@ -199,11 +236,7 @@ class LiquidGlass extends StatelessWidget {
                       end: Alignment.bottomCenter,
                       colors: <Color>[
                         Colors.white.withValues(
-                            alpha: reduceMotion
-                                ? 0
-                                : dark
-                                    ? 0.10
-                                    : 0.35),
+                            alpha: dark ? 0.45 : 0.55),
                         Colors.white.withValues(alpha: 0),
                       ],
                     ),
@@ -231,6 +264,45 @@ class LiquidGlass extends StatelessWidget {
   }
 }
 
+/// A static snow drift on a glass surface's top edge (beta93 item 4):
+/// a white cap with a wavy underside, 6 dp tall, clipped to the surface's
+/// radius by the caller. Static by design — no ticker, no per-widget
+/// animation; it repaints only when the surface rebuilds. The faint
+/// blue-grey underside keeps it readable in light mode, where plain white
+/// on the light solid panel would vanish.
+class _SnowCapPainter extends CustomPainter {
+  const _SnowCapPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(0, 0)
+      ..lineTo(size.width, 0);
+    // Walk back along the underside with deterministic bumps.
+    const steps = 8;
+    for (var s = steps; s >= 0; s--) {
+      final x = size.width * s / steps;
+      final bump = 2.5 + 2.0 * math.sin(s * 2.7 + 1.3);
+      path.lineTo(x, bump);
+    }
+    path.close();
+    canvas.drawPath(
+      path,
+      Paint()..color = Colors.white.withValues(alpha: 0.92),
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = const Color(0xFFB9C8D8).withValues(alpha: 0.5)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
 /// A floating pill: [LiquidGlass] in the stadium shape, for the search bar
 /// and the bottom nav.
 class LiquidGlassPill extends StatelessWidget {
@@ -238,6 +310,7 @@ class LiquidGlassPill extends StatelessWidget {
     required this.child,
     this.padding,
     this.margin,
+    this.snowCap = false,
     super.key,
   });
 
@@ -245,10 +318,14 @@ class LiquidGlassPill extends StatelessWidget {
   final EdgeInsetsGeometry? padding;
   final EdgeInsetsGeometry? margin;
 
+  /// Beta93 item 4: Christmas snow settles on the pill's top edge.
+  final bool snowCap;
+
   @override
   Widget build(BuildContext context) => LiquidGlass(
         padding: padding,
         margin: margin,
+        snowCap: snowCap,
         child: child,
       );
 }
@@ -283,6 +360,7 @@ class GlassCard extends StatelessWidget {
     this.blurSigma = 6,
     this.blur = true,
     this.gloss = true,
+    this.snowCap = false,
     this.tint,
     this.borderColor,
     this.borderWidth = 1,
@@ -299,9 +377,13 @@ class GlassCard extends StatelessWidget {
   final double blurSigma;
   final bool blur;
 
-  /// False drops the top-edge gloss (beta90 item 13): the insight cards
-  /// opt out, the rest of the app keeps the sheen.
+  /// False drops the top-edge highlight (beta93): the sheen sits ON the
+  /// card's border line, never inside it — so no card needs to opt out.
   final bool gloss;
+
+  /// Beta93 item 4: Christmas snow settles on this card's top edge.
+  /// Opt-in — large hero cards only, never dense list cards.
+  final bool snowCap;
   final Color? tint;
   final Color? borderColor;
   final double borderWidth;
@@ -314,6 +396,7 @@ class GlassCard extends StatelessWidget {
         blurSigma: blurSigma,
         blur: blur,
         gloss: gloss,
+        snowCap: snowCap,
         tint: tint,
         borderColor: borderColor,
         borderWidth: borderWidth,
@@ -621,6 +704,7 @@ class GlassPillButton extends StatelessWidget {
     this.destructive = false,
     this.busy = false,
     this.height = 48,
+    this.snowCap = false,
     super.key,
   });
 
@@ -631,6 +715,9 @@ class GlassPillButton extends StatelessWidget {
   final bool destructive;
   final bool busy;
   final double height;
+
+  /// Beta93 item 4: Christmas snow settles on this button's top edge.
+  final bool snowCap;
 
   @override
   Widget build(BuildContext context) {
@@ -644,6 +731,7 @@ class GlassPillButton extends StatelessWidget {
       child: LiquidGlass(
         borderRadius: BorderRadius.circular(999),
         blurSigma: 6,
+        snowCap: snowCap,
         tint: primary
             ? LiquidGlass.accentOf(context).withValues(alpha: 0.22)
             : destructive

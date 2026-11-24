@@ -1027,11 +1027,9 @@ class WellnessPreviewCard extends StatelessWidget {
     final recapReady = featured.hasReadyRecap(provider.sessions, now);
     final colors = Theme.of(context).colorScheme;
     final palette = AppPalette.of(context);
-    // Beta90 item 13: no inner gloss on the insight cards; the icon tile
-    // is a circle, like the "Private by design" lock.
+    // The icon tile is a circle, like the "Private by design" lock.
     return GlassCard(
       borderRadius: BorderRadius.circular(AppRadii.card),
-      gloss: false,
       child: Material(
         color: Colors.transparent,
         borderRadius: BorderRadius.circular(AppRadii.card),
@@ -1146,12 +1144,9 @@ class _InsightsToolbar extends StatelessWidget {
                         'time': _relativeTime(
                             provider.syncService.lastSynced.value!),
                       });
-    // Beta90 item 13: no inner gloss on the insight cards — the top-edge
-    // sheen read as a glow/dark band inside the card, above the heading.
     // The cloud-sync tile is a circle, like the "Private by design" lock.
     return GlassCard(
       borderRadius: BorderRadius.circular(10),
-      gloss: false,
       padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1622,8 +1617,6 @@ class _RecapShelf extends StatelessWidget {
 
     return GlassCard(
       borderRadius: BorderRadius.circular(AppRadii.card),
-      // Beta90 item 13: no inner gloss on the insight cards.
-      gloss: false,
       child: Stack(
         children: [
           PositionedDirectional(
@@ -1834,8 +1827,6 @@ class _StatGrid extends StatelessWidget {
                 child: GlassCard(
                   borderRadius: BorderRadius.circular(10),
                   blur: false,
-                  // Beta90 item 13: no inner gloss on the insight cards.
-                  gloss: false,
                   padding: const EdgeInsets.all(14),
                   child: ConstrainedBox(
                     // The tile keeps its 102 dp minimum height: 14 dp of
@@ -2128,8 +2119,6 @@ class _HistoryPanel extends StatelessWidget {
           GlassCard(
             borderRadius: BorderRadius.circular(10),
             blur: false,
-            // Beta90 item 13: no inner gloss on the insight cards.
-            gloss: false,
             padding: const EdgeInsets.fromLTRB(14, 14, 8, 14),
             child: _HistoryRow(
               session: sessions[index],
@@ -2644,8 +2633,6 @@ class _BucketCallout extends StatelessWidget {
         child: GlassCard(
           borderRadius: BorderRadius.circular(9),
           blur: false,
-          // Beta90 item 13: no inner gloss on the insight cards.
-          gloss: false,
           padding: const EdgeInsets.fromLTRB(14, 12, 8, 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -3306,8 +3293,6 @@ class _GuestMergeCard extends StatelessWidget {
     final palette = AppPalette.of(context);
     return GlassCard(
       borderRadius: BorderRadius.circular(AppRadii.hero),
-      // Beta90 item 13: no inner gloss on the insight cards.
-      gloss: false,
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
@@ -3387,11 +3372,10 @@ class _PrivacyNote extends StatelessWidget {
     // A quiet note in the page's own tones; Material's tonal containers
     // would tint it with the accent.
     final palette = AppPalette.of(context);
-    // Beta90 item 13: no inner gloss on the insight cards. The lock tile
-    // is already a circle — the model every other icon tile matches.
+    // The lock tile is already a circle — the model every other icon
+    // tile matches.
     return GlassCard(
       borderRadius: BorderRadius.circular(AppRadii.hero),
-      gloss: false,
       padding: const EdgeInsets.all(AppSpace.lg),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3445,10 +3429,8 @@ class _WellnessEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    // Beta90 item 13: no inner gloss on the insight cards.
     return GlassCard(
       borderRadius: BorderRadius.circular(AppRadii.hero),
-      gloss: false,
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
       child: Column(
         children: [
@@ -3591,11 +3573,9 @@ class _Panel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Beta90 item 13: no inner gloss on the insight cards.
     return GlassCard(
       borderRadius: BorderRadius.circular(10),
       blur: false,
-      gloss: false,
       padding: const EdgeInsets.all(18),
       child: child,
     );

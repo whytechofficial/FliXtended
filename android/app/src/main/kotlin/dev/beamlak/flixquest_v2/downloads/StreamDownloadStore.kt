@@ -280,6 +280,12 @@ class StreamDownloadStore private constructor(context: Context) {
             "contentLength" to download.contentLength,
             "createdAt" to download.startTimeMs,
             "error" to if (download.state == Download.STATE_FAILED) "The download failed. Retry to try again." else null,
+            // Beta93 item 2: a download the user did not pause, sitting
+            // stopped only because the network requirement is unmet, resumes
+            // on its own when the network returns. The Downloads screen shows
+            // that distinctly from a failure instead of leaving it looking
+            // broken.
+            "waitingForNetwork" to isWaitingForNetwork(download),
             "contentId" to metadata.optInt("contentId").takeIf { it > 0 },
             "seasonNumber" to metadata.optInt("seasonNumber").takeIf { it >= 0 },
             "episodeNumber" to metadata.optInt("episodeNumber").takeIf { it >= 0 },
@@ -293,6 +299,17 @@ class StreamDownloadStore private constructor(context: Context) {
     fun deleteSubtitle(id: String) {
         subtitleFile(id, "vtt").delete()
         subtitleFile(id, "srt").delete()
+    }
+
+    /**
+     * True when a download is stopped only because the network requirement
+     * is unmet. A user-paused download carries the pause stop reason, so it
+     * is excluded: it will not resume on its own when the network returns.
+     */
+    private fun isWaitingForNetwork(download: Download): Boolean {
+        if (download.state != Download.STATE_STOPPED) return false
+        if (download.stopReason != Download.STOP_REASON_NONE) return false
+        return downloadManager.requirements.getNotMetRequirements(appContext) != 0
     }
 
     private fun metadataJson(arguments: Map<*, *>): JSONObject = JSONObject().apply {

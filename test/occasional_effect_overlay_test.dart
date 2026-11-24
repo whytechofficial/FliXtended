@@ -130,4 +130,30 @@ void main() {
     clock.dispose();
     controller.dispose();
   });
+
+  testWidgets(
+      'snow keeps painting as time advances (beta93 wind + depth layers)',
+      (tester) async {
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(size: Size(800, 600)),
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: SizedBox.expand(
+            child: OccasionalEffectOverlay(theme: theme, enabled: true),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byKey(const Key('occasional-effect-canvas')), findsOneWidget);
+    // Advance past several clock cycles: the wind field wraps x, the
+    // layers repaint, and no flake may throw (e.g. a divide by width).
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 5));
+    expect(find.byKey(const Key('occasional-effect-canvas')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

@@ -998,6 +998,8 @@ class _UpdateHero extends StatelessWidget {
     return GlassCard(
       borderRadius: BorderRadius.circular(AppRadii.hero),
       tint: accent.withValues(alpha: 0.12),
+      // Beta93 item 4: Christmas snow settles on the hero card.
+      snowCap: true,
       child: Padding(
         padding: const EdgeInsets.all(AppSpace.xl),
         child: Column(

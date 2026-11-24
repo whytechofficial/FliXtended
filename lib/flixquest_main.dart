@@ -365,6 +365,18 @@ class _FlixQuestState extends State<FlixQuest>
                   builder: (context, child) =>
                       AnnotatedRegion<SystemUiOverlayStyle>(
                     value: SystemUiOverlayStyle(
+                      // Beta93 item 5: the engine sets a 25%-opaque black
+                      // status-bar scrim (0x40000000) and only re-sets the
+                      // colour when a Dart style supplies a non-null
+                      // statusBarColor — the fork never did (except the
+                      // watch page), so a dark strip sat behind the status
+                      // bar on Android 14 and below (API ≤ 34; on 15+ the
+                      // OS forces a transparent bar). Transparent here,
+                      // with the icon brightness paired per theme so white
+                      // icons never land on a light background.
+                      statusBarColor: Colors.transparent,
+                      statusBarIconBrightness:
+                          isDarkTheme ? Brightness.light : Brightness.dark,
                       systemNavigationBarColor: Colors.transparent,
                       systemNavigationBarDividerColor: Colors.transparent,
                       systemNavigationBarIconBrightness:

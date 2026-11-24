@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 /// Proves that an HLS server delivers media, not just a plausible manifest.
@@ -52,15 +52,25 @@ Future<Uri> probeLiveHls(
         .toList();
     if (body.contains('#EXT-X-STREAM-INF:')) {
       final variants = <Uri>[];
+      final variantInfo = <String>[];
       for (var i = 0; i + 1 < lines.length; i++) {
         if (lines[i].startsWith('#EXT-X-STREAM-INF:') &&
             !lines[i + 1].startsWith('#')) {
           variants.add(resolve(base, lines[i + 1]));
+          variantInfo.add(lines[i]);
         }
       }
+      // Beta93 item 3: the variant list (CODECS / BANDWIDTH /
+      // RESOLUTION) is what decides whether a channel can show a
+      // picture; log it so the next no-picture channel is diagnosable
+      // from the log alone.
+      debugPrint(
+        'FliXtended live HLS variants: ${variantInfo.join(' | ')}',
+      );
       for (final variant in variants.take(4)) {
         try {
           final playable = await probe(variant, depth + 1);
+          debugPrint('FliXtended live HLS variant chosen: $playable');
           // Preserve external audio/subtitle renditions for the native player.
           // Flattening these masters to a video URL would discard their audio.
           return RegExp(r'#EXT-X-MEDIA:.*URI=').hasMatch(body)
