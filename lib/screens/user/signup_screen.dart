@@ -170,7 +170,7 @@ class _SignupScreenState extends State<SignupScreen> {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       border: selected
-                          ? Border.all(color: LiquidGlass.gold, width: 3)
+                          ? Border.all(color: LiquidGlass.accentOf(context), width: 3)
                           : null,
                     ),
                     child: ClipOval(

@@ -1,6 +1,7 @@
 import 'package:flixquest/catalog/home_feed_controller.dart';
 import 'package:flixquest/catalog/media_item.dart';
 import 'package:flixquest/constants/app_constants.dart';
+import 'package:flixquest/constants/theme_data.dart';
 import 'package:flixquest/functions/live_playback_policy.dart';
 import 'package:flixquest/mobile/app/mobile_nav_bar.dart';
 import 'package:flixquest/mobile/app/mobile_tabs.dart';
@@ -8,6 +9,7 @@ import 'package:flixquest/mobile/screens/home_screen.dart';
 import 'package:flixquest/mobile/widgets/filter_chips.dart';
 import 'package:flixquest/mobile/widgets/page_kit.dart';
 import 'package:flixquest/mobile/widgets/pill_button.dart';
+import 'package:flixquest/models/app_colors.dart';
 import 'package:flixquest/models/genres.dart';
 import 'package:flixquest/provider/app_dependency_provider.dart';
 import 'package:flixquest/provider/bookmark_provider.dart';
@@ -121,11 +123,29 @@ void main() {
   });
 
   group('beta86: glass widgets', () {
+    // Glass assertions pin to the app's brand theme (M3 off), the way the
+    // app builds it: gold accent on charcoal. A bare ThemeData's primary
+    // is the M3 baseline purple, and a bare MaterialApp is light — neither
+    // is what the app shows, and beta89's brightness-aware glass + theme
+    // accent follow the theme (item 8, item 20).
+    ThemeData brandTheme(BuildContext context, String mode) =>
+        Styles.themeData(
+          appThemeMode: mode,
+          isM3Enabled: false,
+          lightDynamicColor: null,
+          darkDynamicColor: null,
+          context: context,
+          appColor: AppColorsList().appColors(mode != 'light').first,
+        );
+
     testWidgets('a glass card blurs, with the gold edge', (tester) async {
       await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: GlassCard(child: SizedBox(width: 120, height: 48)),
+        Builder(
+          builder: (context) => MaterialApp(
+            theme: brandTheme(context, 'dark'),
+            home: const Scaffold(
+              body: GlassCard(child: SizedBox(width: 120, height: 48)),
+            ),
           ),
         ),
       );
@@ -139,6 +159,29 @@ void main() {
       expect(
         (decoration.border! as Border).top.color,
         LiquidGlass.gold.withValues(alpha: 0.28),
+      );
+    });
+
+    testWidgets('a glass card in light mode is white frosted glass',
+        (tester) async {
+      await tester.pumpWidget(
+        Builder(
+          builder: (context) => MaterialApp(
+            theme: brandTheme(context, 'light'),
+            home: const Scaffold(
+              body: GlassCard(child: SizedBox(width: 120, height: 48)),
+            ),
+          ),
+        ),
+      );
+      final decoration = tester
+          .widgetList<Container>(find.byType(Container))
+          .map((container) => container.decoration)
+          .whereType<BoxDecoration>()
+          .firstWhere((decoration) => decoration.border is Border);
+      expect(
+        decoration.color,
+        Colors.white.withValues(alpha: 0.55),
       );
     });
 
@@ -160,11 +203,14 @@ void main() {
 
     testWidgets('reduce-motion gets a solid panel, no blur', (tester) async {
       await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: MediaQuery(
-              data: MediaQueryData(disableAnimations: true),
-              child: GlassCard(child: SizedBox(width: 120, height: 48)),
+        Builder(
+          builder: (context) => MaterialApp(
+            theme: brandTheme(context, 'dark'),
+            home: const Scaffold(
+              body: MediaQuery(
+                data: MediaQueryData(disableAnimations: true),
+                child: GlassCard(child: SizedBox(width: 120, height: 48)),
+              ),
             ),
           ),
         ),
@@ -180,16 +226,18 @@ void main() {
 
     testWidgets('a selected chip is gold-tinted glass', (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData.dark(),
-          home: Scaffold(
-            body: GlassChip(
-              selected: true,
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(999),
+        Builder(
+          builder: (context) => MaterialApp(
+            theme: brandTheme(context, 'dark'),
+            home: Scaffold(
+              body: GlassChip(
+                selected: true,
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: const Text('All'),
                 ),
-                child: const Text('All'),
               ),
             ),
           ),

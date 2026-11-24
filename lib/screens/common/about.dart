@@ -9,6 +9,7 @@ import '../../design/app_tokens.dart';
 import '../../mobile/widgets/page_kit.dart';
 import '../../mobile/widgets/settings_kit.dart';
 import '../../widgets/app_logo.dart';
+import '../../widgets/liquid_glass.dart';
 import '/constants/app_constants.dart';
 
 class AboutPage extends StatelessWidget {
@@ -20,137 +21,166 @@ class AboutPage extends StatelessWidget {
     final gutter = AppSpace.gutter(context);
     return Scaffold(
       backgroundColor: palette.page,
-      appBar: PageAppBar(title: tr('about')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(
-              gutter,
-              AppSpace.lg,
-              gutter,
-              AppSpace.xxxl + MediaQuery.paddingOf(context).bottom,
-            ),
-            children: [
-              Center(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadii.card * 3),
-                  child: const SizedBox.square(dimension: 96, child: AppLogo()),
-                ),
-              ),
-              const SizedBox(height: AppSpace.lg),
-              Text(
-                'FliXtended',
-                textAlign: TextAlign.center,
-                style: AppType.scaled(context, AppType.pageTitle)
-                    .copyWith(color: palette.foreground),
-              ),
-              const SizedBox(height: AppSpace.xs),
-              FutureBuilder<PackageInfo>(
-                future: PackageInfo.fromPlatform(),
-                builder: (context, snapshot) {
-                  final version = snapshot.data?.version ?? currentAppVersion;
-                  return Text(
-                    tr('app_version', namedArgs: {'version': version}),
-                    textAlign: TextAlign.center,
-                    style: AppType.metadata.copyWith(color: palette.mutedText),
-                  );
-                },
-              ),
-              const SizedBox(height: AppSpace.sm),
-              Text(
-                'Extended edition by Aadil Samjeed',
-                textAlign: TextAlign.center,
-                style: AppType.cardTitle.copyWith(color: palette.foreground),
-              ),
-              const SizedBox(height: AppSpace.xxl),
-              SettingsGroup(
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: <Widget>[
+            // Header model: back circle / "About" title pill. The section
+            // cards below keep their grouping but lose the glass (beta89
+            // item 11; SettingsGroup now renders PlainGroupCard).
+            Padding(
+              padding: EdgeInsets.fromLTRB(gutter, AppSpace.sm, gutter, 0),
+              child: GlassHeaderRow(
                 title: tr('about'),
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(AppSpace.lg),
-                    child: Column(
-                      children: [
-                        Text(
-                          tr('endorsment'),
-                          textAlign: TextAlign.center,
-                          style: AppType.body
-                              .copyWith(color: palette.secondaryText),
+                leading: Navigator.of(context).canPop()
+                    ? const GlassBackButton(size: 40)
+                    : const SizedBox.square(dimension: 48),
+              ),
+            ),
+            Expanded(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 680),
+                  child: ListView(
+                    padding: EdgeInsets.fromLTRB(
+                      gutter,
+                      AppSpace.lg,
+                      gutter,
+                      AppSpace.xxxl + MediaQuery.paddingOf(context).bottom,
+                    ),
+                    children: [
+                      Center(
+                        child: ClipRRect(
+                          borderRadius:
+                              BorderRadius.circular(AppRadii.card * 3),
+                          child: const SizedBox.square(
+                              dimension: 96, child: AppLogo()),
                         ),
-                        const SizedBox(height: AppSpace.md),
-                        // TMDB's logo is artwork and keeps its own colours.
-                        InkWell(
-                          borderRadius: BorderRadius.circular(AppRadii.card),
-                          onTap: () => _open('https://themoviedb.org'),
-                          child: Padding(
-                            padding: const EdgeInsets.all(AppSpace.md),
-                            child: Image.asset(
-                              'assets/images/tmdb_logo.png',
-                              height: 36,
+                      ),
+                      const SizedBox(height: AppSpace.lg),
+                      Text(
+                        'FliXtended',
+                        textAlign: TextAlign.center,
+                        style: AppType.scaled(context, AppType.pageTitle)
+                            .copyWith(color: palette.foreground),
+                      ),
+                      const SizedBox(height: AppSpace.xs),
+                      FutureBuilder<PackageInfo>(
+                        future: PackageInfo.fromPlatform(),
+                        builder: (context, snapshot) {
+                          final version =
+                              snapshot.data?.version ?? currentAppVersion;
+                          return Text(
+                            tr('app_version', namedArgs: {'version': version}),
+                            textAlign: TextAlign.center,
+                            style: AppType.metadata
+                                .copyWith(color: palette.mutedText),
+                          );
+                        },
+                      ),
+                      const SizedBox(height: AppSpace.sm),
+                      Text(
+                        'Extended edition by Aadil Samjeed',
+                        textAlign: TextAlign.center,
+                        style: AppType.cardTitle
+                            .copyWith(color: palette.foreground),
+                      ),
+                      const SizedBox(height: AppSpace.xxl),
+                      SettingsGroup(
+                        title: tr('about'),
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.all(AppSpace.lg),
+                            child: Column(
+                              children: [
+                                Text(
+                                  tr('endorsment'),
+                                  textAlign: TextAlign.center,
+                                  style: AppType.body
+                                      .copyWith(color: palette.secondaryText),
+                                ),
+                                const SizedBox(height: AppSpace.md),
+                                // TMDB's logo is artwork and keeps its own colours.
+                                InkWell(
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadii.card),
+                                  onTap: () => _open('https://themoviedb.org'),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(AppSpace.md),
+                                    child: Image.asset(
+                                      'assets/images/tmdb_logo.png',
+                                      height: 36,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
+                          ListRow(
+                            icon: PhosphorIcons.bug(),
+                            label: tr('report_issue'),
+                            showsNext: false,
+                            trailing: Icon(
+                              PhosphorIcons.arrowSquareOut(),
+                              size: 18,
+                              color: palette.mutedText,
+                            ),
+                            onTap: () => _open(
+                              'https://github.com/whytechofficial/FliXtended/issues/new/choose',
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpace.xxl),
+                      SettingsGroup(
+                        title: tr('follow_cinemax'),
+                        children: [
+                          _LinkRow(
+                            icon: PhosphorIcons.instagramLogo(),
+                            label: 'Instagram',
+                            uri: 'https://instagram.com/sanji.d.chelari',
+                          ),
+                          _LinkRow(
+                            icon: PhosphorIcons.telegramLogo(),
+                            label: 'Telegram',
+                            uri: 'https://t.me/FliXtended',
+                          ),
+                          _LinkRow(
+                            icon: PhosphorIcons.githubLogo(),
+                            label: 'GitHub',
+                            uri:
+                                'https://github.com/whytechofficial/FliXtended',
+                          ),
+                          _LinkRow(
+                            icon: PhosphorIcons.envelopeSimple(),
+                            label: 'aadilsamjeed@gmail.com',
+                            uri: 'mailto:aadilsamjeed@gmail.com',
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpace.xxl),
+                      Text(
+                        tr('made_with'),
+                        textAlign: TextAlign.center,
+                        style: AppType.cardTitle
+                            .copyWith(color: palette.foreground),
+                      ),
+                      const SizedBox(height: AppSpace.xs),
+                      Text(
+                        tr(
+                          'year_range',
+                          namedArgs: {'startYear': '2018', 'endYear': '2026'},
                         ),
-                      ],
-                    ),
+                        textAlign: TextAlign.center,
+                        style:
+                            AppType.metadata.copyWith(color: palette.mutedText),
+                      ),
+                    ],
                   ),
-                  ListRow(
-                    icon: PhosphorIcons.bug(),
-                    label: tr('report_issue'),
-                    showsNext: false,
-                    trailing: Icon(
-                      PhosphorIcons.arrowSquareOut(),
-                      size: 18,
-                      color: palette.mutedText,
-                    ),
-                    onTap: () => _open(
-                      'https://github.com/whytechofficial/FliXtended/issues/new/choose',
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpace.xxl),
-              SettingsGroup(
-                title: tr('follow_cinemax'),
-                children: [
-                  _LinkRow(
-                    icon: PhosphorIcons.instagramLogo(),
-                    label: 'Instagram',
-                    uri: 'https://instagram.com/sanji.d.chelari',
-                  ),
-                  _LinkRow(
-                    icon: PhosphorIcons.telegramLogo(),
-                    label: 'Telegram',
-                    uri: 'https://t.me/FliXtended',
-                  ),
-                  _LinkRow(
-                    icon: PhosphorIcons.githubLogo(),
-                    label: 'GitHub',
-                    uri: 'https://github.com/whytechofficial/FliXtended',
-                  ),
-                  _LinkRow(
-                    icon: PhosphorIcons.envelopeSimple(),
-                    label: 'aadilsamjeed@gmail.com',
-                    uri: 'mailto:aadilsamjeed@gmail.com',
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpace.xxl),
-              Text(
-                tr('made_with'),
-                textAlign: TextAlign.center,
-                style: AppType.cardTitle.copyWith(color: palette.foreground),
-              ),
-              const SizedBox(height: AppSpace.xs),
-              Text(
-                tr(
-                  'year_range',
-                  namedArgs: {'startYear': '2018', 'endYear': '2026'},
                 ),
-                textAlign: TextAlign.center,
-                style: AppType.metadata.copyWith(color: palette.mutedText),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

@@ -503,8 +503,8 @@ class _LivePlayerState extends State<LivePlayer> {
       // come out light blue, which reads as a system control, not the
       // brand's timeline. A live stream has no timeline, but the same
       // configuration is reused, so it stays gold here too.
-      progressBarPlayedColor: LiquidGlass.gold,
-      progressBarHandleColor: LiquidGlass.gold,
+      progressBarPlayedColor: LiquidGlass.accentOf(context),
+      progressBarHandleColor: LiquidGlass.accentOf(context),
       progressBarBufferedColor: Colors.white38,
       skipForwardIcon: PhosphorIcons.arrowClockwise(),
       skipBackIcon: PhosphorIcons.arrowCounterClockwise(),

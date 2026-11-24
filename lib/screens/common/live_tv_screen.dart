@@ -1242,7 +1242,7 @@ class _ChannelRow extends StatelessWidget {
         : const Color(0xFF1B1C1E).withValues(alpha: 0.62);
     final edge = highlighted
         ? palette.foreground
-        : LiquidGlass.gold.withValues(alpha: 0.28);
+        : LiquidGlass.accentOf(context).withValues(alpha: 0.28);
     final edgeWidth = highlighted ? 1.5 : 1.0;
     final radius = BorderRadius.vertical(
       top: first ? const Radius.circular(16) : Radius.zero,

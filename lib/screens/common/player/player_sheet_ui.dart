@@ -112,6 +112,13 @@ Future<T?> showPlayerSheet<T>({
 /// A player sheet's frame: a handle, the title with a muted line under it,
 /// the sheet's own actions at the end, then its content and an optional
 /// footer.
+///
+/// With [glassHeader] (beta89 item 22, External Subtitles) the header
+/// follows the header model instead: the title sits centred in its own
+/// glass pill, and the caller passes its actions as [PlayerSheetGlassAction]
+/// circles — one pill per action, never a combined bar. The pill and the
+/// circles skip the blur: the sheet is already glass, and a second blur
+/// on top of it goes muddy.
 class PlayerSheetScaffold extends StatelessWidget {
   const PlayerSheetScaffold({
     required this.title,
@@ -122,6 +129,7 @@ class PlayerSheetScaffold extends StatelessWidget {
     this.showDragHandle = true,
     this.fitContent = false,
     this.subtitleMaxLines = 1,
+    this.glassHeader = false,
     this.onHeaderVerticalDragUpdate,
     this.onHeaderVerticalDragEnd,
     super.key,
@@ -135,6 +143,7 @@ class PlayerSheetScaffold extends StatelessWidget {
   final bool showDragHandle;
   final bool fitContent;
   final int subtitleMaxLines;
+  final bool glassHeader;
   final GestureDragUpdateCallback? onHeaderVerticalDragUpdate;
   final GestureDragEndCallback? onHeaderVerticalDragEnd;
 
@@ -167,44 +176,99 @@ class PlayerSheetScaffold extends StatelessWidget {
                       ),
                     ),
                   ),
-                Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(20, 10, 8, 12),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: colors.foreground,
-                                fontFamily: 'FigtreeBold',
-                                fontSize: 19,
-                                height: 1.2,
-                              ),
-                            ),
-                            if (subtitle?.isNotEmpty == true) ...[
-                              const SizedBox(height: 2),
-                              Text(
-                                subtitle!,
-                                maxLines: subtitleMaxLines,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: colors.muted,
-                                  fontSize: 13,
+                if (glassHeader)
+                  Padding(
+                    padding:
+                        const EdgeInsetsDirectional.fromSTEB(20, 10, 20, 12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: SizedBox(
+                            height: 48,
+                            child: LiquidGlass(
+                              borderRadius: BorderRadius.circular(999),
+                              blur: false,
+                              child: Center(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: colors.foreground,
+                                        fontFamily: 'FigtreeBold',
+                                        fontSize: 16,
+                                        height: 1.2,
+                                      ),
+                                    ),
+                                    if (subtitle?.isNotEmpty == true)
+                                      Text(
+                                        subtitle!,
+                                        maxLines: subtitleMaxLines,
+                                        overflow: TextOverflow.ellipsis,
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          color: colors.muted,
+                                          fontSize: 12,
+                                          height: 1.2,
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               ),
-                            ],
-                          ],
+                            ),
+                          ),
                         ),
-                      ),
-                      ...actions,
-                    ],
+                        for (final action in actions) ...[
+                          const SizedBox(width: 10),
+                          action,
+                        ],
+                      ],
+                    ),
+                  )
+                else
+                  Padding(
+                    padding:
+                        const EdgeInsetsDirectional.fromSTEB(20, 10, 8, 12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: colors.foreground,
+                                  fontFamily: 'FigtreeBold',
+                                  fontSize: 19,
+                                  height: 1.2,
+                                ),
+                              ),
+                              if (subtitle?.isNotEmpty == true) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  subtitle!,
+                                  maxLines: subtitleMaxLines,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: colors.muted,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        ...actions,
+                      ],
+                    ),
                   ),
-                ),
               ],
             ),
           ),
@@ -385,7 +449,12 @@ class PlayerChoiceCard extends StatelessWidget {
   }
 }
 
-/// A sheet's bottom bar: what is chosen, and the ink pill that applies it.
+/// A sheet's bottom bar: what is chosen, and the pill that applies it.
+///
+/// Beta89 item 22: the bar is glass and Apply is a glass pill — the old
+/// flat panel with a solid FilledButton is gone. The bar skips the blur
+/// (the sheet behind it is already glass). The local-subtitles sheet
+/// shares this footer, so it gets the same bar.
 class PlayerSheetFooter extends StatelessWidget {
   const PlayerSheetFooter({
     required this.label,
@@ -401,11 +470,9 @@ class PlayerSheetFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = BetterPlayerPanelColors.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.panel,
-        border: Border(top: BorderSide(color: colors.hairline)),
-      ),
+    return LiquidGlass(
+      borderRadius: BorderRadius.zero,
+      blur: false,
       child: SafeArea(
         top: false,
         child: Padding(
@@ -415,7 +482,12 @@ class PlayerSheetFooter extends StatelessWidget {
               Expanded(
                 child: Text(label, style: TextStyle(color: colors.secondary)),
               ),
-              FilledButton(onPressed: onPressed, child: Text(actionLabel)),
+              GlassPillButton(
+                label: actionLabel,
+                primary: true,
+                height: 40,
+                onPressed: onPressed,
+              ),
             ],
           ),
         ),
@@ -481,6 +553,58 @@ class PlayerSheetAction extends StatelessWidget {
               child: CircularProgressIndicator(strokeWidth: 2),
             )
           : Icon(icon),
+    );
+  }
+}
+
+/// A sheet header action as its own light-tinted glass circle (beta89
+/// item 22): the sync and close buttons of the External Subtitles
+/// sheet's glass header. The tint stays light and the blur stays off,
+/// so the circle reads as glass on top of the sheet's own glass
+/// instead of going muddy.
+class PlayerSheetGlassAction extends StatelessWidget {
+  const PlayerSheetGlassAction({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.size = 40,
+    super.key,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = BetterPlayerPanelColors.of(context);
+    final enabled = onPressed != null;
+    return AnimatedOpacity(
+      duration: const Duration(milliseconds: 160),
+      opacity: enabled ? 1 : .45,
+      child: SizedBox.square(
+        dimension: size,
+        child: LiquidGlass(
+          borderRadius: BorderRadius.circular(999),
+          blur: false,
+          tint: Colors.white.withValues(alpha: 0.06),
+          child: Material(
+            color: Colors.transparent,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: enabled ? onPressed : null,
+              child: Tooltip(
+                message: tooltip,
+                child: Center(
+                  child: Icon(icon, size: 20, color: colors.foreground),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

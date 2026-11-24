@@ -122,8 +122,13 @@ class _FakeNamedListsStore implements NamedListsStore {
     String id,
     String name,
     String updatedAt,
-    String description,
-  ) async {}
+    String description, {
+    String? coverKind,
+    String? coverValue,
+  }) async {}
+
+  @override
+  Future<void> setCover(String id, String? kind, String? value) async {}
 }
 
 class _FakeGateway implements OfflineDownloadGateway {

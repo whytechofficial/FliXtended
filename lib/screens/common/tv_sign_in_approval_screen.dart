@@ -5,9 +5,9 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
-import '../../mobile/widgets/page_kit.dart';
 import '../../mobile/widgets/pill_button.dart';
 import '../../ui_components/app_ui_components.dart';
+import '../../widgets/liquid_glass.dart';
 import '../../services/tv_qr_sign_in_service.dart';
 
 /// The phone side of TV QR sign-in: the viewer types the short code the
@@ -24,8 +24,7 @@ class TvSignInApprovalScreen extends StatefulWidget {
   final TvQrSignInService? service;
 
   @override
-  State<TvSignInApprovalScreen> createState() =>
-      _TvSignInApprovalScreenState();
+  State<TvSignInApprovalScreen> createState() => _TvSignInApprovalScreenState();
 }
 
 class _TvSignInApprovalScreenState extends State<TvSignInApprovalScreen> {
@@ -46,8 +45,7 @@ class _TvSignInApprovalScreenState extends State<TvSignInApprovalScreen> {
 
   /// Formats typed codes as XXXX-XXXX while typing.
   static String _formatCode(String input) {
-    final clean =
-        input.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+    final clean = input.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
     final clipped = clean.length > 8 ? clean.substring(0, 8) : clean;
     if (clipped.length <= 4) return clipped;
     return '${clipped.substring(0, 4)}-${clipped.substring(4)}';
@@ -101,9 +99,8 @@ class _TvSignInApprovalScreenState extends State<TvSignInApprovalScreen> {
       }
       if (!mounted) return;
       setState(() {
-        _message = approve
-            ? tr('tv_sign_in_approved')
-            : tr('tv_sign_in_declined');
+        _message =
+            approve ? tr('tv_sign_in_approved') : tr('tv_sign_in_declined');
         _found = null;
         _codeController.clear();
       });
@@ -121,100 +118,124 @@ class _TvSignInApprovalScreenState extends State<TvSignInApprovalScreen> {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
+    final gutter = AppSpace.gutter(context);
     return Scaffold(
       backgroundColor: palette.page,
-      appBar: PageAppBar(title: tr('tv_sign_in_approve_title')),
-      body: AppResponsiveContent(
-        padding: EdgeInsets.zero,
-        maxWidth: 760,
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            AppSpace.gutter(context),
-            AppSpace.sm,
-            AppSpace.gutter(context),
-            AppSpace.xxxl + MediaQuery.paddingOf(context).bottom,
-          ),
-          children: [
-            const SizedBox(height: 12),
-            if (!_signedIn)
-              Text(
-                tr('tv_sign_in_sign_in_required'),
-                style: AppType.body.copyWith(color: palette.mutedText),
-              )
-            else ...[
-              TextField(
-                controller: _codeController,
-                enabled: !_busy,
-                textCapitalization: TextCapitalization.characters,
-                inputFormatters: <TextInputFormatter>[
-                  TextInputFormatter.withFunction((oldValue, newValue) {
-                    final formatted = _formatCode(newValue.text);
-                    return TextEditingValue(
-                      text: formatted,
-                      selection: TextSelection.collapsed(
-                        offset: formatted.length,
-                      ),
-                    );
-                  }),
-                ],
-                decoration: InputDecoration(
-                  labelText: tr('tv_sign_in_enter_code_label'),
-                  hintText: tr('tv_sign_in_enter_code_hint'),
-                  prefixIcon: Icon(PhosphorIcons.qrCode()),
-                ),
-                onSubmitted: (_) => _find(),
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: <Widget>[
+            // Header model: back circle / "Sign in a TV" title pill.
+            Padding(
+              padding: EdgeInsets.fromLTRB(gutter, AppSpace.sm, gutter, 0),
+              child: GlassHeaderRow(
+                title: tr('tv_sign_in_approve_title'),
+                leading: Navigator.of(context).canPop()
+                    ? const GlassBackButton(size: 40)
+                    : const SizedBox.square(dimension: 48),
               ),
-              const SizedBox(height: 12),
-              PillButton(
-                label: tr('tv_sign_in_find_tv'),
-                icon: PhosphorIcons.magnifyingGlass(),
-                onPressed: _busy ? null : _find,
-              ),
-              if (_found != null) ...[
-                const SizedBox(height: 24),
-                Text(
-                  tr('tv_sign_in_approval_prompt'),
-                  style: AppType.body.copyWith(color: palette.foreground),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  _found!.displayCode,
-                  style: AppType.body.copyWith(
-                    color: palette.foreground,
-                    fontFamily: 'FigtreeBold',
-                    fontSize: 26,
-                    letterSpacing: 3,
+            ),
+            Expanded(
+              child: AppResponsiveContent(
+                padding: EdgeInsets.zero,
+                maxWidth: 760,
+                child: ListView(
+                  padding: EdgeInsets.fromLTRB(
+                    gutter,
+                    AppSpace.sm,
+                    gutter,
+                    AppSpace.xxxl + MediaQuery.paddingOf(context).bottom,
                   ),
-                ),
-                const SizedBox(height: 16),
-                Row(
                   children: [
-                    Expanded(
-                      child: PillButton(
-                        label: tr('tv_sign_in_approve'),
-                        icon: PhosphorIcons.check(),
-                        onPressed: _busy ? null : () => _decide(true),
+                    const SizedBox(height: 12),
+                    if (!_signedIn)
+                      Text(
+                        tr('tv_sign_in_sign_in_required'),
+                        style: AppType.body.copyWith(color: palette.mutedText),
+                      )
+                    else ...[
+                      TextField(
+                        controller: _codeController,
+                        enabled: !_busy,
+                        textCapitalization: TextCapitalization.characters,
+                        inputFormatters: <TextInputFormatter>[
+                          TextInputFormatter.withFunction((oldValue, newValue) {
+                            final formatted = _formatCode(newValue.text);
+                            return TextEditingValue(
+                              text: formatted,
+                              selection: TextSelection.collapsed(
+                                offset: formatted.length,
+                              ),
+                            );
+                          }),
+                        ],
+                        // Glass field: the code box is frosted glass now, not a
+                        // flat dark shape (beta89 item 10). glassFieldDecoration
+                        // has no hint slot, so the hint rides on copyWith.
+                        decoration: glassFieldDecoration(
+                          context,
+                          labelText: tr('tv_sign_in_enter_code_label'),
+                          prefixIcon: Icon(PhosphorIcons.qrCode()),
+                        ).copyWith(hintText: tr('tv_sign_in_enter_code_hint')),
+                        onSubmitted: (_) => _find(),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: PillButton(
-                        label: tr('tv_sign_in_deny'),
-                        icon: PhosphorIcons.x(),
-                        onPressed: _busy ? null : () => _decide(false),
+                      const SizedBox(height: 12),
+                      PillButton(
+                        label: tr('tv_sign_in_find_tv'),
+                        icon: PhosphorIcons.magnifyingGlass(),
+                        glass: true,
+                        onPressed: _busy ? null : _find,
                       ),
-                    ),
+                      if (_found != null) ...[
+                        const SizedBox(height: 24),
+                        Text(
+                          tr('tv_sign_in_approval_prompt'),
+                          style:
+                              AppType.body.copyWith(color: palette.foreground),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          _found!.displayCode,
+                          style: AppType.body.copyWith(
+                            color: palette.foreground,
+                            fontFamily: 'FigtreeBold',
+                            fontSize: 26,
+                            letterSpacing: 3,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: PillButton(
+                                label: tr('tv_sign_in_approve'),
+                                icon: PhosphorIcons.check(),
+                                onPressed: _busy ? null : () => _decide(true),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: PillButton(
+                                label: tr('tv_sign_in_deny'),
+                                icon: PhosphorIcons.x(),
+                                onPressed: _busy ? null : () => _decide(false),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                    if (_message != null) ...[
+                      const SizedBox(height: 16),
+                      Text(
+                        _message!,
+                        style: AppType.body.copyWith(color: palette.mutedText),
+                      ),
+                    ],
                   ],
                 ),
-              ],
-            ],
-            if (_message != null) ...[
-              const SizedBox(height: 16),
-              Text(
-                _message!,
-                style: AppType.body.copyWith(color: palette.mutedText),
               ),
-            ],
+            ),
           ],
         ),
       ),

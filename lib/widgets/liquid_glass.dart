@@ -64,9 +64,18 @@ class LiquidGlass extends StatelessWidget {
 
   static const Color gold = Color(0xFFC5A577);
 
+  /// The accent for glass UI: the theme's primary. With the brand theme
+  /// (or a user colour) that IS the gold; with Material 3 dynamic colour
+  /// on, it is the dynamic primary — so the glass chrome, selected
+  /// states, progress and toggles follow M3 app-wide instead of staying
+  /// gold. Callers in UI-accent roles use this, never [gold] directly.
+  static Color accentOf(BuildContext context) =>
+      Theme.of(context).colorScheme.primary;
+
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.of(context).disableAnimations;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final radius = borderRadius ?? BorderRadius.circular(999);
     final tint = this.tint;
     final panel = Container(
@@ -75,19 +84,30 @@ class LiquidGlass extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: radius,
         // Dark translucent fill: the page shows through faintly, blurred.
+        // Light mode: a white frosted fill instead — the dark fill over a
+        // light page collapsed to flat grey and killed text contrast
+        // (beta89 item 20). Text on glass comes from the palette, which
+        // is already brightness-aware, so the fill is what had to change.
         color: reduceMotion
-            ? const Color(0xFF17181A)
-            : const Color(0xFF1B1C1E).withValues(alpha: 0.62),
+            ? (dark ? const Color(0xFF17181A) : const Color(0xFFF1F1F3))
+            : dark
+                ? const Color(0xFF1B1C1E).withValues(alpha: 0.62)
+                : Colors.white.withValues(alpha: 0.55),
         border: Border.all(
-          color:
-              borderColor ?? gold.withValues(alpha: reduceMotion ? 0.35 : 0.28),
+          color: borderColor ??
+              (dark
+                  ? gold.withValues(alpha: reduceMotion ? 0.35 : 0.28)
+                  : Theme.of(context)
+                      .colorScheme
+                      .onSurface
+                      .withValues(alpha: 0.14)),
           width: borderWidth,
         ),
         boxShadow: <BoxShadow>[
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.45),
-            blurRadius: 24,
-            offset: const Offset(0, 8),
+            color: Colors.black.withValues(alpha: dark ? 0.45 : 0.14),
+            blurRadius: dark ? 24 : 16,
+            offset: Offset(0, dark ? 8 : 4),
           ),
         ],
       ),
@@ -117,7 +137,12 @@ class LiquidGlass extends StatelessWidget {
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: <Color>[
-                      Colors.white.withValues(alpha: reduceMotion ? 0 : 0.10),
+                      Colors.white.withValues(
+                          alpha: reduceMotion
+                              ? 0
+                              : dark
+                                  ? 0.10
+                                  : 0.35),
                       Colors.white.withValues(alpha: 0),
                     ],
                   ),
@@ -252,8 +277,12 @@ class GlassChip extends StatelessWidget {
   Widget build(BuildContext context) => LiquidGlass(
         blurSigma: blurSigma,
         blur: blur,
-        tint: selected ? LiquidGlass.gold.withValues(alpha: 0.22) : null,
-        borderColor: selected ? LiquidGlass.gold.withValues(alpha: 0.6) : null,
+        tint: selected
+            ? LiquidGlass.accentOf(context).withValues(alpha: 0.22)
+            : null,
+        borderColor: selected
+            ? LiquidGlass.accentOf(context).withValues(alpha: 0.6)
+            : null,
         child: child,
       );
 }
@@ -284,22 +313,33 @@ class GlassRoundButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     final enabled = onPressed != null;
+    // The tap target never drops below the 48 dp Android floor, even
+    // when the visual circle is smaller — beta89 headers and episode
+    // rows use 40 dp circles (36 dp in one toolbar). The glass circle
+    // stays [size]; only the hit area grows, the same rule IconButton
+    // enforces with its min constraints.
+    final hitSize = size < 48 ? 48.0 : size;
     final button = SizedBox.square(
-      dimension: size,
-      child: LiquidGlass(
-        borderRadius: BorderRadius.circular(999),
-        blurSigma: 12,
-        child: Material(
-          color: Colors.transparent,
-          shape: const CircleBorder(),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: enabled ? onPressed : null,
-            child: Center(
-              child: Icon(
-                icon,
-                size: iconSize,
-                color: iconColor ?? palette.foreground,
+      dimension: hitSize,
+      child: Center(
+        child: SizedBox.square(
+          dimension: size,
+          child: LiquidGlass(
+            borderRadius: BorderRadius.circular(999),
+            blurSigma: 12,
+            child: Material(
+              color: Colors.transparent,
+              shape: const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: enabled ? onPressed : null,
+                child: Center(
+                  child: Icon(
+                    icon,
+                    size: iconSize,
+                    color: iconColor ?? palette.foreground,
+                  ),
+                ),
               ),
             ),
           ),
@@ -320,19 +360,160 @@ class GlassRoundButton extends StatelessWidget {
 /// The back arrow as a round glass button, for a [PageAppBar]'s leading
 /// slot: `leading: Navigator.of(context).canPop() ? const
 /// GlassBackButton() : null`. It pops the current route by default.
+/// [size] is the circle's diameter (48 by default; beta89 shrinks the
+/// menu-screen header circles to 40).
 class GlassBackButton extends StatelessWidget {
-  const GlassBackButton({this.onPressed, super.key});
+  const GlassBackButton({this.onPressed, this.size = 48, super.key});
 
   final VoidCallback? onPressed;
+  final double size;
 
   @override
   Widget build(BuildContext context) => Center(
         child: GlassRoundButton(
           icon: PhosphorIcons.arrowLeft(),
+          size: size,
           tooltip: MaterialLocalizations.of(context).backButtonTooltip,
           onPressed: onPressed ?? () => Navigator.of(context).maybePop(),
         ),
       );
+}
+
+/// A grouped section card WITHOUT glass (beta89): Settings, About and
+/// Downloads keep their grouping/sectioning, but the glass comes off the
+/// big group cards — glass on a big grouped card loses the glassmorphic
+/// look — and moves to the header instead ([GlassHeaderRow]). Plain
+/// surface fill + hairline border, same corner radius as [GlassCard].
+class PlainGroupCard extends StatelessWidget {
+  const PlainGroupCard({
+    required this.child,
+    this.borderRadius,
+    this.padding,
+    this.margin,
+    super.key,
+  });
+
+  final Widget child;
+  final BorderRadiusGeometry? borderRadius;
+  final EdgeInsetsGeometry? padding;
+  final EdgeInsetsGeometry? margin;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return Container(
+      padding: padding,
+      margin: margin,
+      decoration: BoxDecoration(
+        borderRadius: borderRadius ?? BorderRadius.circular(12),
+        color: palette.surface,
+        border: Border.all(color: palette.hairline, width: 1),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// The header model (beta89, the "Telegram model"): three SEPARATE pills,
+/// never one combined pill — (1) the back button's own round glass
+/// circle, (2) the title's own centered glass pill, (3) the right-side
+/// action's own pill. NO-RIGHT-ACTION VARIANT (Aadil, Nov 24 16:26 IST,
+/// Telegram screenshot): when there is no trailing action the title pill
+/// STRETCHES to fill the remaining width to the right edge (like the
+/// "Mute" pill at the bottom of that screenshot) — no balancing spacer.
+/// The title pill may be a bit bigger than the circles; [subtitle]
+/// renders a small-caps line above the title (Discover results).
+class GlassHeaderRow extends StatelessWidget {
+  const GlassHeaderRow({
+    required this.title,
+    this.subtitle,
+    this.leading,
+    this.trailing,
+    this.buttonSize = 40,
+    this.titleHeight = 48,
+    super.key,
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget? leading;
+  final Widget? trailing;
+  final double buttonSize;
+  final double titleHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    final subtitle = this.subtitle;
+    return Row(
+      children: <Widget>[
+        leading ??
+            GlassBackButton(size: buttonSize),
+        const SizedBox(width: 10),
+        Expanded(
+          child: SizedBox(
+            height: titleHeight,
+            child: LiquidGlass(
+              borderRadius: BorderRadius.circular(999),
+              blurSigma: 12,
+              child: Center(
+                child: subtitle == null
+                    ? Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: AppType.semiBold,
+                          fontSize: 17,
+                          height: 1.2,
+                          color: palette.foreground,
+                        ),
+                      )
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Text(
+                            subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontFamily: AppType.semiBold,
+                              fontSize: 10,
+                              letterSpacing: 1.6,
+                              height: 1.2,
+                              color: palette.mutedText,
+                            ),
+                          ),
+                          const SizedBox(height: 1),
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontFamily: AppType.semiBold,
+                              fontSize: 16,
+                              height: 1.2,
+                              color: palette.foreground,
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            ),
+          ),
+        ),
+        // No trailing action → no balancing spacer: the title pill
+        // stretches to the right edge (Telegram "Mute" pill model).
+        if (trailing != null) ...[
+          const SizedBox(width: 10),
+          trailing!,
+        ],
+      ],
+    );
+  }
 }
 
 /// A full-width-able glass pill button: the frosted stadium button that
@@ -373,12 +554,12 @@ class GlassPillButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
         blurSigma: 12,
         tint: primary
-            ? LiquidGlass.gold.withValues(alpha: 0.22)
+            ? LiquidGlass.accentOf(context).withValues(alpha: 0.22)
             : destructive
                 ? error.withValues(alpha: 0.14)
                 : null,
         borderColor: primary
-            ? LiquidGlass.gold.withValues(alpha: 0.5)
+            ? LiquidGlass.accentOf(context).withValues(alpha: 0.5)
             : destructive
                 ? error.withValues(alpha: 0.5)
                 : null,
@@ -564,7 +745,8 @@ InputDecoration glassFieldDecoration(
         borderSide: BorderSide(color: color, width: width),
       );
   final error = Theme.of(context).colorScheme.error;
-  final hairline = LiquidGlass.gold.withValues(alpha: dark ? 0.28 : 0.35);
+  final hairline =
+      LiquidGlass.accentOf(context).withValues(alpha: dark ? 0.28 : 0.35);
   return InputDecoration(
     labelText: labelText,
     prefixIcon: prefixIcon,
@@ -577,9 +759,10 @@ InputDecoration glassFieldDecoration(
     contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
     border: border(hairline),
     enabledBorder: border(hairline),
-    focusedBorder: border(LiquidGlass.gold.withValues(alpha: 0.65), 1.5),
+    focusedBorder: border(LiquidGlass.accentOf(context).withValues(alpha: 0.65), 1.5),
     errorBorder: border(error),
     focusedErrorBorder: border(error, 1.5),
-    disabledBorder: border(LiquidGlass.gold.withValues(alpha: 0.18)),
+    disabledBorder:
+        border(LiquidGlass.accentOf(context).withValues(alpha: 0.18)),
   );
 }

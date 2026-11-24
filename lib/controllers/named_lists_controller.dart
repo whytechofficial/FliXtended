@@ -23,6 +23,12 @@ abstract class NamedListsStore {
     String description,
   );
   Future<void> deleteList(String id);
+
+  /// Sets a list's cover: [kind] is one of [NamedList.coverKindPoster],
+  /// [NamedList.coverKindPerson], [NamedList.coverKindCollage] or
+  /// [NamedList.coverKindFile], with [value] as the model documents, or
+  /// both null to go back to the default first-poster cover.
+  Future<void> setCover(String id, String? kind, String? value);
   Future<void> insertItem(String listId, NamedListItem item);
   Future<void> deleteItem(String listId, MediaKind kind, int tmdbId);
 
@@ -33,13 +39,16 @@ abstract class NamedListsStore {
 
   /// Sets a list's name, description and timestamp exactly, as sync-down
   /// does for the merged list. Unlike [renameList], this never stamps
-  /// the write time.
+  /// the write time. The cover rides along from the merged list, so a
+  /// cover picked on another device survives the sync-down.
   Future<void> updateListRow(
     String id,
     String name,
     String updatedAt,
-    String description,
-  );
+    String description, {
+    String? coverKind,
+    String? coverValue,
+  });
 }
 
 /// Named lists on disk, in their own database file so no migration ever
@@ -64,7 +73,7 @@ class SqfliteNamedListsStore implements NamedListsStore {
     final Directory directory = await getApplicationDocumentsDirectory();
     return openDatabase(
       '${directory.path}named_lists.db',
-      version: 2,
+      version: 3,
       onCreate: (db, _) async {
         await db.execute(
           'CREATE TABLE named_lists('
@@ -72,7 +81,9 @@ class SqfliteNamedListsStore implements NamedListsStore {
           'name TEXT NOT NULL, '
           'description TEXT NOT NULL DEFAULT \'\', '
           'created_at TEXT NOT NULL, '
-          'updated_at TEXT NOT NULL)',
+          'updated_at TEXT NOT NULL, '
+          'cover_kind TEXT, '
+          'cover_value TEXT)',
         );
         await db.execute(
           'CREATE TABLE named_list_items('
@@ -96,6 +107,16 @@ class SqfliteNamedListsStore implements NamedListsStore {
           await db.execute(
             'ALTER TABLE named_lists '
             "ADD COLUMN description TEXT NOT NULL DEFAULT ''",
+          );
+        }
+        // Beta89 lists carry no cover columns; they arrive null and the
+        // model reads that as the default first-poster cover.
+        if (oldVersion < 3) {
+          await db.execute(
+            'ALTER TABLE named_lists ADD COLUMN cover_kind TEXT',
+          );
+          await db.execute(
+            'ALTER TABLE named_lists ADD COLUMN cover_value TEXT',
           );
         }
       },
@@ -179,6 +200,23 @@ class SqfliteNamedListsStore implements NamedListsStore {
   }
 
   @override
+  Future<void> setCover(String id, String? kind, String? value) async {
+    final db = await database;
+    // A cover change rides the same timestamp a rename does, so a sync
+    // conflict over it resolves the same way: later wins.
+    await db.update(
+      'named_lists',
+      {
+        'cover_kind': kind,
+        'cover_value': value,
+        'updated_at': DateTime.now().toUtc().toString(),
+      },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  @override
   Future<void> insertFullList(NamedList list) async {
     final db = await database;
     await db.transaction((txn) async {
@@ -207,12 +245,20 @@ class SqfliteNamedListsStore implements NamedListsStore {
     String id,
     String name,
     String updatedAt,
-    String description,
-  ) async {
+    String description, {
+    String? coverKind,
+    String? coverValue,
+  }) async {
     final db = await database;
     await db.update(
       'named_lists',
-      {'name': name, 'updated_at': updatedAt, 'description': description},
+      {
+        'name': name,
+        'updated_at': updatedAt,
+        'description': description,
+        'cover_kind': coverKind,
+        'cover_value': coverValue,
+      },
       where: 'id = ?',
       whereArgs: [id],
     );

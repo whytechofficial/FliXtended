@@ -92,15 +92,32 @@ class _FakeStore implements NamedListsStore {
     String id,
     String name,
     String updatedAt,
-    String description,
-  ) async {
+    String description, {
+    String? coverKind,
+    String? coverValue,
+  }) async {
     final list = _lists[id];
     if (list != null) {
+      // Mirrors the real store: the merged row's cover (null when
+      // the merged list has the default cover) replaces the local one.
       _lists[id] = list.copyWith(
         name: name,
         description: description,
         updatedAt: updatedAt,
+        coverKind: coverKind,
+        coverValue: coverValue,
+        clearCover: coverKind == null,
       );
+    }
+  }
+
+  @override
+  Future<void> setCover(String id, String? kind, String? value) async {
+    final list = _lists[id];
+    if (list != null) {
+      _lists[id] = kind == null
+          ? list.copyWith(clearCover: true)
+          : list.copyWith(coverKind: kind, coverValue: value);
     }
   }
 }

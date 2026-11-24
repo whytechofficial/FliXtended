@@ -928,8 +928,7 @@ class _TopSearchRow extends StatelessWidget {
                                     ),
                                   )
                                 : PlaybackIcon(
-                                    PhosphorIcons.play(
-                                        PhosphorIconsStyle.fill),
+                                    PhosphorIcons.play(PhosphorIconsStyle.fill),
                                     size: 20,
                                     color: palette.foreground,
                                   ),
@@ -986,12 +985,14 @@ class _GenreTiles extends StatelessWidget {
                       SizedBox(
                         width: tile,
                         height: 52,
+                        // A true pill: stadium radius (half the height),
+                        // not a rounded rectangle (beta89 item 12).
                         child: GlassCard(
-                          borderRadius: BorderRadius.circular(AppRadii.card),
+                          borderRadius: BorderRadius.circular(999),
                           blur: false,
                           child: Material(
                             color: Colors.transparent,
-                            borderRadius: BorderRadius.circular(AppRadii.card),
+                            borderRadius: BorderRadius.circular(999),
                             clipBehavior: Clip.antiAlias,
                             child: InkWell(
                               onTap: () =>
@@ -1001,11 +1002,12 @@ class _GenreTiles extends StatelessWidget {
                                   horizontal: 14,
                                 ),
                                 child: Align(
-                                  alignment: AlignmentDirectional.centerStart,
+                                  alignment: Alignment.center,
                                   child: Text(
                                     genre.genreName ?? '',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
                                     style: AppType.cardTitle.copyWith(
                                       fontSize: 15,
                                       color: palette.foreground,

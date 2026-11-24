@@ -60,9 +60,9 @@ class MobileNavBar extends StatelessWidget {
                             height: 46,
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(999),
-                              color: LiquidGlass.gold.withValues(alpha: 0.22),
+                              color: LiquidGlass.accentOf(context).withValues(alpha: 0.22),
                               border: Border.all(
-                                color: LiquidGlass.gold
+                                color: LiquidGlass.accentOf(context)
                                     .withValues(alpha: 0.35),
                                 width: 1,
                               ),
@@ -213,8 +213,10 @@ class _NavItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     final (icon, selectedIcon, labelKey) = _look;
-    final color =
-        selected ? LiquidGlass.gold : palette.mutedText;
+    // The selected tab reads in ink, not the accent — the accent lives
+    // on the indicator pill behind it (beta86 test locks this; the
+    // design guide draws controls in ink). M3 must not recolour the tab.
+    final color = selected ? palette.foreground : palette.mutedText;
     return Semantics(
       button: true,
       selected: selected,

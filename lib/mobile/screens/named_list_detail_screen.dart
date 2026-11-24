@@ -7,6 +7,7 @@ import '../../catalog/media_item.dart';
 import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
 import '../../provider/named_lists_provider.dart';
+import '../widgets/named_list_cover_sheet.dart';
 import '../widgets/named_list_dialogs.dart';
 import '../widgets/page_kit.dart';
 import '../widgets/poster_card.dart';
@@ -14,7 +15,7 @@ import '../widgets/poster_grid.dart';
 
 /// One named list: its titles as posters, each with a remove button.
 /// Tapping a poster opens its details, as everywhere else; the list
-/// itself is renamed and deleted from the actions above.
+/// itself is renamed, deleted and given a new cover from the actions above.
 class NamedListDetailScreen extends StatelessWidget {
   const NamedListDetailScreen({required this.listId, super.key});
 
@@ -33,6 +34,12 @@ class NamedListDetailScreen extends StatelessWidget {
         actions: list == null
             ? null
             : <Widget>[
+                IconButton(
+                  tooltip: tr('change_cover'),
+                  color: palette.mutedText,
+                  icon: Icon(PhosphorIcons.image()),
+                  onPressed: () => showChangeCoverSheet(context, list),
+                ),
                 IconButton(
                   tooltip: tr('share_list'),
                   color: palette.mutedText,

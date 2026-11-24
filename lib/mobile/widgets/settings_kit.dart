@@ -36,7 +36,11 @@ class SettingsGroup extends StatelessWidget {
             style: AppType.kicker.copyWith(color: palette.mutedText),
           ),
         ),
-        GlassCard(
+        // Beta89: no glass on the big grouped cards — glass on a big
+        // grouped card loses the glassmorphic look, so the card is a plain
+        // surface with a hairline border and the glass moves to the
+        // header ([GlassHeaderRow]).
+        PlainGroupCard(
           borderRadius: BorderRadius.circular(AppRadii.card),
           child: Material(
             color: Colors.transparent,
@@ -98,7 +102,7 @@ class AppSwitch extends StatelessWidget {
               color: value ? accent : palette.idleFillStrong,
               border: Border.all(
                 color: value
-                    ? LiquidGlass.gold.withValues(alpha: 0.5)
+                    ? LiquidGlass.accentOf(context).withValues(alpha: 0.5)
                     : Colors.white.withValues(alpha: 0.08),
                 width: 1,
               ),
@@ -409,7 +413,7 @@ class SelectableRow extends StatelessWidget {
             ? Icon(
                 PhosphorIcons.check(PhosphorIconsStyle.bold),
                 size: 20,
-                color: LiquidGlass.gold,
+                color: LiquidGlass.accentOf(context),
               )
             : null,
       ),

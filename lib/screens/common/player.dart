@@ -493,7 +493,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
         // primary: with a dynamic (Material You) theme that primary can
         // come out light blue, which reads as a system control, not the
         // brand's timeline.
-        progressBarHandleColor: LiquidGlass.gold,
+        progressBarHandleColor: LiquidGlass.accentOf(context),
         controlBarColor: Colors.black.withValues(alpha: 0.48),
         muteIcon: PhosphorIcons.speakerSimpleSlash(),
         unMuteIcon: PhosphorIcons.speakerHigh(),
@@ -523,7 +523,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
         forwardSkipTimeInMilliseconds:
             Duration(seconds: widget.settings.defaultSeekDuration)
                 .inMilliseconds,
-        progressBarPlayedColor: LiquidGlass.gold,
+        progressBarPlayedColor: LiquidGlass.accentOf(context),
         progressBarBufferedColor: Colors.white38,
         skipForwardIcon: PhosphorIcons.arrowClockwise(),
         skipBackIcon: PhosphorIcons.arrowCounterClockwise(),

@@ -150,11 +150,11 @@ class PillButton extends StatelessWidget {
       blurSigma: 12,
       tint: primary
           ? (onArtwork
-              ? LiquidGlass.gold.withValues(alpha: 0.55)
-              : LiquidGlass.gold.withValues(alpha: 0.22))
+              ? LiquidGlass.accentOf(context).withValues(alpha: 0.55)
+              : LiquidGlass.accentOf(context).withValues(alpha: 0.22))
           : null,
       borderColor: primary
-          ? LiquidGlass.gold.withValues(alpha: onArtwork ? 0.6 : 0.5)
+          ? LiquidGlass.accentOf(context).withValues(alpha: onArtwork ? 0.6 : 0.5)
           : null,
       child: button,
     );

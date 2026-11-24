@@ -161,9 +161,14 @@ class PlayerExternalSubtitles {
                         'count': '${_availableExternalSubtitles.length}',
                       },
                     ),
+              // Beta89 item 22: the header model — the title centred in
+              // its own glass pill, sync and close each in their own
+              // light-tinted glass circle.
+              glassHeader: true,
               actions: [
                 if (_availableExternalSubtitles.isNotEmpty)
-                  IconButton(
+                  PlayerSheetGlassAction(
+                    icon: PhosphorIcons.arrowsClockwise(),
                     tooltip: tr('refresh'),
                     onPressed: _isLoadingExternalSubtitles
                         ? null
@@ -175,11 +180,11 @@ class PlayerExternalSubtitles {
                               movieMetadata,
                               tvMetadata,
                             ),
-                    icon: Icon(PhosphorIcons.arrowsClockwise()),
                   ),
-                IconButton(
+                PlayerSheetGlassAction(
+                  icon: PhosphorIcons.x(),
+                  tooltip: tr('close'),
                   onPressed: () => Navigator.pop(bottomSheetContext),
-                  icon: Icon(PhosphorIcons.x()),
                 ),
               ],
               footer: _selectedExternalSubtitles.isEmpty

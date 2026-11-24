@@ -276,7 +276,7 @@ class SegmentSwitch<T> extends StatelessWidget {
                         // chip (see GlassChip); here the fill itself is
                         // gold, so the label goes dark with it.
                         color: segment.value == selected
-                            ? LiquidGlass.gold
+                            ? LiquidGlass.accentOf(context)
                             : const Color(0x00000000),
                         borderRadius: BorderRadius.circular(AppRadii.chip - 2),
                       ),

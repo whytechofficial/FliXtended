@@ -11,7 +11,6 @@ import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
 import '../../mobile/my_list.dart';
 import '../../mobile/widgets/page_kit.dart';
-import '../../mobile/widgets/pill_button.dart';
 import '../../mobile/widgets/poster_grid.dart';
 import '../../mobile/widgets/skeletons.dart';
 import '../../provider/bookmark_provider.dart';
@@ -59,57 +58,40 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     final bookmarkProvider = Provider.of<BookmarkProvider>(context);
+    final gutter = AppSpace.gutter(context);
 
     return Scaffold(
       backgroundColor: palette.page,
-      appBar: widget.embedded
-          ? null
-          : PageAppBar(
-              title: tr('bookmarks'),
-              leading: Navigator.of(context).canPop()
-                  ? const GlassBackButton()
-                  : null,
-              actions: <Widget>[
-                GlassRoundButton(
-                  tooltip: tr('sync'),
-                  icon: PhosphorIcons.arrowsClockwise(),
-                  onPressed: _syncBookmarks,
-                ),
-              ],
-            ),
       body: SafeArea(
         bottom: false,
         child: Column(
           children: [
-            if (widget.embedded)
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  AppSpace.gutter(context),
-                  AppSpace.lg,
-                  AppSpace.gutter(context),
-                  AppSpace.md,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        tr('bookmarks'),
-                        style: AppType.scaled(context, AppType.pageTitle)
-                            .copyWith(color: palette.foreground),
-                      ),
-                    ),
-                    PillButton(
-                      label: tr('sync'),
-                      glass: true,
-                      icon: PhosphorIcons.arrowsClockwise(),
-                      onPressed: _syncBookmarks,
-                    ),
-                  ],
+            // Header model: back circle / "Bookmarks" title pill / sync
+            // circle, each its own pill. The circles are 40 dp (was 48)
+            // and the sync circle is a true circle, so there is clear
+            // breathing room down to the toggle below.
+            Padding(
+              padding: EdgeInsets.fromLTRB(gutter, AppSpace.sm, gutter, 0),
+              child: GlassHeaderRow(
+                title: tr('bookmarks'),
+                leading: widget.embedded || !Navigator.of(context).canPop()
+                    ? const SizedBox.square(dimension: 48)
+                    : const GlassBackButton(size: 40),
+                trailing: GlassRoundButton(
+                  tooltip: tr('sync'),
+                  icon: PhosphorIcons.arrowsClockwise(),
+                  size: 40,
+                  onPressed: _syncBookmarks,
                 ),
               ),
+            ),
+            // A little narrower than full width, and dropped down from
+            // the header so the two never read as glued together. The
+            // rail stays 52 dp tall: shorter would drop its segments
+            // under the 48 dp tap-target floor.
+            const SizedBox(height: AppSpace.md),
             Padding(
-              padding:
-                  EdgeInsets.symmetric(horizontal: AppSpace.gutter(context)),
+              padding: EdgeInsets.symmetric(horizontal: gutter + 16),
               child: SegmentSwitch<int>(
                 selected: _selectedKind,
                 onChanged: (value) => setState(() => _selectedKind = value),

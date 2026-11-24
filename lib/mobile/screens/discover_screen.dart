@@ -251,165 +251,213 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
     return Scaffold(
       backgroundColor: palette.page,
-      appBar: AppBar(
-        backgroundColor: palette.page,
-        surfaceTintColor: Colors.transparent,
-        title: Text(
-          tr('browse_with_filters'),
-          style: AppType.sectionHeader.copyWith(
-            fontFamily: AppType.bold,
-            color: palette.foreground,
-          ),
-        ),
-        actions: <Widget>[
-          AnimatedOpacity(
-            duration: const Duration(milliseconds: 160),
-            opacity: changed ? 1 : 0,
-            child: TextButton(
-              onPressed:
-                  changed ? () => _change((query) => query.clear()) : null,
-              style: TextButton.styleFrom(foregroundColor: palette.foreground),
-              child: Text(tr('clear_all')),
-            ),
-          ),
-          const SizedBox(width: 4),
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(56),
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 12),
-            child: SegmentSwitch<MediaKind>(
-              segments: <Segment<MediaKind>>[
-                Segment(
-                  MediaKind.movie,
-                  tr('movies'),
-                  icon: PhosphorIcons.filmSlate(),
-                ),
-                Segment(
-                  MediaKind.series,
-                  tr('series'),
-                  icon: PhosphorIcons.television(),
-                ),
-              ],
-              selected: _kind,
-              onChanged: _switchKind,
-            ),
-          ),
-        ),
-      ),
-      body: CustomScrollView(
-        // As a tab, pressing Discover again takes the choices to the top.
-        controller: MobileTabScope.maybeOf(context)
-            ?.scrollController(MobileTab.discover),
-        slivers: <Widget>[
-          if (active.isNotEmpty)
-            SliverPadding(
-              padding: const EdgeInsets.only(top: AppSpace.sm),
-              sliver: SliverToBoxAdapter(
-                child: _ActiveFilters(filters: active),
-              ),
-            ),
-          SliverPadding(
-            padding: const EdgeInsets.only(top: AppSpace.xl),
-            sliver: SliverList.list(
-              children: <Widget>[
-                _Section(
-                  title: tr('sort_by'),
-                  child: _SortGrid(
-                    selected: query.sort,
-                    onSelect: (index) => _change((query) => query.sort = index),
-                  ),
-                ),
-                _Section(
-                  title: tr('genres'),
-                  child: Wrap(
-                    spacing: AppSpace.sm,
-                    runSpacing: 0,
-                    children: <Widget>[
-                      for (final genre in query.genreOptions)
-                        TogglePill(
-                          label: tr(genre.label),
-                          selected: query.genres.contains(genre.value),
-                          onTap: () => _toggle(query.genres, genre.value),
-                        ),
-                    ],
-                  ),
-                ),
-                _Section(
-                  title: tr('country'),
-                  child: Wrap(
-                    spacing: AppSpace.sm,
-                    runSpacing: 0,
-                    children: <Widget>[
-                      for (final country in _countryChoices(query))
-                        TogglePill(
-                          label: _countryLabel(country),
-                          selected: query.countries.contains(country.code),
-                          onTap: () => _toggle(query.countries, country.code),
-                        ),
-                      _MorePill(
-                        label: tr('more_countries'),
-                        onTap: _searchCountries,
-                      ),
-                    ],
-                  ),
-                ),
-                _Section(
-                  title: tr('streaming_on'),
-                  child: _ServiceGrid(
-                    selected: query.providers,
-                    onToggle: (id) => _toggle(query.providers, id),
-                  ),
-                ),
-                _Section(
-                  title: tr('year'),
-                  padded: false,
-                  child: _YearRail(
-                    selected: query.year,
-                    onSelect: (year) => _change((query) => query.year = year),
-                  ),
-                ),
-                _Section(
-                  title: tr('minimum_ratings'),
-                  child: Wrap(
-                    spacing: AppSpace.sm,
-                    runSpacing: 0,
-                    children: <Widget>[
-                      for (final threshold in DiscoverQuery.ratingThresholds)
-                        TogglePill(
-                          label: threshold == 0
-                              ? tr('any')
-                              : _ratingsLabel(threshold),
-                          selected: query.minimumRatings == threshold,
-                          onTap: () => _change(
-                            (query) => query.minimumRatings = threshold,
+      body: SafeArea(
+        top: true,
+        bottom: false,
+        child: Column(
+          children: <Widget>[
+            // Header model: back circle / "Browse with filters" title pill
+            // / "Clear All" its own right-side pill (beta89 item 13).
+            // The Clear All pill stays laid out while hidden, so the title
+            // stays centred whether or not anything is chosen.
+            Padding(
+              padding: EdgeInsets.fromLTRB(gutter, AppSpace.sm, gutter, 0),
+              child: GlassHeaderRow(
+                title: tr('browse_with_filters'),
+                leading: Navigator.of(context).canPop()
+                    ? const GlassBackButton(size: 40)
+                    : const SizedBox.square(dimension: 48),
+                trailing: AnimatedOpacity(
+                  duration: const Duration(milliseconds: 160),
+                  opacity: changed ? 1 : 0,
+                  child: GlassChip(
+                    child: Material(
+                      color: Colors.transparent,
+                      borderRadius: BorderRadius.circular(999),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: changed
+                            ? () => _change((query) => query.clear())
+                            : null,
+                        // Full title-pill height, so the pill is a 48 dp
+                        // tap target when it is shown.
+                        child: SizedBox(
+                          height: 48,
+                          child: Center(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                              ),
+                              child: Text(
+                                tr('clear_all'),
+                                style: AppType.cardTitle.copyWith(
+                                  fontSize: 13,
+                                  color: palette.foreground,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
-                    ],
+                      ),
+                    ),
                   ),
                 ),
-                if (!movie)
-                  _Section(
-                    title: tr('tv_series_status'),
-                    child: Wrap(
-                      spacing: AppSpace.sm,
-                      runSpacing: 0,
+              ),
+            ),
+            // A little narrower than full width, and dropped down from
+            // the header so the two pills never crowd each other. The rail
+            // stays 52 dp tall: shorter would drop its segments under the
+            // 48 dp tap-target floor.
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                gutter + 16,
+                AppSpace.md,
+                gutter + 16,
+                AppSpace.md,
+              ),
+              child: SegmentSwitch<MediaKind>(
+                segments: <Segment<MediaKind>>[
+                  Segment(
+                    MediaKind.movie,
+                    tr('movies'),
+                    icon: PhosphorIcons.filmSlate(),
+                  ),
+                  Segment(
+                    MediaKind.series,
+                    tr('series'),
+                    icon: PhosphorIcons.television(),
+                  ),
+                ],
+                selected: _kind,
+                onChanged: _switchKind,
+              ),
+            ),
+            Expanded(
+              child: CustomScrollView(
+                // As a tab, pressing Discover again takes the choices to the top.
+                controller: MobileTabScope.maybeOf(context)
+                    ?.scrollController(MobileTab.discover),
+                slivers: <Widget>[
+                  if (active.isNotEmpty)
+                    SliverPadding(
+                      padding: const EdgeInsets.only(top: AppSpace.sm),
+                      sliver: SliverToBoxAdapter(
+                        child: _ActiveFilters(filters: active),
+                      ),
+                    ),
+                  SliverPadding(
+                    padding: const EdgeInsets.only(top: AppSpace.xl),
+                    sliver: SliverList.list(
                       children: <Widget>[
-                        for (var i = 0;
-                            i < DiscoverQuery.seriesStatuses.length;
-                            i++)
-                          TogglePill(
-                            label: tr(DiscoverQuery.seriesStatuses[i].label),
-                            selected: query.status == i,
-                            onTap: () => _change((query) => query.status = i),
+                        _Section(
+                          title: tr('sort_by'),
+                          child: _SortGrid(
+                            selected: query.sort,
+                            onSelect: (index) =>
+                                _change((query) => query.sort = index),
+                          ),
+                        ),
+                        _Section(
+                          title: tr('genres'),
+                          child: Wrap(
+                            spacing: AppSpace.sm,
+                            runSpacing: 0,
+                            children: <Widget>[
+                              for (final genre in query.genreOptions)
+                                TogglePill(
+                                  label: tr(genre.label),
+                                  selected: query.genres.contains(genre.value),
+                                  onTap: () =>
+                                      _toggle(query.genres, genre.value),
+                                ),
+                            ],
+                          ),
+                        ),
+                        _Section(
+                          title: tr('country'),
+                          child: Wrap(
+                            spacing: AppSpace.sm,
+                            runSpacing: 0,
+                            children: <Widget>[
+                              for (final country in _countryChoices(query))
+                                TogglePill(
+                                  label: _countryLabel(country),
+                                  selected:
+                                      query.countries.contains(country.code),
+                                  onTap: () =>
+                                      _toggle(query.countries, country.code),
+                                ),
+                              _MorePill(
+                                label: tr('more_countries'),
+                                onTap: _searchCountries,
+                              ),
+                            ],
+                          ),
+                        ),
+                        _Section(
+                          title: tr('streaming_on'),
+                          child: _ServiceGrid(
+                            selected: query.providers,
+                            onToggle: (id) => _toggle(query.providers, id),
+                          ),
+                        ),
+                        _Section(
+                          title: tr('year'),
+                          padded: false,
+                          child: _YearRail(
+                            selected: query.year,
+                            onSelect: (year) =>
+                                _change((query) => query.year = year),
+                          ),
+                        ),
+                        _Section(
+                          title: tr('minimum_ratings'),
+                          child: Wrap(
+                            spacing: AppSpace.sm,
+                            runSpacing: 0,
+                            children: <Widget>[
+                              for (final threshold
+                                  in DiscoverQuery.ratingThresholds)
+                                TogglePill(
+                                  label: threshold == 0
+                                      ? tr('any')
+                                      : _ratingsLabel(threshold),
+                                  selected: query.minimumRatings == threshold,
+                                  onTap: () => _change(
+                                    (query) => query.minimumRatings = threshold,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        if (!movie)
+                          _Section(
+                            title: tr('tv_series_status'),
+                            child: Wrap(
+                              spacing: AppSpace.sm,
+                              runSpacing: 0,
+                              children: <Widget>[
+                                for (var i = 0;
+                                    i < DiscoverQuery.seriesStatuses.length;
+                                    i++)
+                                  TogglePill(
+                                    label: tr(
+                                        DiscoverQuery.seriesStatuses[i].label),
+                                    selected: query.status == i,
+                                    onTap: () =>
+                                        _change((query) => query.status = i),
+                                  ),
+                              ],
+                            ),
                           ),
                       ],
                     ),
                   ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
       bottomNavigationBar: _ShowResultsBar(
         counting: !_counts.containsKey(url),
@@ -966,24 +1014,18 @@ class _ServiceGrid extends StatelessWidget {
 ///   no light variant of the asset, and re-inking it would kill the
 ///   feathers, so that wordmark is the one known weak spot.
 const _logoStyles = <String, _LogoStyle>{
-  'assets/images/netflix.png':
-      _LogoStyle(0.219, 0, 0.781, 1),
-  'assets/images/amazon_prime.png':
-      _LogoStyle(0.125, 0.125, 0.875, 0.875),
+  'assets/images/netflix.png': _LogoStyle(0.219, 0, 0.781, 1),
+  'assets/images/amazon_prime.png': _LogoStyle(0.125, 0.125, 0.875, 0.875),
   'assets/images/disney_plus.png':
       _LogoStyle(0.15, 0.29, 0.85, 0.69, _holeToWhite),
-  'assets/images/hulu.png':
-      _LogoStyle(0.125, 0, 0.875, 1),
+  'assets/images/hulu.png': _LogoStyle(0.125, 0, 0.875, 1),
   'assets/images/hbo_max.png':
       _LogoStyle(0.225, 0.325, 0.775, 0.675, _holeToWhite),
   'assets/images/apple_tv.png':
       _LogoStyle(0.08, 0.08, 0.92, 0.92, _blackToWhite),
-  'assets/images/peacock.png':
-      _LogoStyle(0.055, 0.12, 0.95, 0.88),
-  'assets/images/itunes.png':
-      _LogoStyle(0.083, 0.083, 0.917, 0.917),
-  'assets/images/youtube.png':
-      _LogoStyle(0.083, 0.188, 0.919, 0.813),
+  'assets/images/peacock.png': _LogoStyle(0.055, 0.12, 0.95, 0.88),
+  'assets/images/itunes.png': _LogoStyle(0.083, 0.083, 0.917, 0.917),
+  'assets/images/youtube.png': _LogoStyle(0.083, 0.188, 0.919, 0.813),
   'assets/images/paramount.png':
       _LogoStyle(0.016, 0.094, 0.982, 0.904, _inkToWhite),
 };
@@ -994,28 +1036,59 @@ const _logoStyles = <String, _LogoStyle>{
 /// premultiplied form of that white — so the anti-aliased edges stay
 /// clean instead of fringing.
 const _holeToWhite = ColorFilter.matrix(<double>[
-  0, 0, 0, -1, 255,
-  0, 0, 0, -1, 255,
-  0, 0, 0, -1, 255,
-  0, 0, 0, -1, 255,
+  0,
+  0,
+  0,
+  -1,
+  255,
+  0,
+  0,
+  0,
+  -1,
+  255,
+  0,
+  0,
+  0,
+  -1,
+  255,
+  0,
+  0,
+  0,
+  -1,
+  255,
 ]);
 
 /// A white mark out of a black mark on a white tile (Paramount+):
 /// each channel is 255 minus the pixel's brightness, again in
 /// premultiplied form.
 const _inkToWhite = ColorFilter.matrix(<double>[
-  -1 / 3, -1 / 3, -1 / 3, 0, 255,
-  -1 / 3, -1 / 3, -1 / 3, 0, 255,
-  -1 / 3, -1 / 3, -1 / 3, 0, 255,
-  -1 / 3, -1 / 3, -1 / 3, 0, 255,
+  -1 / 3,
+  -1 / 3,
+  -1 / 3,
+  0,
+  255,
+  -1 / 3,
+  -1 / 3,
+  -1 / 3,
+  0,
+  255,
+  -1 / 3,
+  -1 / 3,
+  -1 / 3,
+  0,
+  255,
+  -1 / 3,
+  -1 / 3,
+  -1 / 3,
+  0,
+  255,
 ]);
 
 /// A white mark out of a black mark on transparency (Apple TV+).
 const _blackToWhite = ColorFilter.mode(Colors.white, BlendMode.srcIn);
 
 class _LogoStyle {
-  const _LogoStyle(this.left, this.top, this.right, this.bottom,
-      [this.filter]);
+  const _LogoStyle(this.left, this.top, this.right, this.bottom, [this.filter]);
 
   /// The mark's box inside the square canvas, as fractions.
   final double left;
@@ -1170,7 +1243,7 @@ class _ServiceTile extends StatelessWidget {
                     width: 18,
                     height: 18,
                     decoration: BoxDecoration(
-                      color: LiquidGlass.gold,
+                      color: LiquidGlass.accentOf(context),
                       shape: BoxShape.circle,
                       border: Border.all(
                         color: palette.page,
@@ -1272,8 +1345,8 @@ class _ShowResultsBar extends StatelessWidget {
             child: LiquidGlass(
               borderRadius: BorderRadius.circular(999),
               blurSigma: 12,
-              tint: LiquidGlass.gold.withValues(alpha: 0.22),
-              borderColor: LiquidGlass.gold.withValues(alpha: 0.5),
+              tint: LiquidGlass.accentOf(context).withValues(alpha: 0.22),
+              borderColor: LiquidGlass.accentOf(context).withValues(alpha: 0.5),
               child: Material(
                 color: Colors.transparent,
                 borderRadius: BorderRadius.circular(999),

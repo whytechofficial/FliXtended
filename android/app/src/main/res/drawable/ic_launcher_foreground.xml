@@ -2,24 +2,24 @@
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
     <!-- FliXtended F — vector launcher foreground, charcoal+gold theme.
-         Three parallel bars, one slant (26.5 deg), scaled 0.74 about the
-         viewport centre (beta88 — the v5 F still rendered too big on the
-         home screen at beta87's 0.82). Left ends aligned on x=28.8,
-         right ends 77.7 / 64.4 / 46.6. Glass: soft corner light + a
+         Three parallel bars, one slant (26.5 deg), scaled 0.58 about the
+         viewport centre (beta89 — measured from Aadil's home screen:
+         the F was 0.73 of the disc vs FlixQuest's 0.57). Left ends
+         aligned on x=34.3, right ends 72.6 / 62.1 / 48.2. Glass: soft corner light + a
          sheen strip along the top edge of each bar. Solid fills only:
          VectorDrawable gradients need API 24+. -->
     <path android:fillColor="#FFFFFF" android:fillAlpha="0.07"
-        android:pathData="M14.0,14.0 L61.4,14.0 L14.0,61.4 Z"/>
+        android:pathData="M22.7,22.7 L59.8,22.7 L22.7,59.8 Z"/>
     <path android:fillColor="#E8C15A"
-        android:pathData="M28.8,47.3 L77.7,22.9 L77.7,30.4 L28.8,54.8 Z"/>
+        android:pathData="M34.3,48.8 L72.6,29.6 L72.6,35.5 L34.3,54.6 Z"/>
     <path android:fillColor="#D4AF37"
-        android:pathData="M28.8,62.2 L64.4,44.5 L64.4,51.9 L28.8,69.7 Z"/>
+        android:pathData="M34.3,60.4 L62.1,46.5 L62.1,52.4 L34.3,66.3 Z"/>
     <path android:fillColor="#B08A2E"
-        android:pathData="M28.8,74.1 L46.6,65.2 L46.6,78.6 L28.8,87.4 Z"/>
+        android:pathData="M34.3,69.8 L48.2,62.8 L48.2,73.3 L34.3,80.2 Z"/>
     <path android:fillColor="#FFFFFF" android:fillAlpha="0.28"
-        android:pathData="M30.3,48.5 L76.2,25.5 L76.2,27.4 L30.3,50.3 Z"/>
+        android:pathData="M35.4,49.6 L71.4,31.7 L71.4,33.1 L35.4,51.1 Z"/>
     <path android:fillColor="#FFFFFF" android:fillAlpha="0.18"
-        android:pathData="M30.3,63.3 L62.9,47.0 L62.9,48.9 L30.3,65.2 Z"/>
+        android:pathData="M35.4,61.3 L61.0,48.5 L61.0,50.0 L35.4,62.8 Z"/>
     <path android:fillColor="#FFFFFF" android:fillAlpha="0.12"
-        android:pathData="M30.3,75.2 L45.1,67.8 L45.1,69.7 L30.3,77.1 Z"/>
+        android:pathData="M35.4,70.6 L47.0,64.8 L47.0,66.3 L35.4,72.1 Z"/>
 </vector>

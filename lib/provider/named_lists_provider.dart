@@ -110,6 +110,17 @@ class NamedListsProvider extends ChangeNotifier {
     _refreshShared(id);
   }
 
+  /// Sets a list's cover (beta89 item 6): [kind] is one of the
+  /// [NamedList.coverKind*] constants, [value] the TMDB image path or
+  /// local file path it needs, or both null to go back to the default
+  /// first-poster cover. The change syncs and republishes like a rename.
+  Future<void> setCover(String id, {String? kind, String? value}) async {
+    await _store.setCover(id, kind, value);
+    await fetchLists();
+    _notifySync();
+    _refreshShared(id);
+  }
+
   Future<void> deleteList(String id) async {
     await _store.deleteList(id);
     await fetchLists();

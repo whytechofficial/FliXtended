@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -21,6 +23,12 @@ String listCountLabel(NamedList list) => list.items.length == 1
 
 /// A list's cover: its first title's poster, or a quiet panel with a list
 /// mark when the list is empty or the first title has no artwork.
+///
+/// A custom cover (beta89 item 6) wins over the default: a chosen poster
+/// or person photo from TMDB, a live 2x2 collage of the list's first four
+/// posters, or an image picked from the device gallery. The collage is
+/// composed by layout, not baked into a bitmap, so it always shows the
+/// list's current first four posters.
 class NamedListCover extends StatelessWidget {
   const NamedListCover({required this.list, super.key});
 
@@ -28,8 +36,39 @@ class NamedListCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = AppPalette.of(context);
     final first = list.items.isEmpty ? null : list.items.first;
+    final kind = list.coverKind;
+    if (kind == NamedList.coverKindCollage) {
+      return AspectRatio(
+        aspectRatio: PosterCard.aspectRatio,
+        child: NamedListCollage(list: list),
+      );
+    }
+    if (kind == NamedList.coverKindFile) {
+      final path = list.coverValue;
+      final file = path == null || path.isEmpty ? null : File(path);
+      if (file != null && file.existsSync()) {
+        return AspectRatio(
+          aspectRatio: PosterCard.aspectRatio,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadii.card),
+            child: Image.file(file, fit: BoxFit.cover),
+          ),
+        );
+      }
+      // The stored file is gone (gallery copy removed, reinstall): fall
+      // through to the default poster rather than a blank cover.
+    }
+    if (kind == NamedList.coverKindPoster && list.coverValue != null) {
+      return _PosterCover(list: list, posterPath: list.coverValue);
+    }
+    if (kind == NamedList.coverKindPerson && list.coverValue != null) {
+      return _PosterCover(
+        list: list,
+        posterPath: list.coverValue,
+        size: 'w185',
+      );
+    }
     return AspectRatio(
       aspectRatio: PosterCard.aspectRatio,
       child: first == null
@@ -39,32 +78,131 @@ class NamedListCover extends StatelessWidget {
               child: Center(
                 child: Icon(
                   PhosphorIcons.listDashes(),
-                  color: palette.mutedText,
+                  color: AppPalette.of(context).mutedText,
                   size: 28,
                 ),
               ),
             )
-          : ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadii.card),
-              child: LayoutBuilder(
-                builder: (context, constraints) => Stack(
-                  fit: StackFit.expand,
-                  children: <Widget>[
-                    MediaArt(
-                      item: first.toMediaItem(),
-                      path: first.posterPath,
-                      width: constraints.maxWidth,
-                    ),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        border: Border.all(color: palette.hairline, width: .5),
-                        borderRadius: BorderRadius.circular(AppRadii.card),
-                      ),
-                    ),
-                  ],
+          : _PosterCover(list: list, posterPath: first.posterPath),
+    );
+  }
+}
+
+/// One TMDB image path as a poster-shaped cover: a poster, or a person
+/// photo ([size] 'w185' for faces). Falls back to the list mark when the
+/// path is missing.
+class _PosterCover extends StatelessWidget {
+  const _PosterCover({
+    required this.list,
+    required this.posterPath,
+    this.size,
+  });
+
+  final NamedList list;
+  final String? posterPath;
+  final String? size;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    final path = posterPath;
+    final first = list.items.isEmpty ? null : list.items.first;
+    if (path == null || path.isEmpty || first == null) {
+      return AspectRatio(
+        aspectRatio: PosterCard.aspectRatio,
+        child: GlassCard(
+          borderRadius: BorderRadius.circular(AppRadii.card),
+          blur: false,
+          child: Center(
+            child: Icon(
+              PhosphorIcons.listDashes(),
+              color: palette.mutedText,
+              size: 28,
+            ),
+          ),
+        ),
+      );
+    }
+    return AspectRatio(
+      aspectRatio: PosterCard.aspectRatio,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        child: LayoutBuilder(
+          builder: (context, constraints) => Stack(
+            fit: StackFit.expand,
+            children: <Widget>[
+              MediaArt(
+                item: first.toMediaItem(),
+                path: path,
+                width: constraints.maxWidth,
+                size: size,
+              ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border.all(color: palette.hairline, width: .5),
+                  borderRadius: BorderRadius.circular(AppRadii.card),
                 ),
               ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The list's first four posters as a 2x2 grid, composed live by layout
+/// (beta89 item 6b): no bitmap is baked, so removing or reordering titles
+/// changes the cover on its own. Fewer than four posters leaves the rest
+/// of the grid a quiet panel.
+class NamedListCollage extends StatelessWidget {
+  const NamedListCollage({required this.list, super.key});
+
+  final NamedList list;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    final posters = list.items
+        .map((item) => item.posterPath)
+        .whereType<String>()
+        .where((path) => path.isNotEmpty)
+        .take(4)
+        .toList(growable: false);
+    final first = list.items.isEmpty ? null : list.items.first;
+    Widget quadrant(int index) {
+      if (index >= posters.length || first == null) {
+        return ColoredBox(color: palette.raisedSurface);
+      }
+      return MediaArt(
+        item: first.toMediaItem(),
+        path: posters[index],
+        width: 120,
+      );
+    }
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppRadii.card),
+      child: Column(
+        children: <Widget>[
+          Expanded(
+            child: Row(
+              children: <Widget>[
+                Expanded(child: quadrant(0)),
+                Expanded(child: quadrant(1)),
+              ],
             ),
+          ),
+          Expanded(
+            child: Row(
+              children: <Widget>[
+                Expanded(child: quadrant(2)),
+                Expanded(child: quadrant(3)),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

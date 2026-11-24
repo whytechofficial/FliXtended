@@ -938,8 +938,8 @@ class _RecapStyleChip extends StatelessWidget {
     return GlassCard(
       borderRadius: BorderRadius.circular(8),
       blur: false,
-      tint: selected ? LiquidGlass.gold.withValues(alpha: 0.22) : null,
-      borderColor: selected ? LiquidGlass.gold.withValues(alpha: 0.5) : null,
+      tint: selected ? LiquidGlass.accentOf(context).withValues(alpha: 0.22) : null,
+      borderColor: selected ? LiquidGlass.accentOf(context).withValues(alpha: 0.5) : null,
       child: Material(
         color: Colors.transparent,
         borderRadius: BorderRadius.circular(8),
@@ -966,7 +966,7 @@ class _RecapStyleChip extends StatelessWidget {
                 Text(
                   label,
                   style: TextStyle(
-                    color: selected ? LiquidGlass.gold : palette.foreground,
+                    color: selected ? LiquidGlass.accentOf(context) : palette.foreground,
                     fontFamily: 'FigtreeSB',
                   ),
                 ),
@@ -975,7 +975,7 @@ class _RecapStyleChip extends StatelessWidget {
                   Icon(
                     PhosphorIcons.checkCircle(),
                     size: 17,
-                    color: LiquidGlass.gold,
+                    color: LiquidGlass.accentOf(context),
                   ),
                 ],
               ],
@@ -1320,7 +1320,7 @@ class _HeroCard extends StatelessWidget {
         // The hero keeps its raised gradient (its text contrast is tuned
         // to it), but the gold hairline ties it into the glass language.
         border: Border.all(
-          color: LiquidGlass.gold.withValues(alpha: 0.28),
+          color: LiquidGlass.accentOf(context).withValues(alpha: 0.28),
         ),
       ),
       child: Stack(

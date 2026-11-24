@@ -233,7 +233,7 @@ class DetailsCircleAction extends StatelessWidget {
     final color = onPressed == null
         ? palette.mutedText
         : active
-            ? LiquidGlass.gold
+            ? LiquidGlass.accentOf(context)
             : palette.foreground;
     return SizedBox.square(
       dimension: 48,
@@ -245,9 +245,9 @@ class DetailsCircleAction extends StatelessWidget {
             child: LiquidGlass(
               borderRadius: BorderRadius.circular(999),
               blurSigma: 12,
-              tint: active ? LiquidGlass.gold.withValues(alpha: 0.22) : null,
+              tint: active ? LiquidGlass.accentOf(context).withValues(alpha: 0.22) : null,
               borderColor: active
-                  ? LiquidGlass.gold.withValues(alpha: 0.6)
+                  ? LiquidGlass.accentOf(context).withValues(alpha: 0.6)
                   : null,
               child: const SizedBox.expand(),
             ),

@@ -2,14 +2,14 @@
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
     <!-- FliXtended F — clean vector for themed (monochrome) icons.
-         Three parallel bars, one slant (26.5 deg), scaled 0.74 about the
-         viewport centre (beta88). Left ends aligned on x=28.8, right
-         ends 77.7 / 64.4 / 46.6. The system tints this shape with the
+         Three parallel bars, one slant (26.5 deg), scaled 0.58 about the
+         viewport centre (beta89). Left ends aligned on x=34.3, right
+         ends 72.6 / 62.1 / 48.2. The system tints this shape with the
          theme color. -->
     <path android:fillColor="#000000"
-        android:pathData="M28.8,47.3 L77.7,22.9 L77.7,30.4 L28.8,54.8 Z"/>
+        android:pathData="M34.3,48.8 L72.6,29.6 L72.6,35.5 L34.3,54.6 Z"/>
     <path android:fillColor="#000000"
-        android:pathData="M28.8,62.2 L64.4,44.5 L64.4,51.9 L28.8,69.7 Z"/>
+        android:pathData="M34.3,60.4 L62.1,46.5 L62.1,52.4 L34.3,66.3 Z"/>
     <path android:fillColor="#000000"
-        android:pathData="M28.8,74.1 L46.6,65.2 L46.6,78.6 L28.8,87.4 Z"/>
+        android:pathData="M34.3,69.8 L48.2,62.8 L48.2,73.3 L34.3,80.2 Z"/>
 </vector>

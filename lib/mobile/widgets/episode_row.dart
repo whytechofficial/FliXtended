@@ -10,6 +10,7 @@ import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
 import '../../design/skeleton.dart';
 import '../../models/tv.dart';
+import '../../widgets/liquid_glass.dart';
 import '../../widgets/playback_action.dart';
 import 'media_art.dart';
 import 'page_kit.dart';
@@ -85,7 +86,7 @@ class EpisodeRow extends StatelessWidget {
         padding: EdgeInsetsDirectional.fromSTEB(
           gutter,
           AppSpace.md,
-          downloadable ? gutter - AppSpace.sm : gutter,
+          gutter,
           AppSpace.md,
         ),
         child: Column(
@@ -178,11 +179,16 @@ class EpisodeRow extends StatelessWidget {
                   ),
                 ),
                 if (downloadable)
-                  IconButton(
+                  // A glassmorphic circle behind the download icon, like
+                  // the other round glass actions (beta89 item 18). The
+                  // visual circle is 40 dp; GlassRoundButton keeps the
+                  // 48 dp tap floor itself.
+                  GlassRoundButton(
                     tooltip: tr('download_episode'),
-                    color: palette.foreground,
+                    icon: PhosphorIcons.downloadSimple(),
+                    size: 40,
+                    iconSize: 20,
                     onPressed: busy ? null : onDownload,
-                    icon: Icon(PhosphorIcons.downloadSimple(), size: 22),
                   ),
               ],
             ),

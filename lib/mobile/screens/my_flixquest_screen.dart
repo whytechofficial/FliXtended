@@ -355,13 +355,102 @@ class _MyFlixQuestScreenState extends State<MyFlixQuestScreen> {
   }
 
   Future<void> _confirmSignOut() async {
-    final confirmed = await showGlassConfirmDialog(
-      context,
-      icon: PhosphorIcons.signOut(),
-      title: tr('sign_out'),
-      message: tr('want_to_sign_out'),
-      confirmLabel: tr('sign_out'),
-      destructive: true,
+    // Centred, with the exit icon and the "Sign out" title in one row:
+    // the shared glass confirm dialog lays the icon above a left-aligned
+    // title with a big gap between them, and this dialog is the one place
+    // that gap was called out (beta89 item 7), so it carries its own
+    // centred copy of the same glass dialog + glass pills.
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        final palette = AppPalette.of(dialogContext);
+        final colors = Theme.of(dialogContext).colorScheme;
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 28),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadii.hero),
+          ),
+          child: GlassCard(
+            borderRadius: BorderRadius.circular(AppRadii.hero),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.xl,
+                  AppSpace.xxl,
+                  AppSpace.xl,
+                  AppSpace.xl,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: <Widget>[
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        SizedBox.square(
+                          dimension: 44,
+                          child: LiquidGlass(
+                            borderRadius: BorderRadius.circular(999),
+                            blur: false,
+                            tint: colors.error.withValues(alpha: .12),
+                            child: Center(
+                              child: Icon(
+                                PhosphorIcons.signOut(),
+                                size: 22,
+                                color: colors.error,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpace.md),
+                        Flexible(
+                          child: Text(
+                            tr('sign_out'),
+                            textAlign: TextAlign.center,
+                            style: AppType.sectionHeader.copyWith(
+                              fontFamily: AppType.bold,
+                              color: palette.foreground,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpace.sm),
+                    Text(
+                      tr('want_to_sign_out'),
+                      textAlign: TextAlign.center,
+                      style: AppType.body.copyWith(color: palette.mutedText),
+                    ),
+                    const SizedBox(height: AppSpace.xxl),
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: GlassPillButton(
+                            label: tr('cancel'),
+                            onPressed: () =>
+                                Navigator.pop(dialogContext, false),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpace.md),
+                        Expanded(
+                          child: GlassPillButton(
+                            label: tr('sign_out'),
+                            destructive: true,
+                            onPressed: () => Navigator.pop(dialogContext, true),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
     if (confirmed != true || !mounted) return;
     final analytics = context.read<SettingsProvider>().analytics;

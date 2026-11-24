@@ -2004,6 +2004,14 @@ abstract class  LocaleKeys {
   static const add_to_list = 'add_to_list';
   static const removed_from_list = 'removed_from_list';
   static const top_10_regional_movies = 'top_10_regional_movies';
+  static const change_cover = 'change_cover';
+  static const cover_suggested = 'cover_suggested';
+  static const cover_posters = 'cover_posters';
+  static const cover_collage = 'cover_collage';
+  static const cover_collage_desc = 'cover_collage_desc';
+  static const cover_from_gallery = 'cover_from_gallery';
+  static const cover_default = 'cover_default';
+  static const cover_pick_failed = 'cover_pick_failed';
   static const top_10_regional_series = 'top_10_regional_series';
   static const download_choose_audio_description = 'download_choose_audio_description';
   static const all_countries = 'all_countries';

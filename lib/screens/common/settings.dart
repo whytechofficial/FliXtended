@@ -133,280 +133,307 @@ class _SettingsState extends State<Settings> {
 
     return Scaffold(
       backgroundColor: palette.page,
-      appBar: PageAppBar(
-        title: tr('settings'),
-        leading:
-            Navigator.of(context).canPop() ? const GlassBackButton() : null,
-      ),
-      body: AppResponsiveContent(
-        padding: EdgeInsets.zero,
-        maxWidth: 760,
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            AppSpace.gutter(context),
-            AppSpace.sm,
-            AppSpace.gutter(context),
-            AppSpace.xxxl + MediaQuery.paddingOf(context).bottom,
-          ),
-          children: [
-            const SizedBox(height: 12),
-            SettingsGroup(
-              title: tr('appearance'),
-              children: [
-                ChoiceRow<String>(
-                  icon: PhosphorIcons.moon(),
-                  label: tr('theme_mode'),
-                  value: settingsValues.appTheme,
-                  options: {
-                    'system': tr('system_default'),
-                    'light': tr('light'),
-                    'dark': tr('dark'),
-                    'amoled': tr('amoled'),
-                  },
-                  onChanged: (value) =>
-                      setState(() => settingsValues.appTheme = value),
-                ),
-                ChoiceRow<AppMode>(
-                  icon: PhosphorIcons.monitor(),
-                  label: tr('app_mode'),
-                  subtitle: tr('app_mode_description'),
-                  value: settingsValues.appMode,
-                  options: {
-                    AppMode.automatic: tr('automatic'),
-                    AppMode.television: tr('app_mode_tv'),
-                    AppMode.mobile: tr('app_mode_mobile'),
-                  },
-                  onChanged: (value) => settingsValues.appMode = value,
-                ),
-                SwitchRow(
-                  value: appDependencies.ambientModeEnabled,
-                  icon: PhosphorIcons.imageSquare(),
-                  label: tr('ambient_mode'),
-                  subtitle: tr('ambient_mode_description'),
-                  onChanged: (value) {
-                    appDependencies.ambientModeEnabled = value;
-                  },
-                ),
-                if (occasionalCatalog.enabled)
-                  SwitchRow(
-                    value: appDependencies.occasionalThemeEnabled,
-                    icon: PhosphorIcons.sparkle(),
-                    label: tr('seasonal_themes'),
-                    subtitle: tr('seasonal_themes_description'),
-                    onChanged: (value) {
-                      appDependencies.occasionalThemeEnabled = value;
-                    },
-                  ),
-                if (occasionalCatalog.enabled &&
-                    appDependencies.occasionalThemeEnabled &&
-                    occasionalCatalog.allowUserSelection &&
-                    occasionalThemes.isNotEmpty)
-                  _OccasionalThemeChoiceTile(
-                    provider: appDependencies,
-                  ),
-                if (occasionalCatalog.enabled &&
-                    appDependencies.occasionalThemeEnabled &&
-                    occasionalCatalog.effectsEnabled &&
-                    occasionalCatalog.allowUserEffectsToggle)
-                  SwitchRow(
-                    value: appDependencies.occasionalEffectsEnabled,
-                    icon: PhosphorIcons.confetti(),
-                    label: tr('seasonal_effects'),
-                    subtitle: tr('seasonal_effects_description'),
-                    onChanged: (value) {
-                      appDependencies.occasionalEffectsEnabled = value;
-                    },
-                  ),
-                ListRow(
-                  icon: PhosphorIcons.play(),
-                  label: tr('player_settings'),
-                  onTap: () {
-                    Navigator.push(context,
-                        MaterialPageRoute(builder: ((context) {
-                      return const PlayerSettings();
-                    })));
-                  },
-                ),
-                if (!isBelow33)
-                  SwitchRow(
-                    subtitle: tr('android_12'),
-                    value: settingsValues.isMaterial3Enabled,
-                    icon: PhosphorIcons.palette(),
-                    label: tr('material_theming'),
-                    onChanged: (bool value) {
-                      setState(() {
-                        settingsValues.isMaterial3Enabled = value;
-                      });
-                    },
-                  ),
-              ],
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: <Widget>[
+            // Header model: back circle / "Settings" title pill. The glass
+            // lives here now, not on the grouped section cards below
+            // (beta89 item 9).
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                AppSpace.gutter(context),
+                AppSpace.sm,
+                AppSpace.gutter(context),
+                0,
+              ),
+              child: GlassHeaderRow(
+                title: tr('settings'),
+                leading: Navigator.of(context).canPop()
+                    ? const GlassBackButton(size: 40)
+                    : const SizedBox.square(dimension: 48),
+              ),
             ),
-            const SizedBox(height: 24),
-            SettingsGroup(
-              title: tr('content_preferences'),
-              children: [
-                ChoiceRow<String>(
-                  icon: PhosphorIcons.image(),
-                  label: tr('image_quality'),
-                  value: settingsValues.imageQuality,
-                  options: {
-                    'original/': tr('high'),
-                    'w600_and_h900_bestv2/': tr('medium'),
-                    'w500/': tr('low'),
-                  },
-                  onChanged: (value) =>
-                      setState(() => settingsValues.imageQuality = value),
-                ),
-                ChoiceRow<DefaultHome>(
-                  icon: PhosphorIcons.deviceMobile(),
-                  label: tr('default_home_screen'),
-                  value: settingsValues.defaultHome,
-                  options: {
-                    DefaultHome.home: tr('home'),
-                    DefaultHome.homeMovies: tr('home_movies'),
-                    DefaultHome.homeSeries: tr('home_series'),
-                    DefaultHome.search: tr('search'),
-                    DefaultHome.mine: tr('my_flixquest'),
-                  },
-                  onChanged: (value) =>
-                      setState(() => settingsValues.defaultHome = value),
-                ),
-                ListRow(
-                  onTap: (() {
-                    Navigator.push(context,
-                        MaterialPageRoute(builder: ((context) {
-                      return const AppLanguageChoose();
-                    })));
-                  }),
-                  icon: PhosphorIcons.translate(),
-                  label: tr('app_language'),
-                  showsNext: true,
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (languageFlag != null) ...[
-                        LanguageFlag(languageFlag!),
-                        const SizedBox(width: AppSpace.sm),
-                      ],
-                      Text(
-                        languageName ?? settingsValues.appLanguage,
-                        style: AppType.body.copyWith(color: palette.mutedText),
-                      ),
-                    ],
+            Expanded(
+              child: AppResponsiveContent(
+                padding: EdgeInsets.zero,
+                maxWidth: 760,
+                child: ListView(
+                  padding: EdgeInsets.fromLTRB(
+                    AppSpace.gutter(context),
+                    AppSpace.sm,
+                    AppSpace.gutter(context),
+                    AppSpace.xxxl + MediaQuery.paddingOf(context).bottom,
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 24),
-            SettingsGroup(
-              title: tr('storage'),
-              children: [
-                ListRow(
-                  icon: PhosphorIcons.eraser(),
-                  label: tr('clear_cache'),
-                  showsNext: false,
-                  trailing: PillButton(
-                      label: tr('clear'),
-                      glass: true,
-                      icon: PhosphorIcons.eraser(),
-                      onPressed: () async {
-                        await clearCache().then((value) {
-                          if (!context.mounted) {
-                            return;
-                          }
-                          GlobalMethods.showCustomScaffoldMessage(
-                              SnackBar(
-                                  duration: const Duration(
-                                      seconds: 1, milliseconds: 500),
-                                  content: Text(value
-                                      ? tr('cleared_cache')
-                                      : tr('cache_doesnt_exist'))),
-                              context);
-                        });
-                        await clearTempCache().then((value) {
-                          if (!context.mounted) {
-                            return;
-                          }
-                          GlobalMethods.showCustomScaffoldMessage(
-                              SnackBar(
-                                  duration: const Duration(
-                                      seconds: 1, milliseconds: 500),
-                                  content: Text(value
-                                      ? tr('cleared_cache')
-                                      : tr('cache_doesnt_exist'))),
-                              context);
-                        });
-                      }),
-                ),
-              ],
-            ),
-            const SizedBox(height: 24),
-            SettingsGroup(
-              title: tr('custom_color'),
-              children: [
-                SizedBox(
-                  width: double.infinity,
-                  height: 68,
-                  child: ListView(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    scrollDirection: Axis.horizontal,
-                    children: [
-                      ...appColors
-                          .appColors(isDarkResolvedThemeMode(
-                              settingsValues.resolvedAppTheme(
-                                  MediaQuery.platformBrightnessOf(context))))
-                          .map((AppColor appColor) => _paletteSwatch(
-                                color: appColor.cs.primary,
-                                onColor: appColor.cs.onPrimary,
-                                selected: settingsValues.appColorIndex ==
-                                    appColor.index,
-                                onTap: () {
-                                  final selected =
-                                      settingsValues.appColorIndex ==
-                                          appColor.index;
-                                  setState(() {
-                                    settingsValues.appColorIndex = selected
-                                        ? AppColor.defaultIndex
-                                        : appColor.index;
-                                  });
-                                },
-                              )),
-                      if (settingsValues.customAppColor > 0)
-                        _paletteSwatch(
-                          color: Color(settingsValues.customAppColor),
-                          onColor: ThemeData.estimateBrightnessForColor(
-                                      Color(settingsValues.customAppColor)) ==
-                                  Brightness.dark
-                              ? Colors.white
-                              : Colors.black,
-                          selected: settingsValues.appColorIndex ==
-                              AppColor.customIndex,
-                          onTap: () {
-                            final selected = settingsValues.appColorIndex ==
-                                AppColor.customIndex;
-                            setState(() {
-                              settingsValues.appColorIndex = selected
-                                  ? AppColor.defaultIndex
-                                  : AppColor.customIndex;
-                            });
+                  children: [
+                    const SizedBox(height: 12),
+                    SettingsGroup(
+                      title: tr('appearance'),
+                      children: [
+                        ChoiceRow<String>(
+                          icon: PhosphorIcons.moon(),
+                          label: tr('theme_mode'),
+                          value: settingsValues.appTheme,
+                          options: {
+                            'system': tr('system_default'),
+                            'light': tr('light'),
+                            'dark': tr('dark'),
+                            'amoled': tr('amoled'),
+                          },
+                          onChanged: (value) =>
+                              setState(() => settingsValues.appTheme = value),
+                        ),
+                        ChoiceRow<AppMode>(
+                          icon: PhosphorIcons.monitor(),
+                          label: tr('app_mode'),
+                          subtitle: tr('app_mode_description'),
+                          value: settingsValues.appMode,
+                          options: {
+                            AppMode.automatic: tr('automatic'),
+                            AppMode.television: tr('app_mode_tv'),
+                            AppMode.mobile: tr('app_mode_mobile'),
+                          },
+                          onChanged: (value) => settingsValues.appMode = value,
+                        ),
+                        SwitchRow(
+                          value: appDependencies.ambientModeEnabled,
+                          icon: PhosphorIcons.imageSquare(),
+                          label: tr('ambient_mode'),
+                          subtitle: tr('ambient_mode_description'),
+                          onChanged: (value) {
+                            appDependencies.ambientModeEnabled = value;
                           },
                         ),
-                      _paletteSwatch(
-                        color: palette.idleFill,
-                        onColor: palette.foreground,
-                        selected: false,
-                        margin: EdgeInsets.zero,
-                        iconOverride: Icon(
-                          PhosphorIcons.plus(),
-                          color: palette.foreground,
+                        if (occasionalCatalog.enabled)
+                          SwitchRow(
+                            value: appDependencies.occasionalThemeEnabled,
+                            icon: PhosphorIcons.sparkle(),
+                            label: tr('seasonal_themes'),
+                            subtitle: tr('seasonal_themes_description'),
+                            onChanged: (value) {
+                              appDependencies.occasionalThemeEnabled = value;
+                            },
+                          ),
+                        if (occasionalCatalog.enabled &&
+                            appDependencies.occasionalThemeEnabled &&
+                            occasionalCatalog.allowUserSelection &&
+                            occasionalThemes.isNotEmpty)
+                          _OccasionalThemeChoiceTile(
+                            provider: appDependencies,
+                          ),
+                        if (occasionalCatalog.enabled &&
+                            appDependencies.occasionalThemeEnabled &&
+                            occasionalCatalog.effectsEnabled &&
+                            occasionalCatalog.allowUserEffectsToggle)
+                          SwitchRow(
+                            value: appDependencies.occasionalEffectsEnabled,
+                            icon: PhosphorIcons.confetti(),
+                            label: tr('seasonal_effects'),
+                            subtitle: tr('seasonal_effects_description'),
+                            onChanged: (value) {
+                              appDependencies.occasionalEffectsEnabled = value;
+                            },
+                          ),
+                        ListRow(
+                          icon: PhosphorIcons.play(),
+                          label: tr('player_settings'),
+                          onTap: () {
+                            Navigator.push(context,
+                                MaterialPageRoute(builder: ((context) {
+                              return const PlayerSettings();
+                            })));
+                          },
                         ),
-                        onTap: () => _pickCustomColor(settingsValues),
-                      ),
-                    ],
-                  ),
+                        if (!isBelow33)
+                          SwitchRow(
+                            subtitle: tr('android_12'),
+                            value: settingsValues.isMaterial3Enabled,
+                            icon: PhosphorIcons.palette(),
+                            label: tr('material_theming'),
+                            onChanged: (bool value) {
+                              setState(() {
+                                settingsValues.isMaterial3Enabled = value;
+                              });
+                            },
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                    SettingsGroup(
+                      title: tr('content_preferences'),
+                      children: [
+                        ChoiceRow<String>(
+                          icon: PhosphorIcons.image(),
+                          label: tr('image_quality'),
+                          value: settingsValues.imageQuality,
+                          options: {
+                            'original/': tr('high'),
+                            'w600_and_h900_bestv2/': tr('medium'),
+                            'w500/': tr('low'),
+                          },
+                          onChanged: (value) => setState(
+                              () => settingsValues.imageQuality = value),
+                        ),
+                        ChoiceRow<DefaultHome>(
+                          icon: PhosphorIcons.deviceMobile(),
+                          label: tr('default_home_screen'),
+                          value: settingsValues.defaultHome,
+                          options: {
+                            DefaultHome.home: tr('home'),
+                            DefaultHome.homeMovies: tr('home_movies'),
+                            DefaultHome.homeSeries: tr('home_series'),
+                            DefaultHome.search: tr('search'),
+                            DefaultHome.mine: tr('my_flixquest'),
+                          },
+                          onChanged: (value) => setState(
+                              () => settingsValues.defaultHome = value),
+                        ),
+                        ListRow(
+                          onTap: (() {
+                            Navigator.push(context,
+                                MaterialPageRoute(builder: ((context) {
+                              return const AppLanguageChoose();
+                            })));
+                          }),
+                          icon: PhosphorIcons.translate(),
+                          label: tr('app_language'),
+                          showsNext: true,
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (languageFlag != null) ...[
+                                LanguageFlag(languageFlag!),
+                                const SizedBox(width: AppSpace.sm),
+                              ],
+                              Text(
+                                languageName ?? settingsValues.appLanguage,
+                                style: AppType.body
+                                    .copyWith(color: palette.mutedText),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                    SettingsGroup(
+                      title: tr('storage'),
+                      children: [
+                        ListRow(
+                          icon: PhosphorIcons.eraser(),
+                          label: tr('clear_cache'),
+                          showsNext: false,
+                          trailing: PillButton(
+                              label: tr('clear'),
+                              glass: true,
+                              icon: PhosphorIcons.eraser(),
+                              onPressed: () async {
+                                await clearCache().then((value) {
+                                  if (!context.mounted) {
+                                    return;
+                                  }
+                                  GlobalMethods.showCustomScaffoldMessage(
+                                      SnackBar(
+                                          duration: const Duration(
+                                              seconds: 1, milliseconds: 500),
+                                          content: Text(value
+                                              ? tr('cleared_cache')
+                                              : tr('cache_doesnt_exist'))),
+                                      context);
+                                });
+                                await clearTempCache().then((value) {
+                                  if (!context.mounted) {
+                                    return;
+                                  }
+                                  GlobalMethods.showCustomScaffoldMessage(
+                                      SnackBar(
+                                          duration: const Duration(
+                                              seconds: 1, milliseconds: 500),
+                                          content: Text(value
+                                              ? tr('cleared_cache')
+                                              : tr('cache_doesnt_exist'))),
+                                      context);
+                                });
+                              }),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                    SettingsGroup(
+                      title: tr('custom_color'),
+                      children: [
+                        SizedBox(
+                          width: double.infinity,
+                          height: 68,
+                          child: ListView(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 8),
+                            scrollDirection: Axis.horizontal,
+                            children: [
+                              ...appColors
+                                  .appColors(isDarkResolvedThemeMode(
+                                      settingsValues.resolvedAppTheme(
+                                          MediaQuery.platformBrightnessOf(
+                                              context))))
+                                  .map((AppColor appColor) => _paletteSwatch(
+                                        color: appColor.cs.primary,
+                                        onColor: appColor.cs.onPrimary,
+                                        selected:
+                                            settingsValues.appColorIndex ==
+                                                appColor.index,
+                                        onTap: () {
+                                          final selected =
+                                              settingsValues.appColorIndex ==
+                                                  appColor.index;
+                                          setState(() {
+                                            settingsValues.appColorIndex =
+                                                selected
+                                                    ? AppColor.defaultIndex
+                                                    : appColor.index;
+                                          });
+                                        },
+                                      )),
+                              if (settingsValues.customAppColor > 0)
+                                _paletteSwatch(
+                                  color: Color(settingsValues.customAppColor),
+                                  onColor: ThemeData.estimateBrightnessForColor(
+                                              Color(settingsValues
+                                                  .customAppColor)) ==
+                                          Brightness.dark
+                                      ? Colors.white
+                                      : Colors.black,
+                                  selected: settingsValues.appColorIndex ==
+                                      AppColor.customIndex,
+                                  onTap: () {
+                                    final selected =
+                                        settingsValues.appColorIndex ==
+                                            AppColor.customIndex;
+                                    setState(() {
+                                      settingsValues.appColorIndex = selected
+                                          ? AppColor.defaultIndex
+                                          : AppColor.customIndex;
+                                    });
+                                  },
+                                ),
+                              _paletteSwatch(
+                                color: palette.idleFill,
+                                onColor: palette.foreground,
+                                selected: false,
+                                margin: EdgeInsets.zero,
+                                iconOverride: Icon(
+                                  PhosphorIcons.plus(),
+                                  color: palette.foreground,
+                                ),
+                                onTap: () => _pickCustomColor(settingsValues),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ],
         ),
@@ -513,16 +540,22 @@ class _OccasionalThemeOption extends StatelessWidget {
     // Selected reads through gold, as on a selected chip: a gold-tinted
     // glass card with a stronger gold edge and gold text, never a solid
     // fill.
-    final titleColor = selected ? LiquidGlass.gold : palette.foreground;
-    final detailColor =
-        selected ? LiquidGlass.gold.withValues(alpha: .72) : palette.mutedText;
+    final titleColor =
+        selected ? LiquidGlass.accentOf(context) : palette.foreground;
+    final detailColor = selected
+        ? LiquidGlass.accentOf(context).withValues(alpha: .72)
+        : palette.mutedText;
     return Padding(
       padding: EdgeInsets.fromLTRB(gutter, 0, gutter, AppSpace.sm),
       child: GlassCard(
         borderRadius: BorderRadius.circular(AppRadii.card),
         blur: false,
-        tint: selected ? LiquidGlass.gold.withValues(alpha: 0.18) : null,
-        borderColor: selected ? LiquidGlass.gold.withValues(alpha: 0.5) : null,
+        tint: selected
+            ? LiquidGlass.accentOf(context).withValues(alpha: 0.18)
+            : null,
+        borderColor: selected
+            ? LiquidGlass.accentOf(context).withValues(alpha: 0.5)
+            : null,
         child: Material(
           color: Colors.transparent,
           borderRadius: BorderRadius.circular(AppRadii.card),
@@ -540,8 +573,9 @@ class _OccasionalThemeOption extends StatelessWidget {
                     child: colors.isEmpty
                         ? Icon(
                             PhosphorIcons.magicWand(),
-                            color:
-                                selected ? LiquidGlass.gold : palette.mutedText,
+                            color: selected
+                                ? LiquidGlass.accentOf(context)
+                                : palette.mutedText,
                           )
                         : Stack(
                             children: [
@@ -559,7 +593,7 @@ class _OccasionalThemeOption extends StatelessWidget {
                                       shape: BoxShape.circle,
                                       border: Border.all(
                                         color: selected
-                                            ? LiquidGlass.gold
+                                            ? LiquidGlass.accentOf(context)
                                                 .withValues(alpha: 0.5)
                                             : palette.surface,
                                         width: 2,
@@ -593,7 +627,8 @@ class _OccasionalThemeOption extends StatelessWidget {
                     ),
                   ),
                   if (selected)
-                    Icon(PhosphorIcons.check(), color: LiquidGlass.gold),
+                    Icon(PhosphorIcons.check(),
+                        color: LiquidGlass.accentOf(context)),
                 ],
               ),
             ),

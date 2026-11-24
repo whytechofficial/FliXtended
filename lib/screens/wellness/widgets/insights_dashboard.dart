@@ -152,13 +152,13 @@ class InsightsStreakCard extends StatelessWidget {
                 child: GlassCard(
                   borderRadius: BorderRadius.circular(12),
                   blur: false,
-                  tint: _streakGold.withValues(alpha: .16),
-                  borderColor: _streakGold.withValues(alpha: 0.4),
+                  tint: LiquidGlass.accentOf(context).withValues(alpha: .16),
+                  borderColor: LiquidGlass.accentOf(context).withValues(alpha: 0.4),
                   child: Center(
                     child: Icon(
                       PhosphorIcons.flame(),
                       size: 26,
-                      color: _streakGold,
+                      color: LiquidGlass.accentOf(context),
                     ),
                   ),
                 ),
@@ -238,13 +238,13 @@ class InsightsStreakCard extends StatelessWidget {
             const SizedBox(height: 16),
             Row(
               children: [
-                Icon(PhosphorIcons.trophy(), size: 16, color: _streakGold),
+                Icon(PhosphorIcons.trophy(), size: 16, color: LiquidGlass.accentOf(context)),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     tr('ins_streak_milestone', namedArgs: {'m': '$current'}),
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      color: _streakGold,
+                      color: LiquidGlass.accentOf(context),
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -271,7 +271,7 @@ class InsightsStreakCard extends StatelessWidget {
               value: current / next,
               minHeight: 5,
               borderRadius: BorderRadius.circular(99),
-              color: _streakGold,
+              color: LiquidGlass.accentOf(context),
               backgroundColor: palette.idleFill,
             ),
           ],
@@ -308,11 +308,11 @@ class _StreakDayDot extends StatelessWidget {
           child: LiquidGlass(
             borderRadius: BorderRadius.circular(999),
             blur: false,
-            tint: active ? _streakGold.withValues(alpha: 0.55) : null,
+            tint: active ? LiquidGlass.accentOf(context).withValues(alpha: 0.55) : null,
             borderColor: isToday
-                ? _streakGold.withValues(alpha: 0.85)
+                ? LiquidGlass.accentOf(context).withValues(alpha: 0.85)
                 : active
-                    ? _streakGold.withValues(alpha: 0.5)
+                    ? LiquidGlass.accentOf(context).withValues(alpha: 0.5)
                     : null,
             borderWidth: isToday ? 2 : 1,
             child: Center(
@@ -343,7 +343,6 @@ class _StreakDayDot extends StatelessWidget {
 }
 
 /// The streak accent: the FliXtended gold.
-const _streakGold = Color(0xFFC5A577);
 
 class InsightsDiscoveryPanel extends StatelessWidget {
   const InsightsDiscoveryPanel({required this.insights, super.key});

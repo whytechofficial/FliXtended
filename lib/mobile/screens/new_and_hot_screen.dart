@@ -526,11 +526,26 @@ class _HotTitle extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: AppType.sectionHeader.copyWith(color: palette.foreground));
     if (!showTitleLogos) return fallback;
-    return TitleLogo(
+    final logo = TitleLogo(
       item: item,
       maxHeight: 48,
       alignment: AlignmentDirectional.centerStart,
       fallback: fallback,
+    );
+    // TMDB title logos are white artwork drawn for dark grounds; on a
+    // light page they vanish (beta89 item 20 — "NINE TO SIX" was
+    // invisible), so in Light the logo sits on a charcoal plate.
+    if (palette.dark) return logo;
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: const Color(0xFF111315),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: logo,
+      ),
     );
   }
 }

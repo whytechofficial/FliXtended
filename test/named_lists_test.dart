@@ -90,15 +90,32 @@ class FakeNamedListsStore implements NamedListsStore {
     String id,
     String name,
     String updatedAt,
-    String description,
-  ) async {
+    String description, {
+    String? coverKind,
+    String? coverValue,
+  }) async {
     final list = _lists[id];
     if (list != null) {
+      // Mirrors the real store: the merged row's cover (null when
+      // the merged list has the default cover) replaces the local one.
       _lists[id] = list.copyWith(
         name: name,
         description: description,
         updatedAt: updatedAt,
+        coverKind: coverKind,
+        coverValue: coverValue,
+        clearCover: coverKind == null,
       );
+    }
+  }
+
+  @override
+  Future<void> setCover(String id, String? kind, String? value) async {
+    final list = _lists[id];
+    if (list != null) {
+      _lists[id] = kind == null
+          ? list.copyWith(clearCover: true)
+          : list.copyWith(coverKind: kind, coverValue: value);
     }
   }
 }
@@ -166,6 +183,47 @@ void main() {
       await provider.addToList(list.id, _movie(550));
       await provider.deleteList(list.id);
       expect(provider.lists, isEmpty);
+    });
+
+    test('a cover is set, survives a reload and clears to default',
+        () async {
+      final store = FakeNamedListsStore();
+      final provider = NamedListsProvider(store: store);
+      await provider.fetchLists();
+      final list = await provider.createList('Nolan') as NamedList;
+      expect(list.hasCustomCover, isFalse);
+
+      await provider.setCover(
+        list.id,
+        kind: NamedList.coverKindPerson,
+        value: '/nolan.jpg',
+      );
+      expect(provider.lists.single.coverKind, NamedList.coverKindPerson);
+      expect(provider.lists.single.coverValue, '/nolan.jpg');
+
+      // A fresh provider over the same store reads the cover back.
+      final reloaded = NamedListsProvider(store: store);
+      await reloaded.fetchLists();
+      expect(reloaded.lists.single.coverKind, NamedList.coverKindPerson);
+
+      await provider.setCover(list.id);
+      expect(provider.lists.single.hasCustomCover, isFalse);
+    });
+
+    test('a cover round-trips through the stored map', () {
+      final list = NamedList(
+        id: 'list-1',
+        name: 'Nolan',
+        createdAt: '2026-01-01',
+        coverKind: NamedList.coverKindCollage,
+      );
+      final restored = NamedList.fromMap(list.toMap());
+      expect(restored.coverKind, NamedList.coverKindCollage);
+      // Lists written before covers existed carry no cover keys.
+      final legacy = NamedList.fromMap(
+        {'id': 'list-2', 'name': 'Old', 'created_at': '2026-01-01'},
+      );
+      expect(legacy.hasCustomCover, isFalse);
     });
   });
 

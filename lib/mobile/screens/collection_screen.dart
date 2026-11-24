@@ -7,6 +7,7 @@ import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
 import '../../design/skeleton.dart';
 import '../../widgets/hosted_ads_banner.dart';
+import '../../widgets/liquid_glass.dart';
 import '../widgets/filter_chips.dart';
 import '../widgets/pill_button.dart';
 import '../widgets/poster_card.dart';
@@ -46,75 +47,74 @@ class _CollectionScreenState extends State<CollectionScreen> {
     final tabbed = widget.tabs.length > 1;
     return Scaffold(
       backgroundColor: palette.page,
-      appBar: AppBar(
-        backgroundColor: palette.page,
-        surfaceTintColor: Colors.transparent,
-        titleSpacing: 0,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      body: SafeArea(
+        top: true,
+        bottom: false,
+        child: Column(
           children: <Widget>[
-            Text(
-              first.kicker,
-              style: AppType.kicker.copyWith(color: palette.mutedText),
+            // Header model: back circle / title pill with the kicker as a
+            // small-caps line above it / the service logo on the right
+            // (beta89 item 14). The title pill stays centred whether or
+            // not a logo is shown.
+            Padding(
+              padding: EdgeInsets.fromLTRB(gutter, AppSpace.sm, gutter, 0),
+              child: GlassHeaderRow(
+                title: first.title,
+                subtitle:
+                    first.kicker.isEmpty ? null : first.kicker.toUpperCase(),
+                leading: Navigator.of(context).canPop()
+                    ? const GlassBackButton(size: 40)
+                    : const SizedBox.square(dimension: 48),
+                trailing: logo == null
+                    ? null
+                    : Container(
+                        height: 30,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppPalette.logoPlate,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Image.asset(logo, fit: BoxFit.contain),
+                      ),
+              ),
             ),
-            Text(
-              first.title,
-              style: AppType.sectionHeader.copyWith(
-                fontFamily: AppType.bold,
-                color: palette.foreground,
+            if (tabbed)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpace.md, bottom: 12),
+                child: FilterChips(
+                  chips: <FilterChipSpec>[
+                    for (var i = 0; i < widget.tabs.length; i++)
+                      FilterChipSpec(
+                        label: widget.tabs[i].$1,
+                        selected: i == _tab,
+                        onTap: () => setState(() {
+                          _tab = i;
+                          _opened.add(i);
+                        }),
+                      ),
+                  ],
+                ),
+              ),
+            Expanded(
+              child: IndexedStack(
+                index: _tab,
+                children: <Widget>[
+                  for (var i = 0; i < widget.tabs.length; i++)
+                    _opened.contains(i)
+                        ? _CollectionGrid(
+                            key: ValueKey<String>(widget.tabs[i].$2.id),
+                            collection: widget.tabs[i].$2,
+                            gutter: gutter,
+                          )
+                        : const SizedBox.shrink(),
+                ],
               ),
             ),
           ],
         ),
-        actions: <Widget>[
-          if (logo != null)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 16),
-              child: Container(
-                height: 30,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                decoration: BoxDecoration(
-                  color: AppPalette.logoPlate,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: Image.asset(logo, fit: BoxFit.contain),
-              ),
-            ),
-        ],
-        bottom: !tabbed
-            ? null
-            : PreferredSize(
-                preferredSize: const Size.fromHeight(FilterChips.height + 12),
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: FilterChips(
-                    chips: <FilterChipSpec>[
-                      for (var i = 0; i < widget.tabs.length; i++)
-                        FilterChipSpec(
-                          label: widget.tabs[i].$1,
-                          selected: i == _tab,
-                          onTap: () => setState(() {
-                            _tab = i;
-                            _opened.add(i);
-                          }),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-      ),
-      body: IndexedStack(
-        index: _tab,
-        children: <Widget>[
-          for (var i = 0; i < widget.tabs.length; i++)
-            _opened.contains(i)
-                ? _CollectionGrid(
-                    key: ValueKey<String>(widget.tabs[i].$2.id),
-                    collection: widget.tabs[i].$2,
-                    gutter: gutter,
-                  )
-                : const SizedBox.shrink(),
-        ],
       ),
     );
   }

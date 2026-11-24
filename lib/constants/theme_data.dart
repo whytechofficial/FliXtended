@@ -557,11 +557,22 @@ class Styles {
     if (ambientColor != null) {
       baseTheme = _applyAmbientColor(baseTheme, ambientColor);
     }
+    // Material 3 (beta89 item 8): with M3 on, the page surface comes from
+    // the device's dynamic scheme, so the whole app — page, AppPalette
+    // surfaces, dialogs, bottom sheets, nav — follows the dynamic colors
+    // instead of charcoal+gold. AMOLED keeps true black, and a device
+    // without dynamic colors (null scheme) keeps the brand surfaces.
+    final m3Surface =
+        isM3Enabled && ambientColor == null && resolvedMode != 'amoled'
+            ? (resolvedMode == 'light'
+                ? lightDynamicColor?.surface
+                : darkDynamicColor?.surface)
+            : null;
     final themed = _applyFlixQuestUI(
       baseTheme,
       compactCorners: compactCorners,
       surfaceOverride:
-          ambientColor == null ? null : baseTheme.colorScheme.surface,
+          ambientColor == null ? m3Surface : baseTheme.colorScheme.surface,
     );
     return themed.copyWith(
       extensions: [

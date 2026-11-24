@@ -136,6 +136,11 @@ class NamedListsSyncService {
               cloudNewer ? cloudList.description : localList.description,
           createdAt: cloudList.createdAt,
           updatedAt: cloudNewer ? cloudList.updatedAt : localList.updatedAt,
+          // The cover follows the same later-wins rule as the name: the
+          // newer side's cover (or default, when it has none).
+          coverKind: cloudNewer ? cloudList.coverKind : localList.coverKind,
+          coverValue:
+              cloudNewer ? cloudList.coverValue : localList.coverValue,
           items: items,
         ),
       );
@@ -157,6 +162,8 @@ class NamedListsSyncService {
           other.name != list.name ||
           other.description != list.description ||
           other.updatedAt != list.updatedAt ||
+          other.coverKind != list.coverKind ||
+          other.coverValue != list.coverValue ||
           other.items.length != list.items.length) {
         return false;
       }
@@ -240,12 +247,16 @@ class NamedListsSyncService {
         }
         if (local.name != list.name ||
             local.description != list.description ||
-            local.updatedAt != list.updatedAt) {
+            local.updatedAt != list.updatedAt ||
+            local.coverKind != list.coverKind ||
+            local.coverValue != list.coverValue) {
           await _store.updateListRow(
             list.id,
             list.name,
             list.updatedAt,
             list.description,
+            coverKind: list.coverKind,
+            coverValue: list.coverValue,
           );
         }
         for (final item in list.items) {
@@ -311,12 +322,16 @@ class NamedListsSyncService {
         }
         if (local.name != list.name ||
             local.description != list.description ||
-            local.updatedAt != list.updatedAt) {
+            local.updatedAt != list.updatedAt ||
+            local.coverKind != list.coverKind ||
+            local.coverValue != list.coverValue) {
           await _store.updateListRow(
             list.id,
             list.name,
             list.updatedAt,
             list.description,
+            coverKind: list.coverKind,
+            coverValue: list.coverValue,
           );
         }
         for (final item in list.items) {

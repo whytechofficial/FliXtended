@@ -10,16 +10,20 @@ import '../../provider/named_lists_provider.dart';
 import '../../services/tmdb_list_import.dart';
 import '../../widgets/liquid_glass.dart';
 import '../widgets/list_cards.dart';
-import '../widgets/media_art.dart';
+import '../widgets/named_list_cover_sheet.dart';
 import '../widgets/named_list_dialogs.dart';
-import '../widgets/page_kit.dart';
+import '../widgets/poster_card.dart';
 import 'named_list_detail_screen.dart';
 
 /// Every named list, past the four the My screen shows inline. Reached
 /// from the lists section's See all link once there are five or more.
-/// The rows carry each list's cover thumbnail; creating and importing
-/// work from the "+" icon at the top right, through the same sheet the
-/// tab's "+" card opens.
+///
+/// Beta89 items 4, 5 and 17: the lists are poster cards in a grid —
+/// three across on a phone, more as the screen widens — each card the
+/// list's cover poster with its name (ellipsis when long) and title
+/// count under it. No more rows. The header follows the header model:
+/// a 40 dp back circle, a centred "Your lists" title pill, and a true
+/// 40 dp + circle of its own. Long-pressing a card changes its cover.
 class NamedListsScreen extends StatelessWidget {
   const NamedListsScreen({super.key});
 
@@ -29,72 +33,52 @@ class NamedListsScreen extends StatelessWidget {
     final namedLists = context.watch<NamedListsProvider>();
     return Scaffold(
       backgroundColor: palette.page,
-      appBar: PageAppBar(
-        title: tr('my_lists'),
-        leading:
-            Navigator.of(context).canPop() ? const GlassBackButton() : null,
-        actions: <Widget>[
-          GlassRoundButton(
-            icon: PhosphorIcons.plus(),
-            onPressed: () => showNamedListPlusSheet(
-              context,
-              onNewList: () => _createList(context),
-              onImport: () => _importList(context),
-            ),
-          ),
-        ],
-      ),
       body: SafeArea(
         bottom: false,
-        child: ListView(
-          padding: EdgeInsets.only(
-            top: AppSpace.md,
-            bottom: AppSpace.xxl + MediaQuery.paddingOf(context).bottom,
-          ),
+        child: Column(
           children: <Widget>[
-            if (namedLists.lists.isEmpty)
-              Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: AppSpace.gutter(context),
-                  vertical: AppSpace.md,
-                ),
-                child: Text(
-                  tr('no_lists_yet'),
-                  style: AppType.body.copyWith(color: palette.mutedText),
-                ),
-              )
-            else
-              for (final list in namedLists.lists)
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    AppSpace.gutter(context),
-                    0,
-                    AppSpace.gutter(context),
-                    10,
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                AppSpace.gutter(context),
+                AppSpace.sm,
+                AppSpace.gutter(context),
+                0,
+              ),
+              child: GlassHeaderRow(
+                title: tr('my_lists'),
+                leading: Navigator.of(context).canPop()
+                    ? const GlassBackButton(size: 40)
+                    : const SizedBox.square(dimension: 48),
+                trailing: GlassRoundButton(
+                  icon: PhosphorIcons.plus(),
+                  size: 40,
+                  onPressed: () => showNamedListPlusSheet(
+                    context,
+                    onNewList: () => _createList(context),
+                    onImport: () => _importList(context),
                   ),
-                  child: GlassCard(
-                    borderRadius: BorderRadius.circular(AppRadii.card),
-                    blur: false,
-                    child: Material(
-                      color: Colors.transparent,
-                      borderRadius: BorderRadius.circular(AppRadii.card),
-                      clipBehavior: Clip.antiAlias,
-                      child: ListRow(
-                        leading: _ListThumbnail(list: list),
-                        label: list.name,
-                        subtitle: list.description.isNotEmpty
-                            ? list.description
-                            : listCountLabel(list),
-                        onTap: () => Navigator.of(context).push<void>(
-                          MaterialPageRoute<void>(
-                            builder: (_) =>
-                                NamedListDetailScreen(listId: list.id),
-                          ),
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpace.md),
+            Expanded(
+              child: namedLists.lists.isEmpty
+                  ? Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: AppSpace.gutter(context),
+                        vertical: AppSpace.md,
+                      ),
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        child: Text(
+                          tr('no_lists_yet'),
+                          style:
+                              AppType.body.copyWith(color: palette.mutedText),
                         ),
                       ),
-                    ),
-                  ),
-                ),
+                    )
+                  : _ListsGrid(lists: namedLists.lists),
+            ),
           ],
         ),
       ),
@@ -156,37 +140,86 @@ class NamedListsScreen extends StatelessWidget {
   }
 }
 
-/// A list's cover thumbnail for a full-page row: the first title's
-/// poster, or a list mark when the list is empty.
-class _ListThumbnail extends StatelessWidget {
-  const _ListThumbnail({required this.list});
+/// The lists as poster cards in a grid: three across on a phone, five
+/// from tablet width and six on a wide screen, the app's poster-grid
+/// columns. Each cell is exactly a poster tall plus the name and count
+/// lines under it, so the grid measures from the poster's own width.
+class _ListsGrid extends StatelessWidget {
+  const _ListsGrid({required this.lists});
+
+  final List<NamedList> lists;
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final gutter = AppSpace.gutter(context);
+    final columns = width >= AppBreakpoints.wide
+        ? 6
+        : width >= AppBreakpoints.tablet
+            ? 5
+            : 3;
+    final cellWidth =
+        (width - gutter * 2 - 10.0 * (columns - 1)) / columns;
+    return GridView.builder(
+      padding: EdgeInsets.fromLTRB(
+        gutter,
+        AppSpace.sm,
+        gutter,
+        AppSpace.xxl + MediaQuery.paddingOf(context).bottom,
+      ),
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: columns,
+        mainAxisSpacing: 14,
+        crossAxisSpacing: 10,
+        // Poster plus a one-line name and the count line under it.
+        mainAxisExtent: cellWidth / PosterCard.aspectRatio + 44,
+      ),
+      itemCount: lists.length,
+      itemBuilder: (context, index) {
+        final list = lists[index];
+        return _ListPosterCard(list: list);
+      },
+    );
+  }
+}
+
+/// One list as a poster card: its cover, the name on one line with an
+/// ellipsis when long, and the title count in small muted text under
+/// it. Tap opens the list; long-press changes its cover.
+class _ListPosterCard extends StatelessWidget {
+  const _ListPosterCard({required this.list});
 
   final NamedList list;
 
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
-    final first = list.items.isEmpty ? null : list.items.first;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(AppRadii.card),
-      child: SizedBox(
-        width: 44,
-        height: 66,
-        child: first == null
-            ? GlassCard(
-                borderRadius: BorderRadius.circular(AppRadii.card),
-                blur: false,
-                child: Icon(
-                  PhosphorIcons.listDashes(),
-                  color: palette.mutedText,
-                  size: 22,
-                ),
-              )
-            : MediaArt(
-                item: first.toMediaItem(),
-                path: first.posterPath,
-                width: 44,
-              ),
+    return Pressable(
+      onTap: () => Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => NamedListDetailScreen(listId: list.id),
+        ),
+      ),
+      onLongPress: () => showChangeCoverSheet(context, list),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          NamedListCover(list: list),
+          const SizedBox(height: 6),
+          Text(
+            list.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppType.body.copyWith(color: palette.foreground),
+          ),
+          Text(
+            listCountLabel(list),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppType.metadata.copyWith(color: palette.mutedText),
+          ),
+        ],
       ),
     );
   }

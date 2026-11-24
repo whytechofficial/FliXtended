@@ -16,6 +16,8 @@ class NamedList {
     String? updatedAt,
     this.description = '',
     this.items = const <NamedListItem>[],
+    this.coverKind,
+    this.coverValue,
   }) : updatedAt = updatedAt ?? createdAt;
 
   final String id;
@@ -32,11 +34,32 @@ class NamedList {
   final String updatedAt;
   final List<NamedListItem> items;
 
+  /// How the list's cover is chosen (beta89 item 6). Null means the
+  /// default: the first/latest title's poster. [coverKindPoster] and
+  /// [coverKindPerson] hold a TMDB image path in [coverValue];
+  /// [coverKindCollage] needs no value (the first four posters);
+  /// [coverKindFile] holds a local file path copied into the app's
+  /// documents folder. Lists written before covers existed carry
+  /// neither key and read as the default.
+  static const String coverKindPoster = 'poster';
+  static const String coverKindPerson = 'person';
+  static const String coverKindCollage = 'collage';
+  static const String coverKindFile = 'file';
+
+  final String? coverKind;
+  final String? coverValue;
+
+  /// True when a custom cover is set (anything but the default poster).
+  bool get hasCustomCover => coverKind != null;
+
   NamedList copyWith({
     String? name,
     String? description,
     String? updatedAt,
     List<NamedListItem>? items,
+    String? coverKind,
+    String? coverValue,
+    bool clearCover = false,
   }) =>
       NamedList(
         id: id,
@@ -45,6 +68,8 @@ class NamedList {
         updatedAt: updatedAt ?? this.updatedAt,
         description: description ?? this.description,
         items: items ?? this.items,
+        coverKind: clearCover ? null : (coverKind ?? this.coverKind),
+        coverValue: clearCover ? null : (coverValue ?? this.coverValue),
       );
 
   Map<String, Object?> toMap() => <String, Object?>{
@@ -53,6 +78,8 @@ class NamedList {
         'description': description,
         'created_at': createdAt,
         'updated_at': updatedAt,
+        'cover_kind': coverKind,
+        'cover_value': coverValue,
         'items': items.map((item) => item.toMap(id)).toList(),
       };
 
@@ -77,6 +104,9 @@ class NamedList {
       createdAt: map['created_at'] as String,
       updatedAt: map['updated_at'] as String?,
       items: parsedItems,
+      // Lists written before covers existed carry no cover keys at all.
+      coverKind: map['cover_kind'] as String?,
+      coverValue: map['cover_value'] as String?,
     );
   }
 }

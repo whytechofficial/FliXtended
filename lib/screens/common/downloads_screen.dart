@@ -82,10 +82,9 @@ class DownloadsScreen extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
-              child: Text(
-                tr('downloads'),
-                style: AppType.scaled(context, AppType.pageTitle)
-                    .copyWith(color: palette.foreground),
+              child: GlassHeaderRow(
+                title: tr('downloads'),
+                leading: const SizedBox.square(dimension: 48),
               ),
             ),
             if (provider.error != null) _ErrorBanner(message: provider.error!),
@@ -100,20 +99,34 @@ class DownloadsScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: palette.page,
-      appBar: PageAppBar(
-        title: tr('downloads'),
-        contentWidth: 760,
-        leading:
-            Navigator.of(context).canPop() ? const GlassBackButton() : null,
-      ),
-      body: Column(
-        children: [
-          if (provider.error != null) _ErrorBanner(message: provider.error!),
-          RemoteHostedAdsBanner(
-            placement: 'downloads',
-          ),
-          Expanded(child: content),
-        ],
+      body: SafeArea(
+        child: Column(
+          children: [
+            // Header model: back circle / "Downloads" title pill. No
+            // right-side action, so the title pill stretches to the
+            // right edge (beta89 item 16 + Nov 24 header variant).
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                AppSpace.gutter(context),
+                AppSpace.sm,
+                AppSpace.gutter(context),
+                0,
+              ),
+              child: GlassHeaderRow(
+                title: tr('downloads'),
+                leading: Navigator.of(context).canPop()
+                    ? const GlassBackButton(size: 40)
+                    : const SizedBox.square(dimension: 48),
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (provider.error != null) _ErrorBanner(message: provider.error!),
+            RemoteHostedAdsBanner(
+              placement: 'downloads',
+            ),
+            Expanded(child: content),
+          ],
+        ),
       ),
     );
   }
@@ -173,9 +186,10 @@ class _DownloadCard extends StatelessWidget {
         context.select<OfflineDownloadProvider, OfflineExportProgress?>(
       (provider) => provider.exportFor(download.id),
     );
-    return GlassCard(
+    // Glass off the download cards (beta89 item 16): grouping stays,
+    // the card is a plain surface with a hairline border.
+    return PlainGroupCard(
       borderRadius: BorderRadius.circular(AppRadii.card),
-      blur: false,
       child: Material(
         color: Colors.transparent,
         borderRadius: BorderRadius.circular(AppRadii.card),
@@ -274,7 +288,7 @@ class _DownloadCard extends StatelessWidget {
                                     : null,
                         minHeight: 5,
                         borderRadius: BorderRadius.circular(10),
-                        color: LiquidGlass.gold,
+                        color: LiquidGlass.accentOf(context),
                         backgroundColor: palette.idleFill,
                       ),
                       const SizedBox(height: 5),
@@ -466,9 +480,10 @@ class _EpisodeGroupCardState extends State<_EpisodeGroupCard> {
         (episode) => provider.exportFor(episode.id) != null,
       ),
     );
-    return GlassCard(
+    // Glass off the group cards too (beta89 item 16) — same plain
+    // surface as the single-download cards above.
+    return PlainGroupCard(
       borderRadius: BorderRadius.circular(AppRadii.card),
-      blur: false,
       child: Material(
         color: Colors.transparent,
         borderRadius: BorderRadius.circular(AppRadii.card),
@@ -536,7 +551,7 @@ class _EpisodeGroupCardState extends State<_EpisodeGroupCard> {
                               value: progress.startedCount / group.count,
                               minHeight: 5,
                               borderRadius: BorderRadius.circular(10),
-                              color: LiquidGlass.gold,
+                              color: LiquidGlass.accentOf(context),
                               backgroundColor: palette.idleFill,
                             ),
                             const SizedBox(height: 5),
