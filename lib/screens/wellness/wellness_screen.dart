@@ -19,7 +19,7 @@ import '../../mobile/widgets/filter_chips.dart';
 import '../../mobile/widgets/media_art.dart' show ArtSize, tmdbImageUrl;
 import '../../mobile/widgets/page_kit.dart';
 import '../../mobile/widgets/pill_button.dart';
-import '../../mobile/widgets/settings_kit.dart' show SheetTitle;
+import '../../mobile/widgets/settings_kit.dart' show SheetTitle, SwitchRow;
 import '../../models/wellness.dart';
 import '../../models/wellness_insights.dart';
 import '../../models/wellness_recap.dart';
@@ -28,6 +28,7 @@ import '../../models/wellness_time_series.dart';
 import '../../provider/wellness_provider.dart';
 import '../../services/wellness_sync_service.dart';
 import '../../ui_components/app_ui_components.dart';
+import '../../widgets/liquid_glass.dart';
 import '../../widgets/wellness_charts.dart';
 import 'widgets/insights_dashboard.dart';
 import 'widgets/share_recap_card.dart';
@@ -62,10 +63,10 @@ class _WellnessScreenState extends State<WellnessScreen> {
       appBar: PageAppBar(
         title: tr('ins_title'),
         actions: [
-          IconButton(
+          GlassRoundButton(
             tooltip: tr('ins_options'),
+            icon: PhosphorIcons.dotsThreeVertical(),
             onPressed: () => _showInsightsActions(wellness),
-            icon: Icon(PhosphorIcons.dotsThreeVertical()),
           ),
         ],
       ),
@@ -150,6 +151,7 @@ class _WellnessScreenState extends State<WellnessScreen> {
                                   ),
                         );
                         final share = PillButton(
+                          glass: true,
                           busy: _sharing,
                           onPressed: () => _openShareRecap(wellness),
                           icon: PhosphorIcons.shareNetwork(),
@@ -382,7 +384,7 @@ class _WellnessScreenState extends State<WellnessScreen> {
         );
       case _WellnessAction.clear:
         if (!mounted) return;
-        final confirmed = await showConfirmDialog(
+        final confirmed = await showGlassConfirmDialog(
           context,
           icon: PhosphorIcons.trash(),
           title: tr('ins_clear_q'),
@@ -718,10 +720,11 @@ class _ShareRecapSheetState extends State<_ShareRecapSheet> {
                             ],
                           ),
                         ),
-                        IconButton(
+                        GlassRoundButton(
+                          size: 40,
                           tooltip: tr('close'),
+                          icon: PhosphorIcons.x(),
                           onPressed: () => Navigator.pop(context),
-                          icon: Icon(PhosphorIcons.x()),
                         ),
                       ],
                     ),
@@ -842,28 +845,30 @@ class _ShareRecapSheetState extends State<_ShareRecapSheet> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: _insightSurface(context),
-                        borderRadius: BorderRadius.circular(9),
-                      ),
+                    GlassCard(
+                      borderRadius: BorderRadius.circular(9),
+                      blur: false,
                       child: Column(
                         children: [
-                          SwitchListTile.adaptive(
+                          SwitchRow(
+                            icon: PhosphorIcons.filmStrip(),
+                            label: tr('ins_include_top'),
+                            subtitle: tr('ins_include_top_desc'),
                             value: _includeTitles,
                             onChanged: (value) =>
                                 setState(() => _includeTitles = value),
-                            secondary: Icon(PhosphorIcons.filmStrip()),
-                            title: Text(tr('ins_include_top')),
-                            subtitle: Text(tr('ins_include_top_desc')),
                           ),
-                          SwitchListTile.adaptive(
+                          Divider(
+                            height: 1,
+                            color: colors.outlineVariant,
+                          ),
+                          SwitchRow(
+                            icon: PhosphorIcons.eye(),
+                            label: tr('ins_include_habits'),
+                            subtitle: tr('ins_include_habits_desc'),
                             value: _includeHabits,
                             onChanged: (value) =>
                                 setState(() => _includeHabits = value),
-                            secondary: Icon(PhosphorIcons.eye()),
-                            title: Text(tr('ins_include_habits')),
-                            subtitle: Text(tr('ins_include_habits_desc')),
                           ),
                         ],
                       ),
@@ -884,6 +889,7 @@ class _ShareRecapSheetState extends State<_ShareRecapSheet> {
                 children: [
                   Expanded(
                     child: PillButton(
+                      glass: true,
                       height: 48,
                       onPressed: isEmpty ? null : _copyCaption,
                       icon: PhosphorIcons.copy(),
@@ -893,6 +899,7 @@ class _ShareRecapSheetState extends State<_ShareRecapSheet> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: PillButton(
+                      glass: true,
                       primary: true,
                       height: 48,
                       busy: _sharing,
@@ -928,43 +935,51 @@ class _RecapStyleChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
-    return Material(
-      color: selected ? palette.focusFill : palette.idleFill,
+    return GlassCard(
       borderRadius: BorderRadius.circular(8),
-      child: InkWell(
+      blur: false,
+      tint: selected ? LiquidGlass.gold.withValues(alpha: 0.22) : null,
+      borderColor: selected ? LiquidGlass.gold.withValues(alpha: 0.5) : null,
+      child: Material(
+        color: Colors.transparent,
         borderRadius: BorderRadius.circular(8),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 7, 13, 7),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 24,
-                height: 24,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(colors: colors),
-                  border: Border.all(color: Colors.white.withValues(alpha: .3)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 7, 13, 7),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(colors: colors),
+                    border:
+                        Border.all(color: Colors.white.withValues(alpha: .3)),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: TextStyle(
-                  color: selected ? palette.onFocus : palette.foreground,
-                  fontFamily: 'FigtreeSB',
+                const SizedBox(width: 8),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: selected ? LiquidGlass.gold : palette.foreground,
+                    fontFamily: 'FigtreeSB',
+                  ),
                 ),
-              ),
-              if (selected) ...[
-                const SizedBox(width: 6),
-                Icon(
-                  PhosphorIcons.checkCircle(),
-                  size: 17,
-                  color: palette.onFocus,
-                ),
+                if (selected) ...[
+                  const SizedBox(width: 6),
+                  Icon(
+                    PhosphorIcons.checkCircle(),
+                    size: 17,
+                    color: LiquidGlass.gold,
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -989,33 +1004,33 @@ class WellnessPreviewCard extends StatelessWidget {
     final recapReady = featured.hasReadyRecap(provider.sessions, now);
     final colors = Theme.of(context).colorScheme;
     final palette = AppPalette.of(context);
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(AppRadii.card),
-      ),
+    return GlassCard(
+      borderRadius: BorderRadius.circular(AppRadii.card),
       child: Material(
         color: Colors.transparent,
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
           key: const Key('wellness-profile-card'),
           onTap: onTap,
+          borderRadius: BorderRadius.circular(AppRadii.card),
           child: Padding(
             padding: const EdgeInsets.all(18),
             child: Row(
               children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: palette.idleFill,
+                SizedBox.square(
+                  dimension: 48,
+                  child: GlassCard(
                     borderRadius: BorderRadius.circular(AppRadii.card),
-                  ),
-                  child: Icon(
-                    recapReady
-                        ? PhosphorIcons.confetti()
-                        : PhosphorIcons.chartDonut(),
-                    color: palette.foreground,
+                    blur: false,
+                    child: Center(
+                      child: Icon(
+                        recapReady
+                            ? PhosphorIcons.confetti()
+                            : PhosphorIcons.chartDonut(),
+                        color: palette.foreground,
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 14),
@@ -1105,30 +1120,28 @@ class _InsightsToolbar extends StatelessWidget {
                         'time': _relativeTime(
                             provider.syncService.lastSynced.value!),
                       });
-    return Container(
+    return GlassCard(
+      borderRadius: BorderRadius.circular(10),
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: _insightSurface(context),
-        borderRadius: BorderRadius.circular(10),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: AppPalette.of(context).idleFill,
+              SizedBox.square(
+                dimension: 34,
+                child: GlassCard(
                   borderRadius: BorderRadius.circular(AppRadii.card),
-                ),
-                child: Icon(
-                  provider.canSync
-                      ? PhosphorIcons.cloudCheck()
-                      : PhosphorIcons.deviceMobile(),
-                  size: 18,
-                  color: AppPalette.of(context).foreground,
+                  blur: false,
+                  child: Center(
+                    child: Icon(
+                      provider.canSync
+                          ? PhosphorIcons.cloudCheck()
+                          : PhosphorIcons.deviceMobile(),
+                      size: 18,
+                      color: AppPalette.of(context).foreground,
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: 10),
@@ -1153,6 +1166,7 @@ class _InsightsToolbar extends StatelessWidget {
               ),
               if (provider.canSync)
                 PillButton(
+                  glass: true,
                   busy: syncing,
                   onPressed: provider.syncNow,
                   icon: PhosphorIcons.arrowsClockwise(),
@@ -1303,6 +1317,11 @@ class _HeroCard extends StatelessWidget {
           colors: gradient,
         ),
         borderRadius: BorderRadius.circular(AppRadii.hero),
+        // The hero keeps its raised gradient (its text contrast is tuned
+        // to it), but the gold hairline ties it into the glass language.
+        border: Border.all(
+          color: LiquidGlass.gold.withValues(alpha: 0.28),
+        ),
       ),
       child: Stack(
         children: [
@@ -1571,12 +1590,8 @@ class _RecapShelf extends StatelessWidget {
         .toList(growable: false);
     final ready = featured.hasReadyRecap(sessions, now);
 
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: _insightSurface(context),
-        borderRadius: BorderRadius.circular(AppRadii.card),
-      ),
+    return GlassCard(
+      borderRadius: BorderRadius.circular(AppRadii.card),
       child: Stack(
         children: [
           PositionedDirectional(
@@ -1640,6 +1655,7 @@ class _RecapShelf extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 PillButton(
+                  glass: true,
                   primary: true,
                   onPressed: featuredInsights.isEmpty
                       ? null
@@ -1693,42 +1709,47 @@ class _QuickRecapButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Material(
-      color: _insightSurface(context, raised: true),
+    return GlassCard(
       borderRadius: BorderRadius.circular(9),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(PhosphorIcons.playCircle(),
-                  size: 17, color: colors.onSurface),
-              const SizedBox(width: 7),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _recapPeriodLabel(period),
-                    style: const TextStyle(
-                      fontFamily: 'FigtreeSB',
-                      fontWeight: FontWeight.w600,
-                      fontSize: 12,
+      blur: false,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(9),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(9),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(PhosphorIcons.playCircle(),
+                    size: 17, color: colors.onSurface),
+                const SizedBox(width: 7),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _recapPeriodLabel(period),
+                      style: const TextStyle(
+                        fontFamily: 'FigtreeSB',
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12,
+                      ),
                     ),
-                  ),
-                  Text(
-                    _duration(insights.totalWatchedMs),
-                    style: TextStyle(
-                      color: colors.onSurfaceVariant,
-                      fontFamily: 'Figtree',
-                      fontSize: 10,
+                    Text(
+                      _duration(insights.totalWatchedMs),
+                      style: TextStyle(
+                        color: colors.onSurfaceVariant,
+                        fontFamily: 'Figtree',
+                        fontSize: 10,
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1778,54 +1799,57 @@ class _StatGrid extends StatelessWidget {
             for (var index = 0; index < stats.length; index++)
               SizedBox(
                 width: width,
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: 102),
+                child: GlassCard(
+                  borderRadius: BorderRadius.circular(10),
+                  blur: false,
                   padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: _insightSurface(context),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: AppPalette.of(context).idleFill,
-                          borderRadius: BorderRadius.circular(AppRadii.card),
-                        ),
-                        child: Icon(
-                          stats[index].$1,
-                          size: 20,
-                          color: colors.onSurface,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              stats[index].$2,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleLarge
-                                  ?.copyWith(fontWeight: FontWeight.w800),
+                  child: ConstrainedBox(
+                    // The tile keeps its 102 dp minimum height: 14 dp of
+                    // padding on each side, 74 dp of content.
+                    constraints: const BoxConstraints(minHeight: 74),
+                    child: Row(
+                      children: [
+                        SizedBox.square(
+                          dimension: 38,
+                          child: GlassCard(
+                            borderRadius: BorderRadius.circular(AppRadii.card),
+                            blur: false,
+                            child: Center(
+                              child: Icon(
+                                stats[index].$1,
+                                size: 20,
+                                color: colors.onSurface,
+                              ),
                             ),
-                            Text(
-                              stats[index].$3,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(color: colors.onSurfaceVariant),
-                            ),
-                          ],
+                          ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                stats[index].$2,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleLarge
+                                    ?.copyWith(fontWeight: FontWeight.w800),
+                              ),
+                              Text(
+                                stats[index].$3,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(color: colors.onSurfaceVariant),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -2065,16 +2089,13 @@ class _HistoryPanel extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         for (var index = 0; index < sessions.length; index++) ...[
-          Material(
-            color: _insightSurface(context, raised: index == 0),
+          GlassCard(
             borderRadius: BorderRadius.circular(10),
-            clipBehavior: Clip.antiAlias,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 14, 8, 14),
-              child: _HistoryRow(
-                session: sessions[index],
-                onDelete: () => provider.deleteSession(sessions[index].id),
-              ),
+            blur: false,
+            padding: const EdgeInsets.fromLTRB(14, 14, 8, 14),
+            child: _HistoryRow(
+              session: sessions[index],
+              onDelete: () => provider.deleteSession(sessions[index].id),
             ),
           ),
           if (index != sessions.length - 1) const SizedBox(height: 9),
@@ -2107,14 +2128,16 @@ class _HistoryRow extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
+        SizedBox(
           width: 46,
           height: 58,
-          decoration: BoxDecoration(
-            color: AppPalette.of(context).idleFill,
+          child: GlassCard(
             borderRadius: BorderRadius.circular(AppRadii.card),
+            blur: false,
+            child: Center(
+              child: Icon(icon, size: 21, color: colors.onSurface),
+            ),
           ),
-          child: Icon(icon, size: 21, color: colors.onSurface),
         ),
         const SizedBox(width: 13),
         Expanded(
@@ -2182,22 +2205,20 @@ class _HistoryRow extends StatelessWidget {
             ],
           ),
         ),
-        IconButton(
+        GlassRoundButton(
+          size: 40,
+          iconSize: 18,
+          iconColor: colors.onSurfaceVariant,
           tooltip: tr('ins_remove_tooltip'),
-          visualDensity: VisualDensity.compact,
+          icon: PhosphorIcons.trash(),
           onPressed: () => _confirmDelete(context),
-          icon: Icon(
-            PhosphorIcons.trash(),
-            size: 18,
-            color: colors.onSurfaceVariant,
-          ),
         ),
       ],
     );
   }
 
   Future<void> _confirmDelete(BuildContext context) async {
-    final remove = await showConfirmDialog(
+    final remove = await showGlassConfirmDialog(
       context,
       title: tr('ins_remove_q'),
       message: tr('ins_remove_body', namedArgs: {'title': session.title}),
@@ -2579,134 +2600,136 @@ class _BucketCallout extends StatelessWidget {
       duration: const Duration(milliseconds: 180),
       curve: Curves.easeOut,
       alignment: Alignment.topCenter,
-      child: Container(
+      child: SizedBox(
         width: double.infinity,
-        padding: const EdgeInsets.fromLTRB(14, 12, 8, 14),
-        decoration: BoxDecoration(
-          color: surface,
+        child: GlassCard(
           borderRadius: BorderRadius.circular(9),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        bucket.fullLabel,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        bucket.isEmpty
-                            ? tr('ins_no_viewing')
-                            : _duration(bucket.totalMs),
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      if (!bucket.isEmpty)
+          blur: false,
+          padding: const EdgeInsets.fromLTRB(14, 12, 8, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Text(
-                          tr('ins_bucket_share', namedArgs: {
-                            'share': _share(bucket.totalMs, periodTotalMs),
-                            'sessions':
-                                plural('ins_session_count', inside.length),
-                          }),
+                          bucket.fullLabel,
                           style: theme.textTheme.labelMedium?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
                         ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: tr('ins_clear_selection'),
-                  visualDensity: VisualDensity.compact,
-                  onPressed: onClose,
-                  icon: Icon(PhosphorIcons.x(), size: 16),
-                ),
-              ],
-            ),
-            if (split != null && !split.isEmpty) ...[
-              const SizedBox(height: 12),
-              WellnessSplitMeter(
-                parts: [
-                  WellnessSplitPart(
-                    label: tr('movies'),
-                    value: split.movieMs,
-                    color: palette.categorical[0],
-                  ),
-                  WellnessSplitPart(
-                    label: tr('episodes'),
-                    value: split.episodeMs,
-                    color: palette.categorical[1],
-                  ),
-                  WellnessSplitPart(
-                    label: tr('live_tv'),
-                    value: split.liveMs,
-                    color: palette.categorical[2],
-                  ),
-                ],
-                valueLabel: _duration,
-                surfaceColor: surface,
-              ),
-            ],
-            if (inside.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              for (final session in inside.take(3))
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Row(
-                    children: [
-                      Icon(
-                        switch (session.mediaType) {
-                          WellnessMediaType.movie => PhosphorIcons.filmSlate(),
-                          WellnessMediaType.episode =>
-                            PhosphorIcons.television(),
-                          WellnessMediaType.live => PhosphorIcons.broadcast(),
-                        },
-                        size: 14,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          session.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall,
+                        const SizedBox(height: 2),
+                        Text(
+                          bucket.isEmpty
+                              ? tr('ins_no_viewing')
+                              : _duration(bucket.totalMs),
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
-                      ),
-                      Text(
-                        _duration(session.watchedMs),
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              if (inside.length > 3)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(
-                    tr('ins_more_this', namedArgs: {
-                      'n': '${inside.length - 3}',
-                      'unit': unitLabel,
-                    }),
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                        if (!bucket.isEmpty)
+                          Text(
+                            tr('ins_bucket_share', namedArgs: {
+                              'share': _share(bucket.totalMs, periodTotalMs),
+                              'sessions':
+                                  plural('ins_session_count', inside.length),
+                            }),
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
+                  GlassRoundButton(
+                    size: 36,
+                    iconSize: 16,
+                    tooltip: tr('ins_clear_selection'),
+                    icon: PhosphorIcons.x(),
+                    onPressed: onClose,
+                  ),
+                ],
+              ),
+              if (split != null && !split.isEmpty) ...[
+                const SizedBox(height: 12),
+                WellnessSplitMeter(
+                  parts: [
+                    WellnessSplitPart(
+                      label: tr('movies'),
+                      value: split.movieMs,
+                      color: palette.categorical[0],
+                    ),
+                    WellnessSplitPart(
+                      label: tr('episodes'),
+                      value: split.episodeMs,
+                      color: palette.categorical[1],
+                    ),
+                    WellnessSplitPart(
+                      label: tr('live_tv'),
+                      value: split.liveMs,
+                      color: palette.categorical[2],
+                    ),
+                  ],
+                  valueLabel: _duration,
+                  surfaceColor: surface,
                 ),
+              ],
+              if (inside.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                for (final session in inside.take(3))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Row(
+                      children: [
+                        Icon(
+                          switch (session.mediaType) {
+                            WellnessMediaType.movie =>
+                              PhosphorIcons.filmSlate(),
+                            WellnessMediaType.episode =>
+                              PhosphorIcons.television(),
+                            WellnessMediaType.live => PhosphorIcons.broadcast(),
+                          },
+                          size: 14,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            session.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ),
+                        Text(
+                          _duration(session.watchedMs),
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (inside.length > 3)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      tr('ins_more_this', namedArgs: {
+                        'n': '${inside.length - 3}',
+                        'unit': unitLabel,
+                      }),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -3240,31 +3263,28 @@ class _GuestMergeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
-    return Container(
+    return GlassCard(
+      borderRadius: BorderRadius.circular(AppRadii.hero),
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(AppSpace.lg),
-      decoration: BoxDecoration(
-        color: _insightSurface(context),
-        borderRadius: BorderRadius.circular(AppRadii.hero),
-        border: Border.all(color: palette.hairline),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: palette.idleFill,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  PhosphorIcons.usersThree(),
-                  size: 18,
-                  color: palette.foreground,
+              SizedBox.square(
+                dimension: 36,
+                child: GlassCard(
+                  borderRadius: BorderRadius.circular(999),
+                  blur: false,
+                  child: Center(
+                    child: Icon(
+                      PhosphorIcons.usersThree(),
+                      size: 18,
+                      color: palette.foreground,
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: AppSpace.md),
@@ -3295,12 +3315,14 @@ class _GuestMergeCard extends StatelessWidget {
             runSpacing: AppSpace.sm,
             children: [
               PillButton(
+                glass: true,
                 primary: true,
                 icon: PhosphorIcons.gitMerge(),
                 label: tr('ins_guest_merge'),
                 onPressed: provider.mergeGuestHistory,
               ),
               PillButton(
+                glass: true,
                 label: tr('ins_guest_keep'),
                 onPressed: provider.dismissGuestMerge,
               ),
@@ -3322,26 +3344,24 @@ class _PrivacyNote extends StatelessWidget {
     // A quiet note in the page's own tones; Material's tonal containers
     // would tint it with the accent.
     final palette = AppPalette.of(context);
-    return Container(
+    return GlassCard(
+      borderRadius: BorderRadius.circular(AppRadii.hero),
       padding: const EdgeInsets.all(AppSpace.lg),
-      decoration: BoxDecoration(
-        color: _insightSurface(context),
-        borderRadius: BorderRadius.circular(AppRadii.hero),
-      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: palette.idleFill,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              PhosphorIcons.lockKey(),
-              size: 17,
-              color: palette.foreground,
+          SizedBox.square(
+            dimension: 34,
+            child: GlassCard(
+              borderRadius: BorderRadius.circular(999),
+              blur: false,
+              child: Center(
+                child: Icon(
+                  PhosphorIcons.lockKey(),
+                  size: 17,
+                  color: palette.foreground,
+                ),
+              ),
             ),
           ),
           const SizedBox(width: AppSpace.md),
@@ -3379,27 +3399,25 @@ class _WellnessEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Container(
+    return GlassCard(
+      borderRadius: BorderRadius.circular(AppRadii.hero),
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
-      decoration: BoxDecoration(
-        color: _insightSurface(context),
-        borderRadius: BorderRadius.circular(AppRadii.hero),
-      ),
       child: Column(
         children: [
-          Container(
-            width: 82,
-            height: 82,
-            decoration: BoxDecoration(
-              color: AppPalette.of(context).idleFill,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              hasHistory
-                  ? PhosphorIcons.calendarBlank()
-                  : PhosphorIcons.chartDonut(),
-              size: 38,
-              color: colors.onSurface,
+          SizedBox.square(
+            dimension: 82,
+            child: GlassCard(
+              borderRadius: BorderRadius.circular(999),
+              blur: false,
+              child: Center(
+                child: Icon(
+                  hasHistory
+                      ? PhosphorIcons.calendarBlank()
+                      : PhosphorIcons.chartDonut(),
+                  size: 38,
+                  color: colors.onSurface,
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 20),
@@ -3446,12 +3464,10 @@ class _EmptyFeature extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return GlassCard(
+      borderRadius: BorderRadius.circular(8),
+      blur: false,
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface.withValues(alpha: .72),
-        borderRadius: BorderRadius.circular(8),
-      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -3484,14 +3500,15 @@ class _SectionHeader extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: AppPalette.of(context).idleFill,
+        SizedBox.square(
+          dimension: 44,
+          child: GlassCard(
             borderRadius: BorderRadius.circular(AppRadii.card),
+            blur: false,
+            child: Center(
+              child: Icon(icon, color: colors.onSurface, size: 22),
+            ),
           ),
-          child: Icon(icon, color: colors.onSurface, size: 22),
         ),
         const SizedBox(width: 13),
         Expanded(
@@ -3524,12 +3541,10 @@ class _Panel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return GlassCard(
+      borderRadius: BorderRadius.circular(10),
+      blur: false,
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: _insightSurface(context),
-        borderRadius: BorderRadius.circular(10),
-      ),
       child: child,
     );
   }

@@ -100,7 +100,12 @@ class DownloadsScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: palette.page,
-      appBar: PageAppBar(title: tr('downloads'), contentWidth: 760),
+      appBar: PageAppBar(
+        title: tr('downloads'),
+        contentWidth: 760,
+        leading:
+            Navigator.of(context).canPop() ? const GlassBackButton() : null,
+      ),
       body: Column(
         children: [
           if (provider.error != null) _ErrorBanner(message: provider.error!),
@@ -168,148 +173,154 @@ class _DownloadCard extends StatelessWidget {
         context.select<OfflineDownloadProvider, OfflineExportProgress?>(
       (provider) => provider.exportFor(download.id),
     );
-    return Material(
-      color: palette.surface,
+    return GlassCard(
       borderRadius: BorderRadius.circular(AppRadii.card),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: download.isComplete ? () => _playOffline(context) : null,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _Poster(url: download.posterUrl),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      download.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
-                    ),
-                    if (download.subtitle?.isNotEmpty == true) ...[
-                      const SizedBox(height: 2),
+      blur: false,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: download.isComplete ? () => _playOffline(context) : null,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _Poster(url: download.posterUrl),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Text(
-                        download.subtitle!,
-                        maxLines: 1,
+                        download.title,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
+                        style:
+                            Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                ),
                       ),
-                    ],
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 7,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        _StatusChip(download: download),
-                        _DownloadMetadata(
-                          icon: PhosphorIcons.gauge(),
-                          label: download.quality,
-                        ),
-                        if (download.audioTrackName?.isNotEmpty == true)
-                          _DownloadMetadata(
-                            icon: PhosphorIcons.speakerHigh(),
-                            label: download.audioTrackName!,
-                          ),
-                        _DownloadMetadata(
-                          icon: PhosphorIcons.hardDrive(),
-                          label: _totalSizeText(download),
+                      if (download.subtitle?.isNotEmpty == true) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          download.subtitle!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 10),
-                    if (export != null) ...[
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 7,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          _StatusChip(download: download),
+                          _DownloadMetadata(
+                            icon: PhosphorIcons.gauge(),
+                            label: download.quality,
+                          ),
+                          if (download.audioTrackName?.isNotEmpty == true)
+                            _DownloadMetadata(
+                              icon: PhosphorIcons.speakerHigh(),
+                              label: download.audioTrackName!,
+                            ),
+                          _DownloadMetadata(
+                            icon: PhosphorIcons.hardDrive(),
+                            label: _totalSizeText(download),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      if (export != null) ...[
+                        Row(
+                          children: [
+                            Icon(
+                              PhosphorIcons.filmReel(),
+                              size: 14,
+                              color: palette.mutedText,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              export.progress == null
+                                  ? 'Preparing export…'
+                                  : 'Preparing export ${export.progress}%',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelSmall
+                                  ?.copyWith(
+                                    color: palette.mutedText,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                      ],
+                      LinearProgressIndicator(
+                        value: export != null
+                            ? export.progress == null
+                                ? null
+                                : export.progress! / 100
+                            : download.isComplete
+                                ? 1
+                                : download.progress > 0
+                                    ? download.progress / 100
+                                    : null,
+                        minHeight: 5,
+                        borderRadius: BorderRadius.circular(10),
+                        color: LiquidGlass.gold,
+                        backgroundColor: palette.idleFill,
+                      ),
+                      const SizedBox(height: 5),
                       Row(
                         children: [
-                          Icon(
-                            PhosphorIcons.filmReel(),
-                            size: 14,
-                            color: palette.mutedText,
+                          Expanded(
+                            child: Text(
+                              _progressText(download),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelSmall
+                                  ?.copyWith(color: colors.onSurfaceVariant),
+                            ),
                           ),
-                          const SizedBox(width: 5),
-                          Text(
-                            export.progress == null
-                                ? 'Preparing export…'
-                                : 'Preparing export ${export.progress}%',
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelSmall
-                                ?.copyWith(
-                                  color: palette.mutedText,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                          ),
+                          if (download.state ==
+                              OfflineDownloadState.downloading) ...[
+                            const SizedBox(width: 8),
+                            Icon(
+                              PhosphorIcons.speedometer(),
+                              size: 14,
+                              color: palette.mutedText,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              download.networkRateBytesPerSecond > 0
+                                  ? '${_formatBytes(download.networkRateBytesPerSecond.round())}/s'
+                                  : 'Starting…',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelSmall
+                                  ?.copyWith(
+                                    color: palette.mutedText,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
+                          ],
                         ],
                       ),
-                      const SizedBox(height: 6),
                     ],
-                    LinearProgressIndicator(
-                      value: export != null
-                          ? export.progress == null
-                              ? null
-                              : export.progress! / 100
-                          : download.isComplete
-                              ? 1
-                              : download.progress > 0
-                                  ? download.progress / 100
-                                  : null,
-                      minHeight: 5,
-                      borderRadius: BorderRadius.circular(10),
-                      color: LiquidGlass.gold,
-                      backgroundColor: palette.idleFill,
-                    ),
-                    const SizedBox(height: 5),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            _progressText(download),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelSmall
-                                ?.copyWith(color: colors.onSurfaceVariant),
-                          ),
-                        ),
-                        if (download.state ==
-                            OfflineDownloadState.downloading) ...[
-                          const SizedBox(width: 8),
-                          Icon(
-                            PhosphorIcons.speedometer(),
-                            size: 14,
-                            color: palette.mutedText,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            download.networkRateBytesPerSecond > 0
-                                ? '${_formatBytes(download.networkRateBytesPerSecond.round())}/s'
-                                : 'Starting…',
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelSmall
-                                ?.copyWith(
-                                  color: palette.mutedText,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-              _DownloadActions(download: download),
-            ],
+                _DownloadActions(download: download),
+              ],
+            ),
           ),
         ),
       ),
@@ -455,122 +466,126 @@ class _EpisodeGroupCardState extends State<_EpisodeGroupCard> {
         (episode) => provider.exportFor(episode.id) != null,
       ),
     );
-    return Material(
-      color: palette.surface,
+    return GlassCard(
       borderRadius: BorderRadius.circular(AppRadii.card),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          InkWell(
-            onTap: () => setState(() => _expanded = !_expanded),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _Poster(url: group.posterUrl),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          group.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w800),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          _seasonLabel(group),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodySmall
-                              ?.copyWith(color: colors.onSurfaceVariant),
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 10,
-                          runSpacing: 7,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            _DownloadMetadata(
-                              icon: PhosphorIcons.stack(),
-                              label:
-                                  '${group.count} episode${group.count == 1 ? '' : 's'}',
-                            ),
-                            _DownloadMetadata(
-                              icon: PhosphorIcons.hardDrive(),
-                              label: _formatBytes(group.totalBytes),
-                            ),
-                            _DownloadMetadata(
-                              icon: PhosphorIcons.checkCircle(),
-                              label: 'Downloaded',
-                            ),
-                          ],
-                        ),
-                        if (progress != null) ...[
-                          const SizedBox(height: 10),
-                          LinearProgressIndicator(
-                            value: progress.startedCount / group.count,
-                            minHeight: 5,
-                            borderRadius: BorderRadius.circular(10),
-                            color: LiquidGlass.gold,
-                            backgroundColor: palette.idleFill,
-                          ),
-                          const SizedBox(height: 5),
+      blur: false,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            InkWell(
+              onTap: () => setState(() => _expanded = !_expanded),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _Poster(url: group.posterUrl),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           Text(
-                            progress.label,
+                            group.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _seasonLabel(group),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: Theme.of(context)
                                 .textTheme
-                                .labelSmall
+                                .bodySmall
                                 ?.copyWith(color: colors.onSurfaceVariant),
                           ),
-                        ],
-                        if (exporting) ...[
                           const SizedBox(height: 8),
-                          Text(
-                            'Preparing an export…',
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelSmall
-                                ?.copyWith(
-                                  color: palette.mutedText,
-                                  fontWeight: FontWeight.w700,
-                                ),
+                          Wrap(
+                            spacing: 10,
+                            runSpacing: 7,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              _DownloadMetadata(
+                                icon: PhosphorIcons.stack(),
+                                label:
+                                    '${group.count} episode${group.count == 1 ? '' : 's'}',
+                              ),
+                              _DownloadMetadata(
+                                icon: PhosphorIcons.hardDrive(),
+                                label: _formatBytes(group.totalBytes),
+                              ),
+                              _DownloadMetadata(
+                                icon: PhosphorIcons.checkCircle(),
+                                label: 'Downloaded',
+                              ),
+                            ],
                           ),
+                          if (progress != null) ...[
+                            const SizedBox(height: 10),
+                            LinearProgressIndicator(
+                              value: progress.startedCount / group.count,
+                              minHeight: 5,
+                              borderRadius: BorderRadius.circular(10),
+                              color: LiquidGlass.gold,
+                              backgroundColor: palette.idleFill,
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              progress.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelSmall
+                                  ?.copyWith(color: colors.onSurfaceVariant),
+                            ),
+                          ],
+                          if (exporting) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              'Preparing an export…',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelSmall
+                                  ?.copyWith(
+                                    color: palette.mutedText,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
-                  ),
-                  AnimatedRotation(
-                    turns: _expanded ? .5 : 0,
-                    duration: const Duration(milliseconds: 200),
-                    child: Icon(
-                      PhosphorIcons.caretDown(),
-                      color: palette.mutedText,
+                    AnimatedRotation(
+                      turns: _expanded ? .5 : 0,
+                      duration: const Duration(milliseconds: 200),
+                      child: Icon(
+                        PhosphorIcons.caretDown(),
+                        color: palette.mutedText,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-          if (_expanded) ...[
-            Divider(height: 1, color: Theme.of(context).dividerColor),
-            ...group.episodes.map(
-              (episode) => _GroupedEpisodeRow(download: episode),
-            ),
+            if (_expanded) ...[
+              Divider(height: 1, color: Theme.of(context).dividerColor),
+              ...group.episodes.map(
+                (episode) => _GroupedEpisodeRow(download: episode),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -586,7 +601,6 @@ class _GroupedEpisodeRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final palette = AppPalette.of(context);
     final export =
         context.select<OfflineDownloadProvider, OfflineExportProgress?>(
       (provider) => provider.exportFor(download.id),
@@ -635,13 +649,11 @@ class _GroupedEpisodeRow extends StatelessWidget {
                 ],
               ),
             ),
-            IconButton(
+            GlassRoundButton(
+              size: 40,
+              iconSize: 26,
+              icon: PhosphorIcons.playCircle(PhosphorIconsStyle.fill),
               tooltip: 'Play',
-              icon: Icon(
-                PhosphorIcons.playCircle(PhosphorIconsStyle.fill),
-                size: 26,
-              ),
-              color: palette.foreground,
               onPressed: () => _playOfflineDownload(context, download),
             ),
             _DownloadActions(download: download),
@@ -861,6 +873,7 @@ class _StatusChip extends StatelessWidget {
       decoration: BoxDecoration(
         color: color.withValues(alpha: .13),
         borderRadius: BorderRadius.circular(AppRadii.chip),
+        border: Border.all(color: color.withValues(alpha: .35)),
       ),
       child: Text(
         label,
@@ -885,15 +898,11 @@ class _DownloadActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final provider = context.read<OfflineDownloadProvider>();
-    final palette = AppPalette.of(context);
-    return IconButton(
+    return GlassRoundButton(
+      size: 40,
       key: ValueKey('download-actions-${download.id}'),
       tooltip: 'Download options',
-      style: IconButton.styleFrom(
-        backgroundColor: palette.idleFill,
-        foregroundColor: palette.mutedText,
-      ),
-      icon: Icon(PhosphorIcons.dotsThreeVertical(PhosphorIconsStyle.bold)),
+      icon: PhosphorIcons.dotsThreeVertical(PhosphorIconsStyle.bold),
       onPressed: () async {
         final action = await showAppSheet<_DownloadAction>(
           context,
@@ -1023,16 +1032,17 @@ class _DownloadActionsSheet extends StatelessWidget {
           children: [
             Row(
               children: [
-                Container(
-                  width: 46,
-                  height: 46,
-                  decoration: BoxDecoration(
-                    color: palette.idleFill,
+                SizedBox.square(
+                  dimension: 46,
+                  child: GlassCard(
                     borderRadius: BorderRadius.circular(AppRadii.card),
-                  ),
-                  child: Icon(
-                    PhosphorIcons.downloadSimple(PhosphorIconsStyle.bold),
-                    color: palette.foreground,
+                    blur: false,
+                    child: Center(
+                      child: Icon(
+                        PhosphorIcons.downloadSimple(PhosphorIconsStyle.bold),
+                        color: palette.foreground,
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 13),
@@ -1111,9 +1121,9 @@ class _DownloadActionsSheet extends StatelessWidget {
               onTap: () => Navigator.pop(context, _DownloadAction.delete),
             ),
             const SizedBox(height: 14),
-            TextButton(
+            GlassPillButton(
+              label: _localized(context, 'cancel', 'Cancel'),
               onPressed: () => Navigator.pop(context),
-              child: Text(_localized(context, 'cancel', 'Cancel')),
             ),
           ],
         ),
@@ -1142,56 +1152,63 @@ class _DownloadActionTile extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final palette = AppPalette.of(context);
     final accent = destructive ? colors.error : palette.foreground;
-    return Material(
-      color:
-          destructive ? colors.error.withValues(alpha: .08) : palette.idleFill,
+    return GlassCard(
       borderRadius: BorderRadius.circular(AppRadii.card),
-      child: InkWell(
+      blur: false,
+      tint: destructive ? colors.error.withValues(alpha: .08) : null,
+      child: Material(
+        color: Colors.transparent,
         borderRadius: BorderRadius.circular(AppRadii.card),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: destructive
-                      ? colors.error.withValues(alpha: .13)
-                      : palette.surface,
-                  borderRadius: BorderRadius.circular(AppRadii.card),
-                ),
-                child: Icon(icon, size: 21, color: accent),
-              ),
-              const SizedBox(width: 13),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            color: destructive ? colors.error : null,
-                            fontWeight: FontWeight.w700,
-                          ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadii.card),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                SizedBox.square(
+                  dimension: 42,
+                  child: GlassCard(
+                    borderRadius: BorderRadius.circular(AppRadii.card),
+                    blur: false,
+                    tint: destructive
+                        ? colors.error.withValues(alpha: .13)
+                        : null,
+                    child: Center(
+                      child: Icon(icon, size: 21, color: accent),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-              Icon(
-                PhosphorIcons.caretRight(),
-                size: 18,
-                color: destructive ? colors.error : colors.onSurfaceVariant,
-              ),
-            ],
+                const SizedBox(width: 13),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                              color: destructive ? colors.error : null,
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  PhosphorIcons.caretRight(),
+                  size: 18,
+                  color: destructive ? colors.error : colors.onSurfaceVariant,
+                ),
+              ],
+            ),
           ),
         ),
       ),

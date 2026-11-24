@@ -84,7 +84,9 @@ void main() {
     await tester.tap(find.text('Match the artwork'));
     await tester.pumpAndSettle();
     expect(value, isTrue);
-    await tester.tap(find.byType(Switch));
+    // Beta88: the iOS-style Material Switch is now the custom One UI
+    // AppSwitch — same behaviour, different widget type.
+    await tester.tap(find.byType(AppSwitch));
     await tester.pumpAndSettle();
     expect(value, isFalse);
   });

@@ -6,6 +6,7 @@ import '../../../design/app_palette.dart';
 import '../../../mobile/widgets/pill_button.dart';
 import '../../../models/wellness.dart';
 import '../../../models/wellness_insights.dart';
+import '../../../widgets/liquid_glass.dart';
 import '../../../widgets/wellness_charts.dart';
 
 /// An entry into the report that explains the period in a few readable facts.
@@ -74,36 +75,41 @@ class InsightsSnapshot extends StatelessWidget {
               for (final fact in facts)
                 SizedBox(
                   width: width,
-                  child: Material(
-                    color: palette.surface,
+                  child: GlassCard(
                     borderRadius: BorderRadius.circular(10),
-                    child: InkWell(
-                      onTap: fact.$5,
+                    blur: false,
+                    child: Material(
+                      color: Colors.transparent,
                       borderRadius: BorderRadius.circular(10),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Row(
-                          children: [
-                            Icon(fact.$1, size: 22, color: palette.mutedText),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(fact.$2, style: _muted(context)),
-                                  const SizedBox(height: 3),
-                                  Text(fact.$3,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium),
-                                  Text(fact.$4, style: _muted(context)),
-                                ],
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: fact.$5,
+                        borderRadius: BorderRadius.circular(10),
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Row(
+                            children: [
+                              Icon(fact.$1, size: 22, color: palette.mutedText),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(fact.$2, style: _muted(context)),
+                                    const SizedBox(height: 3),
+                                    Text(fact.$3,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleMedium),
+                                    Text(fact.$4, style: _muted(context)),
+                                  ],
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 6),
-                            Icon(PhosphorIcons.caretRight(),
-                                size: 16, color: palette.mutedText),
-                          ],
+                              const SizedBox(width: 6),
+                              Icon(PhosphorIcons.caretRight(),
+                                  size: 16, color: palette.mutedText),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -141,17 +147,20 @@ class InsightsStreakCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: _streakGold.withValues(alpha: .16),
+              SizedBox.square(
+                dimension: 48,
+                child: GlassCard(
                   borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  PhosphorIcons.flame(),
-                  size: 26,
-                  color: _streakGold,
+                  blur: false,
+                  tint: _streakGold.withValues(alpha: .16),
+                  borderColor: _streakGold.withValues(alpha: 0.4),
+                  child: Center(
+                    child: Icon(
+                      PhosphorIcons.flame(),
+                      size: 26,
+                      color: _streakGold,
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: 14),
@@ -206,8 +215,7 @@ class InsightsStreakCard extends StatelessWidget {
               builder: (context, constraints) {
                 // Seven dots must fit the panel at any width: shrink them
                 // before they can push the row past the screen.
-                final dot = (constraints.maxWidth / 7 - 4)
-                    .clamp(24.0, 36.0);
+                final dot = (constraints.maxWidth / 7 - 4).clamp(24.0, 36.0);
                 return Row(
                   children: [
                     for (final day in week)
@@ -230,13 +238,11 @@ class InsightsStreakCard extends StatelessWidget {
             const SizedBox(height: 16),
             Row(
               children: [
-                Icon(PhosphorIcons.trophy(),
-                    size: 16, color: _streakGold),
+                Icon(PhosphorIcons.trophy(), size: 16, color: _streakGold),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    tr('ins_streak_milestone',
-                        namedArgs: {'m': '$current'}),
+                    tr('ins_streak_milestone', namedArgs: {'m': '$current'}),
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: _streakGold,
                       fontWeight: FontWeight.w700,
@@ -248,8 +254,7 @@ class InsightsStreakCard extends StatelessWidget {
           ] else if (next != null) ...[
             const SizedBox(height: 16),
             Text(
-              streak.daysToNextMilestone == 1 &&
-                      !streak.isActive(streak.today)
+              streak.daysToNextMilestone == 1 && !streak.isActive(streak.today)
                   ? tr('ins_streak_next_today', namedArgs: {'m': '$next'})
                   : plural(
                       'ins_streak_next',
@@ -294,31 +299,33 @@ class _StreakDayDot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
-    final letter =
-        DateFormat('EEEEE', context.locale.toString()).format(day);
+    final letter = DateFormat('EEEEE', context.locale.toString()).format(day);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: size,
-          height: size,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: active ? _streakGold : palette.idleFill,
-            border: isToday
-                ? Border.all(color: _streakGold, width: 2)
-                : null,
-          ),
-          child: Text(
-            letter,
-            style: TextStyle(
-              // Dark ink on the gold dot; the ring around today is the
-              // same gold, so the dot itself stays solid.
-              color: active
-                  ? const Color(0xFF141516)
-                  : palette.mutedText,
-              fontWeight: FontWeight.w700,
+        SizedBox.square(
+          dimension: size,
+          child: LiquidGlass(
+            borderRadius: BorderRadius.circular(999),
+            blur: false,
+            tint: active ? _streakGold.withValues(alpha: 0.55) : null,
+            borderColor: isToday
+                ? _streakGold.withValues(alpha: 0.85)
+                : active
+                    ? _streakGold.withValues(alpha: 0.5)
+                    : null,
+            borderWidth: isToday ? 2 : 1,
+            child: Center(
+              child: Text(
+                letter,
+                style: TextStyle(
+                  // Dark ink on the gold-tinted glass dot; the ring
+                  // around today is the same gold, so the dot itself
+                  // stays gold.
+                  color: active ? const Color(0xFF141516) : palette.mutedText,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
           ),
         ),
@@ -326,9 +333,9 @@ class _StreakDayDot extends StatelessWidget {
         Text(
           '${day.day}',
           style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: palette.mutedText,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+            color: palette.mutedText,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
         ),
       ],
     );
@@ -527,6 +534,7 @@ class _InsightsRankedPanelState extends State<InsightsRankedPanel> {
           if (widget.values.length > 5) ...[
             const SizedBox(height: 16),
             PillButton(
+              glass: true,
               label: _expanded
                   ? tr('ins_show_less')
                   : tr('ins_show_all',
@@ -552,12 +560,10 @@ class _ReportPanel extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => GlassCard(
+        borderRadius: BorderRadius.circular(10),
+        blur: false,
         padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          color: AppPalette.of(context).surface,
-          borderRadius: BorderRadius.circular(10),
-        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

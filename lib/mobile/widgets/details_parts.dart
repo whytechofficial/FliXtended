@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -52,9 +53,10 @@ class DetailsMessage extends StatelessWidget {
   }
 }
 
-/// One of the page's actions: an icon over its label, in ink, on a glass
-/// tile — the Watchlist, Lists, Trailer and Share actions under the Play
-/// button, and the episode page's actions too.
+/// One of the episode page's actions: an icon over its label, in ink, on a
+/// glass tile. The title page's own actions are [DetailsCircleAction]:
+/// icon-only circles, since the labels truncated in these ovals
+/// ("Add to Wat...").
 class DetailsAction extends StatelessWidget {
   const DetailsAction({
     required this.icon,
@@ -110,6 +112,156 @@ class DetailsAction extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// One genre on a title page: a small pill in the wrapping row, the way
+/// the genres read before beta87 stretched them full width.
+///
+/// A bare [Center] inside a width-less [SizedBox] expands to the whole
+/// [Wrap] width — that was beta87's [ChoicePill] regression, and the
+/// [ChoicePill] fix belongs to the filter chips, so the genre pill is
+/// built here instead. The content is a shrink-wrapped [Row] whose
+/// cross-axis centering puts the text in the middle of the pill, and the
+/// outer [Center] keeps its width to the pill with [widthFactor].
+class GenrePill extends StatelessWidget {
+  const GenrePill({required this.label, required this.onTap, super.key});
+
+  final String label;
+  final VoidCallback onTap;
+
+  /// The pill's own height: 34 dp inside a 48 dp target, the same as a
+  /// filter chip; the stadium radius is half of it.
+  static const double height = 34.0;
+
+  static const double _targetHeight = 48.0;
+
+  void _tap() {
+    HapticFeedback.selectionClick();
+    onTap();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    // A true stadium: the ripple clips to half the pill's height, and
+    // the glass underneath is a 999 radius.
+    final radius = BorderRadius.circular(height / 2);
+    return Semantics(
+      button: true,
+      label: label,
+      onTap: _tap,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _tap,
+        child: SizedBox(
+          height: _targetHeight,
+          child: Center(
+            widthFactor: 1,
+            child: SizedBox(
+              height: height,
+              child: GlassChip(
+                child: Material(
+                  color: Colors.transparent,
+                  borderRadius: radius,
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: _tap,
+                    borderRadius: radius,
+                    child: SizedBox(
+                      height: height,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: <Widget>[
+                            Text(
+                              label,
+                              style: TextStyle(
+                                fontFamily: AppType.semiBold,
+                                fontSize: 14,
+                                height: 1.1,
+                                color: palette.foreground,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One of the title page's actions as an icon-only round glass circle —
+/// Watchlist, Lists, Trailer, Share — the same 40 dp glass circle in a
+/// 48 dp target as the details back arrow. No label: the text truncated
+/// in the old stretched ovals, so the action reads through its icon, its
+/// tooltip, and — for the Watchlist — its gold tint when saved.
+class DetailsCircleAction extends StatelessWidget {
+  const DetailsCircleAction({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.active = false,
+    super.key,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+
+  /// Saved, or otherwise on: a gold-tinted glass with a gold icon, so
+  /// the state reads without any text.
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    final active = this.active;
+    final color = onPressed == null
+        ? palette.mutedText
+        : active
+            ? LiquidGlass.gold
+            : palette.foreground;
+    return SizedBox.square(
+      dimension: 48,
+      child: Stack(
+        alignment: Alignment.center,
+        children: <Widget>[
+          SizedBox.square(
+            dimension: 40,
+            child: LiquidGlass(
+              borderRadius: BorderRadius.circular(999),
+              blurSigma: 12,
+              tint: active ? LiquidGlass.gold.withValues(alpha: 0.22) : null,
+              borderColor: active
+                  ? LiquidGlass.gold.withValues(alpha: 0.6)
+                  : null,
+              child: const SizedBox.expand(),
+            ),
+          ),
+          IconButton(
+            tooltip: tooltip,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+            onPressed: onPressed,
+            color: color,
+            disabledColor: palette.mutedText,
+            icon: Icon(icon, size: 22),
+          ),
+        ],
       ),
     );
   }

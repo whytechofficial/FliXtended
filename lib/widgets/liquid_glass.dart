@@ -1,6 +1,11 @@
 import 'dart:ui' show ImageFilter;
 
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
+
+import '../design/app_palette.dart';
+import '../design/app_tokens.dart';
 
 /// Liquid glass: the redesign's chrome, everywhere on the phone.
 ///
@@ -251,4 +256,330 @@ class GlassChip extends StatelessWidget {
         borderColor: selected ? LiquidGlass.gold.withValues(alpha: 0.6) : null,
         child: child,
       );
+}
+
+/// A round glass button, 48 dp across by default: the back and refresh
+/// buttons from Live TV, reused wherever a screen needs a floating
+/// circular action. The icon is centred in the circle; a null [onPressed]
+/// dims it instead of changing its shape.
+class GlassRoundButton extends StatelessWidget {
+  const GlassRoundButton({
+    required this.icon,
+    required this.onPressed,
+    this.tooltip,
+    this.size = 48,
+    this.iconSize = 20,
+    this.iconColor,
+    super.key,
+  });
+
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final String? tooltip;
+  final double size;
+  final double iconSize;
+  final Color? iconColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    final enabled = onPressed != null;
+    final button = SizedBox.square(
+      dimension: size,
+      child: LiquidGlass(
+        borderRadius: BorderRadius.circular(999),
+        blurSigma: 12,
+        child: Material(
+          color: Colors.transparent,
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: enabled ? onPressed : null,
+            child: Center(
+              child: Icon(
+                icon,
+                size: iconSize,
+                color: iconColor ?? palette.foreground,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final faded = AnimatedOpacity(
+      duration: const Duration(milliseconds: 160),
+      opacity: enabled ? 1 : .45,
+      child: button,
+    );
+    final tooltip = this.tooltip;
+    if (tooltip == null) return faded;
+    return Tooltip(message: tooltip, child: faded);
+  }
+}
+
+/// The back arrow as a round glass button, for a [PageAppBar]'s leading
+/// slot: `leading: Navigator.of(context).canPop() ? const
+/// GlassBackButton() : null`. It pops the current route by default.
+class GlassBackButton extends StatelessWidget {
+  const GlassBackButton({this.onPressed, super.key});
+
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: GlassRoundButton(
+          icon: PhosphorIcons.arrowLeft(),
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          onPressed: onPressed ?? () => Navigator.of(context).maybePop(),
+        ),
+      );
+}
+
+/// A full-width-able glass pill button: the frosted stadium button that
+/// replaces the old solid white primary buttons (Confirm, Login, Sign
+/// Up). The label and icon stay centred; [primary] marks the main action
+/// with a gold tint and a stronger gold edge, [destructive] with the
+/// error colour instead. A [GlassPillButton] never combines the two.
+class GlassPillButton extends StatelessWidget {
+  const GlassPillButton({
+    required this.label,
+    required this.onPressed,
+    this.icon,
+    this.primary = false,
+    this.destructive = false,
+    this.busy = false,
+    this.height = 48,
+    super.key,
+  });
+
+  final String label;
+  final IconData? icon;
+  final VoidCallback? onPressed;
+  final bool primary;
+  final bool destructive;
+  final bool busy;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    final error = Theme.of(context).colorScheme.error;
+    final foreground = destructive ? error : palette.foreground;
+    final enabled = onPressed != null && !busy;
+    return AnimatedOpacity(
+      duration: const Duration(milliseconds: 160),
+      opacity: enabled ? 1 : .45,
+      child: LiquidGlass(
+        borderRadius: BorderRadius.circular(999),
+        blurSigma: 12,
+        tint: primary
+            ? LiquidGlass.gold.withValues(alpha: 0.22)
+            : destructive
+                ? error.withValues(alpha: 0.14)
+                : null,
+        borderColor: primary
+            ? LiquidGlass.gold.withValues(alpha: 0.5)
+            : destructive
+                ? error.withValues(alpha: 0.5)
+                : null,
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: enabled ? onPressed : null,
+            splashColor: foreground.withValues(alpha: .12),
+            highlightColor: foreground.withValues(alpha: .06),
+            child: Container(
+              constraints: BoxConstraints(minHeight: height),
+              alignment: Alignment.center,
+              padding: const EdgeInsetsDirectional.fromSTEB(14, 6, 16, 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  if (busy)
+                    SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: foreground,
+                      ),
+                    )
+                  else if (icon != null)
+                    Icon(icon, size: 20, color: foreground),
+                  if (busy || icon != null) const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: AppType.semiBold,
+                        fontSize: 15,
+                        height: 1.2,
+                        color: foreground,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Asks before doing something, as a glass dialog: the same title, message
+/// and two pills as [showConfirmDialog] (page_kit), but the card is glass
+/// and both actions are glass pills — Cancel plain, Confirm gold-tinted
+/// (or error-tinted when [destructive]). True when confirmed, false when
+/// cancelled, null when dismissed. Used by the screens the beta88 glass
+/// round owns; [showConfirmDialog] itself lives in page_kit, outside
+/// that round's files.
+Future<bool?> showGlassConfirmDialog(
+  BuildContext context, {
+  required String title,
+  required String confirmLabel,
+  String? message,
+  String? cancelLabel,
+  IconData? icon,
+  bool destructive = false,
+  bool barrierDismissible = true,
+}) {
+  return showDialog<bool>(
+    context: context,
+    barrierDismissible: barrierDismissible,
+    builder: (dialogContext) {
+      final palette = AppPalette.of(dialogContext);
+      final colors = Theme.of(dialogContext).colorScheme;
+      final iconData = icon;
+      return Dialog(
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 28),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.hero),
+        ),
+        child: GlassCard(
+          borderRadius: BorderRadius.circular(AppRadii.hero),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.xl,
+                AppSpace.xxl,
+                AppSpace.xl,
+                AppSpace.xl,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  if (iconData != null) ...<Widget>[
+                    SizedBox.square(
+                      dimension: 44,
+                      child: LiquidGlass(
+                        borderRadius: BorderRadius.circular(999),
+                        blur: false,
+                        tint: destructive
+                            ? colors.error.withValues(alpha: .12)
+                            : null,
+                        child: Center(
+                          child: Icon(
+                            iconData,
+                            size: 22,
+                            color:
+                                destructive ? colors.error : palette.foreground,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpace.lg),
+                  ],
+                  Text(
+                    title,
+                    style: AppType.sectionHeader.copyWith(
+                      fontFamily: AppType.bold,
+                      color: palette.foreground,
+                    ),
+                  ),
+                  if (message != null) ...<Widget>[
+                    const SizedBox(height: AppSpace.sm),
+                    Text(
+                      message,
+                      style: AppType.body.copyWith(color: palette.mutedText),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpace.xxl),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: GlassPillButton(
+                          label: cancelLabel ?? tr('cancel'),
+                          onPressed: () => Navigator.pop(dialogContext, false),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpace.md),
+                      Expanded(
+                        child: GlassPillButton(
+                          label: confirmLabel,
+                          primary: !destructive,
+                          destructive: destructive,
+                          onPressed: () => Navigator.pop(dialogContext, true),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+/// The glass skin for an account text field (email, password, name…): a
+/// translucent fill with a gold hairline, a stronger gold edge while
+/// focused, and the error colour on a failed validation. It overrides the
+/// theme's flat filled rectangle; the icon colours and text styles still
+/// come from the theme.
+InputDecoration glassFieldDecoration(
+  BuildContext context, {
+  String? labelText,
+  Widget? prefixIcon,
+  Widget? suffixIcon,
+  int? errorMaxLines,
+}) {
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  const radius = BorderRadius.all(Radius.circular(16));
+  OutlineInputBorder border(Color color, [double width = 1]) =>
+      OutlineInputBorder(
+        borderRadius: radius,
+        borderSide: BorderSide(color: color, width: width),
+      );
+  final error = Theme.of(context).colorScheme.error;
+  final hairline = LiquidGlass.gold.withValues(alpha: dark ? 0.28 : 0.35);
+  return InputDecoration(
+    labelText: labelText,
+    prefixIcon: prefixIcon,
+    suffixIcon: suffixIcon,
+    errorMaxLines: errorMaxLines,
+    filled: true,
+    fillColor: dark
+        ? Colors.white.withValues(alpha: 0.07)
+        : Colors.white.withValues(alpha: 0.6),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+    border: border(hairline),
+    enabledBorder: border(hairline),
+    focusedBorder: border(LiquidGlass.gold.withValues(alpha: 0.65), 1.5),
+    errorBorder: border(error),
+    focusedErrorBorder: border(error, 1.5),
+    disabledBorder: border(LiquidGlass.gold.withValues(alpha: 0.18)),
+  );
 }

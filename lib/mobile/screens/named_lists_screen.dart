@@ -31,9 +31,11 @@ class NamedListsScreen extends StatelessWidget {
       backgroundColor: palette.page,
       appBar: PageAppBar(
         title: tr('my_lists'),
+        leading:
+            Navigator.of(context).canPop() ? const GlassBackButton() : null,
         actions: <Widget>[
-          IconButton(
-            icon: Icon(PhosphorIcons.plus()),
+          GlassRoundButton(
+            icon: PhosphorIcons.plus(),
             onPressed: () => showNamedListPlusSheet(
               context,
               onNewList: () => _createList(context),
@@ -63,15 +65,33 @@ class NamedListsScreen extends StatelessWidget {
               )
             else
               for (final list in namedLists.lists)
-                ListRow(
-                  leading: _ListThumbnail(list: list),
-                  label: list.name,
-                  subtitle: list.description.isNotEmpty
-                      ? list.description
-                      : listCountLabel(list),
-                  onTap: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute<void>(
-                      builder: (_) => NamedListDetailScreen(listId: list.id),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    AppSpace.gutter(context),
+                    0,
+                    AppSpace.gutter(context),
+                    10,
+                  ),
+                  child: GlassCard(
+                    borderRadius: BorderRadius.circular(AppRadii.card),
+                    blur: false,
+                    child: Material(
+                      color: Colors.transparent,
+                      borderRadius: BorderRadius.circular(AppRadii.card),
+                      clipBehavior: Clip.antiAlias,
+                      child: ListRow(
+                        leading: _ListThumbnail(list: list),
+                        label: list.name,
+                        subtitle: list.description.isNotEmpty
+                            ? list.description
+                            : listCountLabel(list),
+                        onTap: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                NamedListDetailScreen(listId: list.id),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),

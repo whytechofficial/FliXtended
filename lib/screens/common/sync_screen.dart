@@ -24,6 +24,7 @@ import '../../mobile/widgets/details_parts.dart';
 import '../../mobile/widgets/page_kit.dart';
 import '../../mobile/widgets/pill_button.dart';
 import '../../mobile/widgets/poster_card.dart';
+import '../../widgets/liquid_glass.dart';
 import '../movie/movie_detail.dart';
 import '../tv/tv_detail.dart';
 import '../user/login_screen.dart';
@@ -304,7 +305,11 @@ class _SyncScreenState extends State<SyncScreen>
     final isSignedIn = user != null && !user.isAnonymous;
     return Scaffold(
       backgroundColor: palette.page,
-      appBar: PageAppBar(title: tr('sync')),
+      appBar: PageAppBar(
+        title: tr('sync'),
+        leading:
+            Navigator.of(context).canPop() ? const GlassBackButton() : null,
+      ),
       body: !isSignedIn
           ? EmptyState(
               icon: PhosphorIcons.cloudSlash(),
@@ -351,12 +356,9 @@ class _SyncScreenState extends State<SyncScreen>
     final gutter = AppSpace.gutter(context);
     return Padding(
       padding: EdgeInsets.fromLTRB(gutter, AppSpace.xs, gutter, 0),
-      child: Container(
+      child: GlassCard(
+        borderRadius: BorderRadius.circular(AppRadii.hero),
         padding: const EdgeInsets.all(AppSpace.lg),
-        decoration: BoxDecoration(
-          color: palette.surface,
-          borderRadius: BorderRadius.circular(AppRadii.hero),
-        ),
         child: ValueListenableBuilder<DateTime?>(
           valueListenable: BookmarkSyncService.instance.lastSyncedNotifier,
           builder: (context, lastSynced, _) =>
@@ -369,17 +371,18 @@ class _SyncScreenState extends State<SyncScreen>
                 children: [
                   Row(
                     children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: palette.idleFill,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          PhosphorIcons.cloudCheck(),
-                          color: palette.foreground,
-                          size: 22,
+                      SizedBox.square(
+                        dimension: 44,
+                        child: GlassCard(
+                          borderRadius: BorderRadius.circular(999),
+                          blur: false,
+                          child: Center(
+                            child: Icon(
+                              PhosphorIcons.cloudCheck(),
+                              color: palette.foreground,
+                              size: 22,
+                            ),
+                          ),
                         ),
                       ),
                       const SizedBox(width: AppSpace.md),
@@ -429,6 +432,8 @@ class _SyncScreenState extends State<SyncScreen>
                       ),
                       PillButton(
                         busy: syncing,
+                        glass: true,
+                        primary: true,
                         icon: PhosphorIcons.arrowsClockwise(),
                         label: tr('sync_now'),
                         onPressed: _runFullSync,
@@ -502,6 +507,7 @@ class _SyncScreenState extends State<SyncScreen>
           children: [
             Expanded(
               child: PillButton(
+                glass: true,
                 icon: PhosphorIcons.cloudArrowDown(),
                 label: tr(series ? 'offline_tv_sync' : 'offline_movie_sync'),
                 onPressed: _isActionRunning ? null : _pullCloudToLocal,
@@ -510,6 +516,7 @@ class _SyncScreenState extends State<SyncScreen>
             const SizedBox(width: AppSpace.sm),
             Expanded(
               child: PillButton(
+                glass: true,
                 primary: true,
                 busy: _isActionRunning,
                 icon: PhosphorIcons.cloudArrowUp(),
@@ -593,18 +600,15 @@ class _SyncScreenState extends State<SyncScreen>
               PositionedDirectional(
                 top: 4,
                 end: 4,
-                child: Material(
-                  color: const Color(0x8C000000),
-                  shape: const CircleBorder(),
-                  child: IconButton(
-                    tooltip: tr('remove_from_cloud'),
-                    visualDensity: VisualDensity.compact,
-                    color: const Color(0xFFFFFFFF),
-                    onPressed: () => series
-                        ? _deleteTvFromCloud(index)
-                        : _deleteMovieFromCloud(index),
-                    icon: Icon(PhosphorIcons.trash(), size: 16),
-                  ),
+                child: GlassRoundButton(
+                  size: 40,
+                  iconSize: 16,
+                  iconColor: const Color(0xFFFFFFFF),
+                  tooltip: tr('remove_from_cloud'),
+                  icon: PhosphorIcons.trash(),
+                  onPressed: () => series
+                      ? _deleteTvFromCloud(index)
+                      : _deleteMovieFromCloud(index),
                 ),
               ),
             ],
@@ -648,12 +652,10 @@ class _MetricTile extends StatelessWidget {
             ),
           ],
         );
-    return Container(
+    return GlassCard(
+      borderRadius: BorderRadius.circular(AppRadii.card),
+      blur: false,
       padding: const EdgeInsets.all(AppSpace.lg),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(AppRadii.card),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

@@ -851,12 +851,10 @@ class _TitleDetailsScreenState extends State<TitleDetailsScreen> {
             runSpacing: AppSpace.sm,
             children: <Widget>[
               for (final genre in genres)
-                ChoicePill(
-                  spec: FilterChipSpec(
-                    label: genre.genreName!,
-                    onTap: () =>
-                        openGenreCollection(context, _item.kind, genre),
-                  ),
+                GenrePill(
+                  label: genre.genreName!,
+                  onTap: () =>
+                      openGenreCollection(context, _item.kind, genre),
                 ),
             ],
           ),
@@ -1032,47 +1030,40 @@ class _TitleDetailsScreenState extends State<TitleDetailsScreen> {
       future: _videos,
       builder: (context, snapshot) {
         final trailer = pickTrailer(snapshot.data);
-        // Proper pills with real gaps between them, not buttons glued
-        // edge to edge.
-        final actions = <Widget>[
-          Expanded(
-            child: DetailsAction(
+        // Icon-only round glass circles, not stretched ovals: the label
+        // truncated ("Add to Wat...") and the Watchlist state reads
+        // through the icon (plus vs check) and the gold tint instead.
+        // No Expanded: a circle must not stretch to fill the row.
+        return Row(
+          children: <Widget>[
+            DetailsCircleAction(
               icon: saved
                   ? PhosphorIcons.check(PhosphorIconsStyle.bold)
                   : PhosphorIcons.plus(),
-              label: saved ? tr('my_list') : tr('add_to_watchlist'),
+              tooltip: saved ? tr('my_list') : tr('add_to_watchlist'),
+              active: saved,
               onPressed: _toggleMyList,
             ),
-          ),
-          Expanded(
-            child: DetailsAction(
+            const SizedBox(width: AppSpace.sm),
+            DetailsCircleAction(
               icon: PhosphorIcons.listDashes(),
-              label: tr('lists'),
+              tooltip: tr('lists'),
               onPressed: _showLists,
             ),
-          ),
-          if (trailer != null)
-            Expanded(
-              child: DetailsAction(
+            if (trailer != null) ...<Widget>[
+              const SizedBox(width: AppSpace.sm),
+              DetailsCircleAction(
                 icon: PhosphorIcons.filmStrip(),
-                label: tr('trailer'),
+                tooltip: tr('trailer'),
                 onPressed: () => openVideo(trailer),
               ),
-            ),
-          Expanded(
-            child: DetailsAction(
+            ],
+            const SizedBox(width: AppSpace.sm),
+            DetailsCircleAction(
               icon: PhosphorIcons.shareNetwork(),
-              label: tr('share'),
+              tooltip: tr('share'),
               onPressed: _share,
             ),
-          ),
-        ];
-        return Row(
-          children: <Widget>[
-            for (var i = 0; i < actions.length; i++) ...<Widget>[
-              if (i > 0) const SizedBox(width: AppSpace.sm),
-              actions[i],
-            ],
           ],
         );
       },

@@ -298,14 +298,20 @@ class _SearchScreenState extends State<SearchScreen> {
                 padding: EdgeInsets.symmetric(
                   horizontal: AppSpace.gutter(context),
                 ),
-                child: SearchPill(
-                  controller: _query,
-                  focusNode: _field,
-                  hint: tr('search_hint'),
-                  searching: _searching,
-                  onChanged: _onChanged,
-                  onSubmitted: _onSubmitted,
-                  onClear: _field.requestFocus,
+                // A true stadium pill: SearchPill's own corners live in
+                // page_kit, so the pill shape is cut here instead — its
+                // glass fills the whole field, so nothing is lost.
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: SearchPill(
+                    controller: _query,
+                    focusNode: _field,
+                    hint: tr('search_hint'),
+                    searching: _searching,
+                    onChanged: _onChanged,
+                    onSubmitted: _onSubmitted,
+                    onClear: _field.requestFocus,
+                  ),
                 ),
               ),
             ),
@@ -740,10 +746,10 @@ class _BrowseWithFilters extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.fromLTRB(gutter, 0, gutter, AppSpace.rowGap),
       child: GlassCard(
-        borderRadius: BorderRadius.circular(AppRadii.hero),
+        borderRadius: BorderRadius.circular(999),
         child: Material(
           color: Colors.transparent,
-          borderRadius: BorderRadius.circular(AppRadii.hero),
+          borderRadius: BorderRadius.circular(999),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,

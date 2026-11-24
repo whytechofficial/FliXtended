@@ -85,7 +85,7 @@ Future<({String name, String description})?> showNamedListNameDialog(
                     autofocus: true,
                     textCapitalization: TextCapitalization.sentences,
                     style: AppType.body.copyWith(color: palette.foreground),
-                    decoration: InputDecoration(
+                    decoration: glassFieldDecoration(dialogContext).copyWith(
                       hintText: tr('list_name_hint'),
                       hintStyle:
                           AppType.body.copyWith(color: palette.mutedText),
@@ -98,7 +98,7 @@ Future<({String name, String description})?> showNamedListNameDialog(
                     maxLines: 3,
                     textCapitalization: TextCapitalization.sentences,
                     style: AppType.body.copyWith(color: palette.foreground),
-                    decoration: InputDecoration(
+                    decoration: glassFieldDecoration(dialogContext).copyWith(
                       hintText: tr('playlist_description'),
                       hintStyle:
                           AppType.body.copyWith(color: palette.mutedText),
@@ -111,6 +111,7 @@ Future<({String name, String description})?> showNamedListNameDialog(
                       Expanded(
                         child: PillButton(
                           label: tr('cancel'),
+                          glass: true,
                           onPressed: () => Navigator.pop(dialogContext),
                         ),
                       ),
@@ -119,6 +120,7 @@ Future<({String name, String description})?> showNamedListNameDialog(
                         child: PillButton(
                           label: confirmLabel,
                           primary: true,
+                          glass: true,
                           onPressed: () => Navigator.pop(dialogContext, read()),
                         ),
                       ),
@@ -182,7 +184,7 @@ Future<String?> showImportTmdbListDialog(BuildContext context) {
                     autofocus: true,
                     keyboardType: TextInputType.url,
                     style: AppType.body.copyWith(color: palette.foreground),
-                    decoration: InputDecoration(
+                    decoration: glassFieldDecoration(dialogContext).copyWith(
                       hintText: tr('tmdb_list_link_hint'),
                       hintStyle:
                           AppType.body.copyWith(color: palette.mutedText),
@@ -198,6 +200,7 @@ Future<String?> showImportTmdbListDialog(BuildContext context) {
                       Expanded(
                         child: PillButton(
                           label: tr('cancel'),
+                          glass: true,
                           onPressed: () => Navigator.pop(dialogContext),
                         ),
                       ),
@@ -206,6 +209,7 @@ Future<String?> showImportTmdbListDialog(BuildContext context) {
                         child: PillButton(
                           label: tr('import'),
                           primary: true,
+                          glass: true,
                           onPressed: () {
                             final link = controller.text.trim();
                             Navigator.pop(

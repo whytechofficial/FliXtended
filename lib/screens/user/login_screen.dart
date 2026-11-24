@@ -12,8 +12,10 @@ import '../../services/globle_method.dart';
 import '../../services/flixquest_auth_service.dart';
 import '../../services/bookmark_sync_service.dart';
 import '../../services/auth_navigation_service.dart';
+import '../../design/app_tokens.dart';
 import '../../mobile/widgets/account_form.dart';
-import '../../widgets/google_sign_in_button.dart';
+import '../../mobile/widgets/pill_button.dart';
+import '../../widgets/liquid_glass.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -159,9 +161,8 @@ class _LoginScreenState extends State<LoginScreen> {
         error.message?.toLowerCase().contains('network') == true) {
       return tr('check_connection');
     }
-    final detail = (error.message?.isNotEmpty ?? false)
-        ? error.message!
-        : error.code;
+    final detail =
+        (error.message?.isNotEmpty ?? false) ? error.message! : error.code;
     return '${tr('google_signin_failed')}\n$detail';
   }
 
@@ -188,9 +189,10 @@ class _LoginScreenState extends State<LoginScreen> {
                     FocusScope.of(context).requestFocus(passwordFocusNode),
                 keyboardType: TextInputType.emailAddress,
                 autofillHints: const [AutofillHints.email],
-                decoration: InputDecoration(
-                  prefixIcon: Icon(PhosphorIcons.envelopeSimple()),
+                decoration: glassFieldDecoration(
+                  context,
                   labelText: tr('email_address'),
+                  prefixIcon: Icon(PhosphorIcons.envelopeSimple()),
                 ),
                 onSaved: (value) {
                   emailAddress = value!;
@@ -210,16 +212,16 @@ class _LoginScreenState extends State<LoginScreen> {
                 focusNode: passwordFocusNode,
                 textInputAction: TextInputAction.done,
                 onFieldSubmitted: (_) => submitForm(),
-                decoration: InputDecoration(
+                decoration: glassFieldDecoration(
+                  context,
+                  labelText: tr('password'),
                   prefixIcon: Icon(PhosphorIcons.lock()),
                   suffixIcon: IconButton(
-                    onPressed: () =>
-                        setState(() => obscureText = !obscureText),
+                    onPressed: () => setState(() => obscureText = !obscureText),
                     icon: Icon(obscureText
                         ? PhosphorIcons.eye()
                         : PhosphorIcons.eyeSlash()),
                   ),
-                  labelText: tr('password'),
                 ),
                 onSaved: (value) {
                   password = value!;
@@ -229,10 +231,18 @@ class _LoginScreenState extends State<LoginScreen> {
             ],
           ),
         ),
-        AccountSubmitButton(
-          label: tr('login'),
-          busy: isLoading,
-          onPressed: _googleLoading ? null : submitForm,
+        Padding(
+          padding: const EdgeInsets.only(top: AppSpace.md),
+          child: SizedBox(
+            width: double.infinity,
+            child: GlassPillButton(
+              label: tr('login'),
+              primary: true,
+              height: 50,
+              busy: isLoading,
+              onPressed: _googleLoading ? null : submitForm,
+            ),
+          ),
         ),
         AccountLink(
           label: tr('forgot_password'),
@@ -242,10 +252,16 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
         const AccountOrDivider(),
-        GoogleSignInButton(
-          loading: _googleLoading,
-          enabled: !isLoading,
-          onPressed: signInWithGoogle,
+        SizedBox(
+          width: double.infinity,
+          child: PillButton(
+            height: 50,
+            glass: true,
+            busy: _googleLoading,
+            icon: PhosphorIcons.googleLogo(),
+            label: tr('continue_with_google'),
+            onPressed: isLoading ? null : signInWithGoogle,
+          ),
         ),
       ],
     );

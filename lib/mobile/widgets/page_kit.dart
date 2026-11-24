@@ -564,6 +564,7 @@ class EmptyState extends StatelessWidget {
                 PillButton(
                   label: actionLabel,
                   icon: actionIcon,
+                  glass: true,
                   onPressed: onAction,
                 ),
               ],
@@ -853,6 +854,7 @@ Future<bool?> showConfirmDialog(
                       Expanded(
                         child: PillButton(
                           label: cancelLabel ?? tr('cancel'),
+                          glass: true,
                           onPressed: () => Navigator.pop(dialogContext, false),
                         ),
                       ),
@@ -862,6 +864,10 @@ Future<bool?> showConfirmDialog(
                           label: confirmLabel,
                           primary: true,
                           destructive: destructive,
+                          // Glass unless destructive: a delete keeps its
+                          // error fill (glass + destructive would hide it
+                          // behind an opaque button).
+                          glass: !destructive,
                           onPressed: () => Navigator.pop(dialogContext, true),
                         ),
                       ),

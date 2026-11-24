@@ -16,6 +16,7 @@ import '../../services/bookmark_sync_service.dart';
 import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
 import '../../mobile/widgets/account_form.dart';
+import '../../widgets/liquid_glass.dart';
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
@@ -169,7 +170,7 @@ class _SignupScreenState extends State<SignupScreen> {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       border: selected
-                          ? Border.all(color: palette.foreground, width: 3)
+                          ? Border.all(color: LiquidGlass.gold, width: 3)
                           : null,
                     ),
                     child: ClipOval(
@@ -204,10 +205,11 @@ class _SignupScreenState extends State<SignupScreen> {
                     FocusScope.of(context).requestFocus(_emailFocusNode),
                 keyboardType: TextInputType.name,
                 autofillHints: const [AutofillHints.name],
-                decoration: InputDecoration(
-                  errorMaxLines: 3,
-                  prefixIcon: Icon(PhosphorIcons.user()),
+                decoration: glassFieldDecoration(
+                  context,
                   labelText: tr('full_name'),
+                  prefixIcon: Icon(PhosphorIcons.user()),
+                  errorMaxLines: 3,
                 ),
                 onSaved: (value) {
                   _fullName = value!;
@@ -231,10 +233,11 @@ class _SignupScreenState extends State<SignupScreen> {
                     FocusScope.of(context).requestFocus(_usernameFocusNode),
                 keyboardType: TextInputType.emailAddress,
                 autofillHints: const [AutofillHints.email],
-                decoration: InputDecoration(
-                  errorMaxLines: 3,
-                  prefixIcon: Icon(PhosphorIcons.envelopeSimple()),
+                decoration: glassFieldDecoration(
+                  context,
                   labelText: tr('email_address'),
+                  prefixIcon: Icon(PhosphorIcons.envelopeSimple()),
+                  errorMaxLines: 3,
                 ),
                 onSaved: (value) {
                   _emailAddress = value!;
@@ -265,10 +268,11 @@ class _SignupScreenState extends State<SignupScreen> {
                     FocusScope.of(context).requestFocus(_passwordFocusNode),
                 keyboardType: TextInputType.text,
                 autofillHints: const [AutofillHints.newUsername],
-                decoration: InputDecoration(
-                  errorMaxLines: 3,
-                  prefixIcon: Icon(PhosphorIcons.at()),
+                decoration: glassFieldDecoration(
+                  context,
                   labelText: tr('username'),
+                  prefixIcon: Icon(PhosphorIcons.at()),
+                  errorMaxLines: 3,
                 ),
                 onSaved: (value) {
                   _userName = value!;
@@ -297,11 +301,12 @@ class _SignupScreenState extends State<SignupScreen> {
                 textInputAction: TextInputAction.next,
                 onEditingComplete: () => FocusScope.of(context)
                     .requestFocus(_passwordVerifyFocusNode),
-                decoration: InputDecoration(
-                  errorMaxLines: 3,
+                decoration: glassFieldDecoration(
+                  context,
+                  labelText: tr('enter_password'),
                   prefixIcon: Icon(PhosphorIcons.lock()),
                   suffixIcon: obscureToggle(),
-                  labelText: tr('enter_password'),
+                  errorMaxLines: 3,
                 ),
                 onSaved: (value) {
                   _password = value!;
@@ -324,20 +329,29 @@ class _SignupScreenState extends State<SignupScreen> {
                 focusNode: _passwordVerifyFocusNode,
                 textInputAction: TextInputAction.done,
                 onFieldSubmitted: (_) => submitForm(),
-                decoration: InputDecoration(
-                  errorMaxLines: 3,
+                decoration: glassFieldDecoration(
+                  context,
+                  labelText: tr('repeat_password'),
                   prefixIcon: Icon(PhosphorIcons.lock()),
                   suffixIcon: obscureToggle(),
-                  labelText: tr('repeat_password'),
+                  errorMaxLines: 3,
                 ),
               ),
             ],
           ),
         ),
-        AccountSubmitButton(
-          label: tr('sign_up'),
-          busy: _isLoading,
-          onPressed: submitForm,
+        Padding(
+          padding: const EdgeInsets.only(top: AppSpace.md),
+          child: SizedBox(
+            width: double.infinity,
+            child: GlassPillButton(
+              label: tr('sign_up'),
+              primary: true,
+              height: 50,
+              busy: _isLoading,
+              onPressed: submitForm,
+            ),
+          ),
         ),
       ],
     );

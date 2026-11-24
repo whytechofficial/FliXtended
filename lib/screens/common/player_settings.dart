@@ -10,6 +10,7 @@ import '../../functions/subtitle_style.dart';
 import '../../services/streaming_dnd_service.dart';
 import '../../mobile/widgets/page_kit.dart';
 import '../../mobile/widgets/settings_kit.dart';
+import '../../widgets/liquid_glass.dart';
 import '/provider/settings_provider.dart';
 import 'provider_choose.dart';
 import 'sublanguage_choose.dart';
@@ -71,22 +72,11 @@ class _PlayerSettingsState extends State<PlayerSettings>
         settings.doNotDisturbWhileStreaming = true;
         return;
       }
-      final proceed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(tr('streaming_dnd')),
-          content: Text(tr('streaming_dnd_permission_description')),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: Text(tr('cancel')),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(tr('streaming_dnd_open_settings')),
-            ),
-          ],
-        ),
+      final proceed = await showGlassConfirmDialog(
+        context,
+        title: tr('streaming_dnd'),
+        message: tr('streaming_dnd_permission_description'),
+        confirmLabel: tr('streaming_dnd_open_settings'),
       );
       if (!mounted || proceed != true) return;
       _enableDndAfterGrant = true;
@@ -143,7 +133,11 @@ class _PlayerSettingsState extends State<PlayerSettings>
 
     return Scaffold(
       backgroundColor: palette.page,
-      appBar: PageAppBar(title: tr('player_settings')),
+      appBar: PageAppBar(
+        title: tr('player_settings'),
+        leading:
+            Navigator.of(context).canPop() ? const GlassBackButton() : null,
+      ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760),

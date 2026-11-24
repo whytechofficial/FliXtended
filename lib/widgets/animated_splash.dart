@@ -5,13 +5,17 @@ import 'package:flutter/material.dart';
 
 /// Animated launch splash built on the new vector F icon (charcoal + gold).
 ///
-/// Short (~1.8s) and skippable: the three bars fade in staggered at their
-/// final position (no slide — the static native splash F sits underneath,
-/// so there is no positional jump on handoff), the FLIXTENDED wordmark
-/// fades in, then the whole overlay fades away to reveal the home screen.
-/// Shows once per process launch. Tap anywhere to skip.
-/// Honors the OS "remove animations" accessibility setting by jumping
-/// straight to the fade-out.
+/// Short (~1.8s) and skippable: the three bars slide in staggered along
+/// their own diagonal slant and settle exactly on the static native splash
+/// F's position, the FLIXTENDED wordmark rises up from below, then the
+/// whole overlay fades away to reveal the home screen. Shows once per
+/// process launch. Tap anywhere to skip. Honors the OS "remove animations"
+/// accessibility setting by jumping straight to the fade-out.
+///
+/// No sheen/sweep of any kind: beta86's white glass sweep caused a
+/// white-flash defect (a white logo blinking on top of the gold F), so it
+/// was removed in beta87 and stays removed — the motion here is the bars
+/// and the wordmark only.
 ///
 /// Replaces the old 4.4s cinematic version (silk ribbon + swirling trails),
 /// which was never wired up and referenced image assets that don't exist.
@@ -57,6 +61,10 @@ double _window(double t, double start, double end) {
   final x = (t - start) / (end - start);
   return x * x * (3 - 2 * x); // smoothstep
 }
+
+/// Fast start, gentle landing — for slide-ins that must stop dead on
+/// their final position (the static native splash F's spot).
+double _easeOutCubic(double x) => 1.0 - math.pow(1.0 - x, 3).toDouble();
 
 class _AnimatedSplashState extends State<AnimatedSplash>
     with SingleTickerProviderStateMixin {
@@ -107,7 +115,11 @@ class _AnimatedSplashState extends State<AnimatedSplash>
             builder: (context, _) {
               final t = _c.value;
               final overlayA = 1.0 - _window(t, 0.86, 1.0);
-              final wordA = _window(t, 0.55, 0.75);
+              // Wordmark rises from below while fading in (t 0.50-0.72),
+              // instead of the beta87 plain fade.
+              final wordP = _window(t, 0.50, 0.72);
+              final wordE = _easeOutCubic(wordP);
+              final wordDy = (1.0 - wordE) * 14.0;
               return Opacity(
                 opacity: overlayA,
                 child: Container(
@@ -116,24 +128,30 @@ class _AnimatedSplashState extends State<AnimatedSplash>
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        // Beta88: F slightly smaller (240x320 -> 216x288,
+                        // -10%, same step as the launcher icon 0.82 -> 0.74)
+                        // — Aadil: the splash F was gigantic.
                         SizedBox(
-                          width: 240,
-                          height: 320,
+                          width: 216,
+                          height: 288,
                           child: CustomPaint(
                             painter: _FLogoPainter(t: t),
                           ),
                         ),
                         const SizedBox(height: 26),
-                        Opacity(
-                          opacity: wordA,
-                          child: const Text(
-                            'FLIXTENDED',
-                            style: TextStyle(
-                              color: Color(0xFFF5EFE0),
-                              fontSize: 24,
-                              fontWeight: FontWeight.w600,
-                              fontFamily: 'FigtreeSB',
-                              letterSpacing: 8,
+                        Transform.translate(
+                          offset: Offset(0, wordDy),
+                          child: Opacity(
+                            opacity: wordP,
+                            child: const Text(
+                              'FLIXTENDED',
+                              style: TextStyle(
+                                color: Color(0xFFF5EFE0),
+                                fontSize: 24,
+                                fontWeight: FontWeight.w600,
+                                fontFamily: 'FigtreeSB',
+                                letterSpacing: 8,
+                              ),
                             ),
                           ),
                         ),
@@ -160,9 +178,16 @@ Path _poly(List<Offset> points) {
 }
 
 /// Paints the new F icon (same 108-viewport geometry as the launcher icon)
-/// with staggered opacity fade-in bars at their final position. No slide,
-/// no white sheen: the static native splash F sits underneath, so the bars
-/// must appear exactly where it already is.
+/// with staggered slide-in bars. Each bar slides in along its own diagonal
+/// slant (down-left to up-right, 2:1) and fades in at the same time, ending
+/// exactly on the static native splash F's position.
+///
+/// Handoff: the slide is modest — 26 units in 108-space (~95px at the
+/// 240px render width, vs beta86's 70-unit / ~255px slide) — and the bars
+/// fade in as they travel, so the static F underneath reads as dissolving
+/// into the animated one rather than the F replaying from scratch. No
+/// sheen/sweep of any kind (beta86's white sweep caused the white-flash
+/// defect; beta87 removed it and it stays removed).
 class _FLogoPainter extends CustomPainter {
   _FLogoPainter({required this.t});
 
@@ -188,13 +213,19 @@ class _FLogoPainter extends CustomPainter {
     final ox = (size.width - 66.0 * s) / 2 - 20.0 * s;
     final oy = (size.height - 87.2 * s) / 2 - 12.0 * s;
 
-    // Opacity fade-in only: bars stay at their final position so the
-    // handoff from the static native splash F has no positional jump.
+    // Staggered slide-in along the bars' slant + fade-in. Each bar's
+    // window is ~0.30 of the 1.8s timeline (~540ms), staggered 0.09
+    // (~160ms) apart; easeOutCubic lands each bar gently on its final
+    // position. Slide starts down-left along the bar's 2:1 slope and
+    // travels 26 units (~95px) — modest vs beta86's 70 units.
     for (var i = 0; i < 3; i++) {
-      final p = _window(t, 0.04 + i * 0.10, 0.38 + i * 0.10);
+      final p = _window(t, 0.03 + i * 0.09, 0.33 + i * 0.09);
       if (p <= 0) continue;
+      final e = _easeOutCubic(p);
+      final dx = (1 - e) * -26.0;
+      final dy = (1 - e) * 13.0;
       canvas.save();
-      canvas.translate(ox, oy);
+      canvas.translate(ox + dx * s, oy + dy * s);
       canvas.scale(s, s);
       canvas.drawPath(
           _poly(_bars[i]), Paint()..color = _golds[i].withValues(alpha: p));

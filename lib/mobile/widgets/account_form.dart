@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
 import '../../widgets/app_logo.dart';
+import '../../widgets/liquid_glass.dart';
 import 'page_kit.dart';
 import 'pill_button.dart';
 
@@ -43,7 +44,15 @@ class AccountFormPage extends StatelessWidget {
     final message = this.message;
     return Scaffold(
       backgroundColor: palette.page,
-      appBar: PageAppBar(title: title),
+      // Beta88: round glass back arrow app-wide (only when there is a
+      // page to pop back to; at a root the bar keeps its automatic button,
+      // which shows nothing).
+      appBar: PageAppBar(
+        title: title,
+        leading: Navigator.of(context).canPop()
+            ? const GlassBackButton()
+            : null,
+      ),
       body: Center(
         child: SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(

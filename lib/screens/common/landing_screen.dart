@@ -12,7 +12,7 @@ import '../../mobile/widgets/pill_button.dart';
 import '../../provider/settings_provider.dart';
 import '../../services/globle_method.dart';
 import '../../services/flixquest_auth_service.dart';
-import '../../widgets/google_sign_in_button.dart';
+import '../../widgets/liquid_glass.dart';
 import '../user/login_screen.dart';
 import '../user/signup_screen.dart';
 import '../../widgets/app_logo.dart';
@@ -35,8 +35,7 @@ class _LandingScreenState extends State<LandingScreen> {
     // Lazy: don't touch Firebase until user actually tries to sign in.
     try {
       _authService = FlixQuestAuthService();
-    } catch (_) {
-    }
+    } catch (_) {}
   }
 
   @override
@@ -97,66 +96,71 @@ class _LandingScreenState extends State<LandingScreen> {
     final palette = AppPalette.of(context);
     final busy = _loadingGoogle || _loadingAnonymous;
     Widget wide(Widget child) => SizedBox(width: double.infinity, child: child);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(AppRadii.hero),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              tr('login_signup'),
-              style: AppType.sectionHeader.copyWith(
-                fontFamily: AppType.bold,
-                fontSize: 22,
-                color: palette.foreground,
-              ),
+    return GlassCard(
+      borderRadius: BorderRadius.circular(AppRadii.hero),
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            tr('login_signup'),
+            style: AppType.sectionHeader.copyWith(
+              fontFamily: AppType.bold,
+              fontSize: 22,
+              color: palette.foreground,
             ),
-            const SizedBox(height: 8),
-            Text(
-              tr('unlimited_on_cinemax'),
-              style: AppType.body.copyWith(color: palette.mutedText),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            tr('unlimited_on_cinemax'),
+            style: AppType.body.copyWith(color: palette.mutedText),
+          ),
+          const SizedBox(height: 24),
+          wide(
+            PillButton(
+              glass: true,
+              primary: true,
+              height: 50,
+              label: tr('log_in'),
+              onPressed: busy ? null : () => _push(const LoginScreen()),
             ),
-            const SizedBox(height: 24),
-            wide(
-              PillButton(
-                primary: true,
-                height: 50,
-                label: tr('log_in'),
-                onPressed: busy ? null : () => _push(const LoginScreen()),
-              ),
+          ),
+          const SizedBox(height: 12),
+          wide(
+            PillButton(
+              glass: true,
+              height: 50,
+              label: tr('sign_up'),
+              onPressed: busy ? null : () => _push(const SignupScreen()),
             ),
-            const SizedBox(height: 12),
-            wide(
-              PillButton(
-                height: 50,
-                label: tr('sign_up'),
-                onPressed: busy ? null : () => _push(const SignupScreen()),
-              ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: PillButton(
+              glass: true,
+              height: 50,
+              busy: _loadingGoogle,
+              icon: PhosphorIcons.googleLogo(),
+              label: tr('continue_with_google'),
+              onPressed: _loadingAnonymous
+                  ? null
+                  : () => _continueWithGoogle(settings),
             ),
-            const SizedBox(height: 12),
-            GoogleSignInButton(
-              loading: _loadingGoogle,
-              enabled: !_loadingAnonymous,
-              onPressed: () => _continueWithGoogle(settings),
+          ),
+          const SizedBox(height: 12),
+          wide(
+            PillButton(
+              glass: true,
+              height: 50,
+              busy: _loadingAnonymous,
+              icon: PhosphorIcons.userCircleDashed(),
+              label: tr('continue_anonymously'),
+              onPressed:
+                  _loadingGoogle ? null : () => _continueAnonymously(settings),
             ),
-            const SizedBox(height: 12),
-            wide(
-              PillButton(
-                height: 50,
-                busy: _loadingAnonymous,
-                icon: PhosphorIcons.userCircleDashed(),
-                label: tr('continue_anonymously'),
-                onPressed: _loadingGoogle
-                    ? null
-                    : () => _continueAnonymously(settings),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -202,12 +206,9 @@ class _LandingScreenState extends State<LandingScreen> {
 
   String _googleAuthMessage(FirebaseAuthException error) {
     return switch (error.code) {
-      'account-exists-with-different-credential' =>
-        tr('google_email_conflict'),
+      'account-exists-with-different-credential' => tr('google_email_conflict'),
       'network-request-failed' => tr('check_connection'),
-      'invalid-credential' ||
-      'invalid-email' =>
-        tr('invalid_credential'),
+      'invalid-credential' || 'invalid-email' => tr('invalid_credential'),
       'user-disabled' => tr('banned_user'),
       _ => error.message ?? tr('error_occured'),
     };
@@ -227,9 +228,8 @@ class _LandingScreenState extends State<LandingScreen> {
         error.message?.toLowerCase().contains('network') == true) {
       return tr('check_connection');
     }
-    final detail = (error.message?.isNotEmpty ?? false)
-        ? error.message!
-        : error.code;
+    final detail =
+        (error.message?.isNotEmpty ?? false) ? error.message! : error.code;
     return '${tr('google_signin_failed')}\n$detail';
   }
 

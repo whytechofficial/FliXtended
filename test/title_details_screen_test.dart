@@ -5,6 +5,7 @@ import 'package:flixquest/constants/app_constants.dart';
 import 'package:flixquest/constants/theme_data.dart';
 import 'package:flixquest/mobile/screens/title_details_screen.dart';
 import 'package:flixquest/mobile/widgets/details_header.dart';
+import 'package:flixquest/mobile/widgets/details_parts.dart';
 import 'package:flixquest/mobile/widgets/page_kit.dart';
 import 'package:flixquest/mobile/widgets/filter_chips.dart';
 import 'package:flixquest/mobile/widgets/poster_card.dart';
@@ -309,7 +310,7 @@ void main() {
       tester.getTopLeft(find.text('play')).dy,
       lessThan(tester.getTopLeft(find.text('starring_line')).dy),
     );
-    expect(find.text('trailer'), findsOneWidget);
+    expect(find.byTooltip('trailer'), findsOneWidget);
     await _reach(tester, find.text('AD_SLOT'));
 
     // More Like This: both lists, each title once.
@@ -327,6 +328,33 @@ void main() {
     await _reach(tester, find.text('IMDb'));
   });
 
+  testWidgets('genres are small pills; actions are icon-only circles',
+      (tester) async {
+    await tester.pumpWidget(_app(_movie));
+    await tester.pumpAndSettle();
+
+    // The genre pill hugs its text instead of stretching full width.
+    expect(find.byType(GenrePill), findsOneWidget);
+    expect(find.text('Crime'), findsOneWidget);
+    expect(
+      tester.getSize(find.byType(GenrePill)).width,
+      lessThan(tester.view.physicalSize.width / 2),
+    );
+
+    // Four icon-only circles, each a 48 dp target, with no label text
+    // rendered anywhere on the page.
+    expect(find.byType(DetailsCircleAction), findsNWidgets(4));
+    expect(
+      tester.getSize(find.byType(DetailsCircleAction).first),
+      const Size(48, 48),
+    );
+    expect(find.text('add_to_watchlist'), findsNothing);
+    expect(find.byTooltip('add_to_watchlist'), findsOneWidget);
+    expect(find.byTooltip('lists'), findsOneWidget);
+    expect(find.byTooltip('trailer'), findsOneWidget);
+    expect(find.byTooltip('share'), findsOneWidget);
+  });
+
   testWidgets('no Play or Download when the remote flags are off',
       (tester) async {
     await tester.pumpWidget(_app(_movie, canPlay: false, canDownload: false));
@@ -334,8 +362,9 @@ void main() {
     expect(find.text('play'), findsNothing);
     expect(find.text('download_action'), findsNothing);
     // The rest of the page is still there; the unsaved button offers
-    // to add the title to the Watchlist.
-    expect(find.text('add_to_watchlist'), findsOneWidget);
+    // to add the title to the Watchlist, as an icon-only circle whose
+    // tooltip carries the label.
+    expect(find.byTooltip('add_to_watchlist'), findsOneWidget);
   });
 
   testWidgets('a rating-less card gains the details score in the facts row',
@@ -371,7 +400,7 @@ void main() {
       await tester.pumpWidget(_app(item, bookmarks: bookmarks));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
-      await tester.tap(find.text('add_to_watchlist'));
+      await tester.tap(find.byTooltip('add_to_watchlist'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
 
@@ -381,8 +410,8 @@ void main() {
             : bookmarks.isTVBookmarked(item.id),
         isTrue,
       );
-      // Once saved, the button reads as the Watchlist itself.
-      expect(find.text('my_list'), findsOneWidget);
+      // Once saved, the button's tooltip reads as the Watchlist itself.
+      expect(find.byTooltip('my_list'), findsOneWidget);
       expect(tester.takeException(), isNull);
     }
   });

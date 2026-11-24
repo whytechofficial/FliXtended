@@ -21,6 +21,7 @@ import '../../mobile/widgets/page_kit.dart';
 import '../../mobile/widgets/pill_button.dart';
 import '../../mobile/widgets/settings_kit.dart';
 import '../../ui_components/app_ui_components.dart';
+import '../../widgets/liquid_glass.dart';
 
 class Settings extends StatefulWidget {
   const Settings({super.key});
@@ -132,7 +133,11 @@ class _SettingsState extends State<Settings> {
 
     return Scaffold(
       backgroundColor: palette.page,
-      appBar: PageAppBar(title: tr('settings')),
+      appBar: PageAppBar(
+        title: tr('settings'),
+        leading:
+            Navigator.of(context).canPop() ? const GlassBackButton() : null,
+      ),
       body: AppResponsiveContent(
         padding: EdgeInsets.zero,
         maxWidth: 760,
@@ -302,6 +307,7 @@ class _SettingsState extends State<Settings> {
                   showsNext: false,
                   trailing: PillButton(
                       label: tr('clear'),
+                      glass: true,
                       icon: PhosphorIcons.eraser(),
                       onPressed: () async {
                         await clearCache().then((value) {
@@ -504,78 +510,92 @@ class _OccasionalThemeOption extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     final gutter = AppSpace.gutter(context);
-    final titleColor = selected ? palette.onFocus : palette.foreground;
+    // Selected reads through gold, as on a selected chip: a gold-tinted
+    // glass card with a stronger gold edge and gold text, never a solid
+    // fill.
+    final titleColor = selected ? LiquidGlass.gold : palette.foreground;
     final detailColor =
-        selected ? palette.onFocus.withValues(alpha: .72) : palette.mutedText;
+        selected ? LiquidGlass.gold.withValues(alpha: .72) : palette.mutedText;
     return Padding(
       padding: EdgeInsets.fromLTRB(gutter, 0, gutter, AppSpace.sm),
-      child: Material(
-        color: selected ? palette.focusFill : palette.idleFill,
+      child: GlassCard(
         borderRadius: BorderRadius.circular(AppRadii.card),
-        child: InkWell(
+        blur: false,
+        tint: selected ? LiquidGlass.gold.withValues(alpha: 0.18) : null,
+        borderColor: selected ? LiquidGlass.gold.withValues(alpha: 0.5) : null,
+        child: Material(
+          color: Colors.transparent,
           borderRadius: BorderRadius.circular(AppRadii.card),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 48,
-                  height: 34,
-                  child: colors.isEmpty
-                      ? Icon(
-                          PhosphorIcons.magicWand(),
-                          color: selected ? palette.onFocus : palette.mutedText,
-                        )
-                      : Stack(
-                          children: [
-                            for (var index = 0; index < colors.length; index++)
-                              Positioned(
-                                left: index * 11.0,
-                                top: index.isOdd ? 7 : 1,
-                                child: Container(
-                                  width: 25,
-                                  height: 25,
-                                  decoration: BoxDecoration(
-                                    color: colors[index],
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: selected
-                                          ? palette.focusFill
-                                          : palette.surface,
-                                      width: 2,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(AppRadii.card),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 48,
+                    height: 34,
+                    child: colors.isEmpty
+                        ? Icon(
+                            PhosphorIcons.magicWand(),
+                            color:
+                                selected ? LiquidGlass.gold : palette.mutedText,
+                          )
+                        : Stack(
+                            children: [
+                              for (var index = 0;
+                                  index < colors.length;
+                                  index++)
+                                Positioned(
+                                  left: index * 11.0,
+                                  top: index.isOdd ? 7 : 1,
+                                  child: Container(
+                                    width: 25,
+                                    height: 25,
+                                    decoration: BoxDecoration(
+                                      color: colors[index],
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: selected
+                                            ? LiquidGlass.gold
+                                                .withValues(alpha: 0.5)
+                                            : palette.surface,
+                                        width: 2,
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                          ],
-                        ),
-                ),
-                const SizedBox(width: 13),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: AppType.cardTitle.copyWith(
-                          fontSize: 15,
-                          color: titleColor,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        description,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppType.metadata.copyWith(color: detailColor),
-                      ),
-                    ],
+                            ],
+                          ),
                   ),
-                ),
-                if (selected)
-                  Icon(PhosphorIcons.check(), color: palette.onFocus),
-              ],
+                  const SizedBox(width: 13),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: AppType.cardTitle.copyWith(
+                            fontSize: 15,
+                            color: titleColor,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          description,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppType.metadata.copyWith(color: detailColor),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (selected)
+                    Icon(PhosphorIcons.check(), color: LiquidGlass.gold),
+                ],
+              ),
             ),
           ),
         ),

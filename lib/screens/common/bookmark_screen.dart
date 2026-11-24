@@ -17,6 +17,7 @@ import '../../mobile/widgets/skeletons.dart';
 import '../../provider/bookmark_provider.dart';
 import '../../services/bookmark_sync_service.dart';
 import '../../services/globle_method.dart';
+import '../../widgets/liquid_glass.dart';
 import '/screens/common/sync_screen.dart';
 import '../../widgets/hosted_ads_banner.dart';
 
@@ -65,12 +66,14 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
           ? null
           : PageAppBar(
               title: tr('bookmarks'),
+              leading: Navigator.of(context).canPop()
+                  ? const GlassBackButton()
+                  : null,
               actions: <Widget>[
-                IconButton(
+                GlassRoundButton(
                   tooltip: tr('sync'),
-                  color: palette.mutedText,
+                  icon: PhosphorIcons.arrowsClockwise(),
                   onPressed: _syncBookmarks,
-                  icon: Icon(PhosphorIcons.arrowsClockwise()),
                 ),
               ],
             ),
@@ -97,6 +100,7 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
                     ),
                     PillButton(
                       label: tr('sync'),
+                      glass: true,
                       icon: PhosphorIcons.arrowsClockwise(),
                       onPressed: _syncBookmarks,
                     ),

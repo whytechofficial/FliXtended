@@ -58,31 +58,77 @@ class SettingsGroup extends StatelessWidget {
   }
 }
 
-/// The app's switch. The accent marks "on" (section 3.2 of the redesign
-/// guide allows it on this one small control); "off" is plain ink.
+/// The app's switch, Samsung One UI style: a pill track with a knob that
+/// slides from one end to the other. On is the gold accent (the theme's
+/// accent, never white-on-white); off is a plain dark track with a muted
+/// knob. The whole switch taps, and the row around it ([SwitchRow]) taps
+/// too.
 class AppSwitch extends StatelessWidget {
   const AppSwitch({required this.value, required this.onChanged, super.key});
 
   final bool value;
   final ValueChanged<bool>? onChanged;
 
+  static const _width = 52.0;
+  static const _height = 32.0;
+  static const _knob = 24.0;
+
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     final accent = Theme.of(context).colorScheme.primary;
-    return Switch(
-      value: value,
-      onChanged: onChanged,
-      thumbColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.selected)
-            ? Colors.white
-            : palette.mutedText,
+    final onChanged = this.onChanged;
+    final enabled = onChanged != null;
+    return Semantics(
+      toggled: value,
+      enabled: enabled,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled ? () => onChanged(!value) : null,
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 160),
+          opacity: enabled ? 1 : .45,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            width: _width,
+            height: _height,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(999),
+              color: value ? accent : palette.idleFillStrong,
+              border: Border.all(
+                color: value
+                    ? LiquidGlass.gold.withValues(alpha: 0.5)
+                    : Colors.white.withValues(alpha: 0.08),
+                width: 1,
+              ),
+            ),
+            child: AnimatedAlign(
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOutCubic,
+              alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Container(
+                  width: _knob,
+                  height: _knob,
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white,
+                    boxShadow: <BoxShadow>[
+                      BoxShadow(
+                        color: Color(0x40000000),
+                        blurRadius: 4,
+                        offset: Offset(0, 1),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
-      trackColor: WidgetStateProperty.resolveWith(
-        (states) =>
-            states.contains(WidgetState.selected) ? accent : palette.idleFill,
-      ),
-      trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
     );
   }
 }
@@ -289,6 +335,7 @@ class _ColorPickerSheetState extends State<_ColorPickerSheet> {
                   Expanded(
                     child: PillButton(
                       label: tr('cancel'),
+                      glass: true,
                       onPressed: () => Navigator.pop(context),
                     ),
                   ),
@@ -296,6 +343,7 @@ class _ColorPickerSheetState extends State<_ColorPickerSheet> {
                   Expanded(
                     child: PillButton(
                       label: tr('save'),
+                      glass: true,
                       primary: true,
                       onPressed: () => Navigator.pop(context, _color),
                     ),
@@ -349,7 +397,6 @@ class SelectableRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = AppPalette.of(context);
     return Semantics(
       selected: selected,
       child: ListRow(
@@ -362,7 +409,7 @@ class SelectableRow extends StatelessWidget {
             ? Icon(
                 PhosphorIcons.check(PhosphorIconsStyle.bold),
                 size: 20,
-                color: palette.foreground,
+                color: LiquidGlass.gold,
               )
             : null,
       ),

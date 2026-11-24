@@ -216,55 +216,82 @@ class _MyFlixQuestScreenState extends State<MyFlixQuestScreen> {
               ),
             ),
             const SizedBox(height: AppSpace.xxl),
-            ListRow(
-              icon: PhosphorIcons.slidersHorizontal(),
-              label: tr('settings'),
-              onTap: () => _push(const app_settings.Settings()),
-            ),
-            ListRow(
-              icon: PhosphorIcons.arrowsDownUp(),
-              label: tr('sync'),
-              onTap: () => _push(const SyncScreen()),
-            ),
-            ListRow(
-              icon: PhosphorIcons.database(),
-              label: tr('check_server'),
-              onTap: () => _push(const ServerStatusScreen()),
-            ),
-            // Approving a TV needs a signed-in phone user; guests never
-            // see a row that could not work for them.
-            if (_isSignedIn)
-              ListRow(
-                icon: PhosphorIcons.qrCode(),
-                label: tr('tv_sign_in_approve_title'),
-                subtitle: tr('tv_sign_in_approve_subtitle'),
-                onTap: () => _push(const TvSignInApprovalScreen()),
+            Padding(
+              padding:
+                  EdgeInsets.symmetric(horizontal: AppSpace.gutter(context)),
+              child: _MenuCard(
+                children: <Widget>[
+                  ListRow(
+                    icon: PhosphorIcons.slidersHorizontal(),
+                    label: tr('settings'),
+                    onTap: () => _push(const app_settings.Settings()),
+                  ),
+                  ListRow(
+                    icon: PhosphorIcons.arrowsDownUp(),
+                    label: tr('sync'),
+                    onTap: () => _push(const SyncScreen()),
+                  ),
+                  ListRow(
+                    icon: PhosphorIcons.database(),
+                    label: tr('check_server'),
+                    onTap: () => _push(const ServerStatusScreen()),
+                  ),
+                  // Approving a TV needs a signed-in phone user; guests never
+                  // see a row that could not work for them.
+                  if (_isSignedIn)
+                    ListRow(
+                      icon: PhosphorIcons.qrCode(),
+                      label: tr('tv_sign_in_approve_title'),
+                      subtitle: tr('tv_sign_in_approve_subtitle'),
+                      onTap: () => _push(const TvSignInApprovalScreen()),
+                    ),
+                ],
               ),
-            ListRow(
-              icon: PhosphorIcons.arrowCircleUp(),
-              label: tr('check_for_update'),
-              onTap: () => _push(const UpdateScreen(isForced: false)),
             ),
-            ListRow(
-              icon: PhosphorIcons.shareNetwork(),
-              label: tr('shared_the_app'),
-              showsNext: false,
-              onTap: _shareApp,
-            ),
-            ListRow(
-              icon: PhosphorIcons.info(),
-              label: tr('about'),
-              onTap: () => _push(const AboutPage()),
+            const SizedBox(height: AppSpace.md),
+            Padding(
+              padding:
+                  EdgeInsets.symmetric(horizontal: AppSpace.gutter(context)),
+              child: _MenuCard(
+                children: <Widget>[
+                  ListRow(
+                    icon: PhosphorIcons.arrowCircleUp(),
+                    label: tr('check_for_update'),
+                    onTap: () => _push(const UpdateScreen(isForced: false)),
+                  ),
+                  ListRow(
+                    icon: PhosphorIcons.shareNetwork(),
+                    label: tr('shared_the_app'),
+                    showsNext: false,
+                    onTap: _shareApp,
+                  ),
+                  ListRow(
+                    icon: PhosphorIcons.info(),
+                    label: tr('about'),
+                    onTap: () => _push(const AboutPage()),
+                  ),
+                ],
+              ),
             ),
             // A guest has nothing to sign out of; the header offers sign-in.
-            if (_isSignedIn)
-              ListRow(
-                icon: PhosphorIcons.signOut(),
-                label: tr('sign_out'),
-                destructive: true,
-                showsNext: false,
-                onTap: _confirmSignOut,
+            if (_isSignedIn) ...<Widget>[
+              const SizedBox(height: AppSpace.md),
+              Padding(
+                padding:
+                    EdgeInsets.symmetric(horizontal: AppSpace.gutter(context)),
+                child: _MenuCard(
+                  children: <Widget>[
+                    ListRow(
+                      icon: PhosphorIcons.signOut(),
+                      label: tr('sign_out'),
+                      destructive: true,
+                      showsNext: false,
+                      onTap: _confirmSignOut,
+                    ),
+                  ],
+                ),
               ),
+            ],
           ],
         ),
       ),
@@ -328,7 +355,7 @@ class _MyFlixQuestScreenState extends State<MyFlixQuestScreen> {
   }
 
   Future<void> _confirmSignOut() async {
-    final confirmed = await showConfirmDialog(
+    final confirmed = await showGlassConfirmDialog(
       context,
       icon: PhosphorIcons.signOut(),
       title: tr('sign_out'),
@@ -520,6 +547,38 @@ class _ProfileHeaderContent extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// A group of menu rows in one glass card, with hairlines between them —
+/// the Spotify-settings grouping for the My Flix menu. The rows keep
+/// their own gutter padding inside the card, as [SettingsGroup] does.
+class _MenuCard extends StatelessWidget {
+  const _MenuCard({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return GlassCard(
+      borderRadius: BorderRadius.circular(AppRadii.card),
+      blur: false,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: <Widget>[
+            for (var i = 0; i < children.length; i++) ...<Widget>[
+              children[i],
+              if (i != children.length - 1)
+                Divider(height: 1, thickness: 1, color: palette.hairline),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }

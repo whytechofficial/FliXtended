@@ -814,7 +814,11 @@ class _Section extends StatelessWidget {
   }
 }
 
-/// The four orders as tiles, each with a mark for what it does.
+/// The four orders as glass pills, each with a mark for what it does.
+/// The row carries the pill's full height and centres itself in it:
+/// LiquidGlass lays its child in a Stack, so a shrink-wrapped row would
+/// sit at the top of the pill instead of in its middle (the ChoicePill
+/// fix, applied here too).
 class _SortGrid extends StatelessWidget {
   const _SortGrid({required this.selected, required this.onSelect});
 
@@ -844,50 +848,50 @@ class _SortGrid extends StatelessWidget {
                 child: Semantics(
                   button: true,
                   selected: i == selected,
-                  child: GlassCard(
-                    borderRadius: BorderRadius.circular(AppRadii.hero),
-                    blur: false,
-                    tint: i == selected
-                        ? LiquidGlass.gold.withValues(alpha: 0.22)
-                        : null,
-                    borderColor: i == selected
-                        ? LiquidGlass.gold.withValues(alpha: 0.6)
-                        : null,
+                  child: GlassChip(
+                    selected: i == selected,
                     child: Material(
                       color: Colors.transparent,
-                      borderRadius: BorderRadius.circular(AppRadii.hero),
+                      borderRadius: BorderRadius.circular(999),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
                         onTap: () => onSelect(i),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: <Widget>[
-                              Icon(
-                                options[i].$2,
-                                size: 20,
-                                color: i == selected
-                                    ? palette.foreground
-                                    : palette.secondaryText,
+                        child: SizedBox(
+                          height: 56,
+                          child: Center(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
                               ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  tr(options[i].$1),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppType.cardTitle.copyWith(
-                                    color: palette.foreground,
-                                    // Figtree sits low in its line; even
-                                    // leading centres the glyphs on the
-                                    // icon's line instead of below it.
-                                    leadingDistribution:
-                                        TextLeadingDistribution.even,
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: <Widget>[
+                                  Icon(
+                                    options[i].$2,
+                                    size: 20,
+                                    color: i == selected
+                                        ? palette.foreground
+                                        : palette.secondaryText,
                                   ),
-                                ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      tr(options[i].$1),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppType.cardTitle.copyWith(
+                                        color: palette.foreground,
+                                        // Figtree sits low in its line; even
+                                        // leading centres the glyphs on the
+                                        // icon's line instead of below it.
+                                        leadingDistribution:
+                                            TextLeadingDistribution.even,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ],
+                            ),
                           ),
                         ),
                       ),
@@ -902,8 +906,8 @@ class _SortGrid extends StatelessWidget {
   }
 }
 
-/// The services as their logos on dark plates; a chosen one gets an ink ring
-/// and a check.
+/// The services as their logos in glass pills; a chosen one gets a gold
+/// tint and a check.
 class _ServiceGrid extends StatelessWidget {
   const _ServiceGrid({required this.selected, required this.onToggle});
 
@@ -912,7 +916,6 @@ class _ServiceGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = AppPalette.of(context);
     final wide = MediaQuery.sizeOf(context).width >= AppBreakpoints.tablet;
     final columns = wide ? 5 : 3;
     return LayoutBuilder(
@@ -933,12 +936,141 @@ class _ServiceGrid extends StatelessWidget {
                     .firstOrNull
                     ?.imagePath,
                 selected: selected.contains(service.value),
-                ring: palette.foreground,
                 onTap: () => onToggle(service.value),
               ),
           ],
         );
       },
+    );
+  }
+}
+
+/// How one service's logo is drawn in its pill: the mark's own box
+/// inside the square canvas, as fractions measured off the asset, and a
+/// filter where the asset can't sit on dark glass as it is. Every mark
+/// is centred in its canvas, so the box centres it in the pill too.
+///
+/// - Netflix's N is tall and narrow; Prime Video, Apple TV+ and iTunes
+///   are square app icons; Hulu's h is tall; YouTube and Peacock are
+///   wider than tall.
+/// - Disney+ and Max are wordmarks cut out of a black tile: the tile's
+///   own alpha inverted, in white ([_holeToWhite]); the box is the
+///   wordmark, so the tile itself never shows.
+/// - Paramount+ is a black mark on a white tile: its brightness
+///   inverted, in white ([_inkToWhite]); the Paramount script stays a
+///   knockout in the mountain, as on the tile.
+/// - Apple TV+ is a black mark on transparency: re-inked white
+///   ([_blackToWhite]), outline and all.
+/// - Peacock keeps its colours: its feathers read on glass, but the
+///   black NBC wordmark under them goes faint on dark glass — there is
+///   no light variant of the asset, and re-inking it would kill the
+///   feathers, so that wordmark is the one known weak spot.
+const _logoStyles = <String, _LogoStyle>{
+  'assets/images/netflix.png':
+      _LogoStyle(0.219, 0, 0.781, 1),
+  'assets/images/amazon_prime.png':
+      _LogoStyle(0.125, 0.125, 0.875, 0.875),
+  'assets/images/disney_plus.png':
+      _LogoStyle(0.15, 0.29, 0.85, 0.69, _holeToWhite),
+  'assets/images/hulu.png':
+      _LogoStyle(0.125, 0, 0.875, 1),
+  'assets/images/hbo_max.png':
+      _LogoStyle(0.225, 0.325, 0.775, 0.675, _holeToWhite),
+  'assets/images/apple_tv.png':
+      _LogoStyle(0.08, 0.08, 0.92, 0.92, _blackToWhite),
+  'assets/images/peacock.png':
+      _LogoStyle(0.055, 0.12, 0.95, 0.88),
+  'assets/images/itunes.png':
+      _LogoStyle(0.083, 0.083, 0.917, 0.917),
+  'assets/images/youtube.png':
+      _LogoStyle(0.083, 0.188, 0.919, 0.813),
+  'assets/images/paramount.png':
+      _LogoStyle(0.016, 0.094, 0.982, 0.904, _inkToWhite),
+};
+
+/// A white mark out of a black tile whose logo is a hole in it
+/// (Disney+, Max): the tile's own alpha inverted, in white. Each
+/// channel is 255 minus the source alpha, which is also the
+/// premultiplied form of that white — so the anti-aliased edges stay
+/// clean instead of fringing.
+const _holeToWhite = ColorFilter.matrix(<double>[
+  0, 0, 0, -1, 255,
+  0, 0, 0, -1, 255,
+  0, 0, 0, -1, 255,
+  0, 0, 0, -1, 255,
+]);
+
+/// A white mark out of a black mark on a white tile (Paramount+):
+/// each channel is 255 minus the pixel's brightness, again in
+/// premultiplied form.
+const _inkToWhite = ColorFilter.matrix(<double>[
+  -1 / 3, -1 / 3, -1 / 3, 0, 255,
+  -1 / 3, -1 / 3, -1 / 3, 0, 255,
+  -1 / 3, -1 / 3, -1 / 3, 0, 255,
+  -1 / 3, -1 / 3, -1 / 3, 0, 255,
+]);
+
+/// A white mark out of a black mark on transparency (Apple TV+).
+const _blackToWhite = ColorFilter.mode(Colors.white, BlendMode.srcIn);
+
+class _LogoStyle {
+  const _LogoStyle(this.left, this.top, this.right, this.bottom,
+      [this.filter]);
+
+  /// The mark's box inside the square canvas, as fractions.
+  final double left;
+  final double top;
+  final double right;
+  final double bottom;
+
+  /// How the asset is re-inked for dark glass, if it needs it.
+  final ColorFilter? filter;
+
+  double get aspect => (right - left) / (bottom - top);
+  double get centerX => (left + right) / 2;
+  double get centerY => (top + bottom) / 2;
+}
+
+/// One service's mark, cropped to the mark itself and drawn at
+/// [height]: a wide wordmark and a tall N both fill the pill's height
+/// instead of shrinking to their canvas. The [OverflowBox] centres the
+/// canvas on the mark, and the [ClipRect] cuts the rest away — the
+/// tile and the margins around it never show.
+class _ServiceLogo extends StatelessWidget {
+  const _ServiceLogo({required this.asset, required this.height});
+
+  final String asset;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = _logoStyles[asset] ?? const _LogoStyle(0, 0, 1, 1);
+    final width = height * style.aspect;
+    final canvas = width / (style.right - style.left);
+    final image = Image.asset(
+      asset,
+      width: canvas,
+      height: canvas,
+      fit: BoxFit.fill,
+    );
+    final filter = style.filter;
+    final marked = filter == null
+        ? image
+        : ColorFiltered(colorFilter: filter, child: image);
+    return SizedBox(
+      width: width,
+      height: height,
+      child: ClipRect(
+        child: OverflowBox(
+          maxWidth: canvas,
+          maxHeight: canvas,
+          alignment: Alignment(
+            style.centerX * 2 - 1,
+            style.centerY * 2 - 1,
+          ),
+          child: marked,
+        ),
+      ),
     );
   }
 }
@@ -949,7 +1081,6 @@ class _ServiceTile extends StatelessWidget {
     required this.name,
     required this.logo,
     required this.selected,
-    required this.ring,
     required this.onTap,
   });
 
@@ -957,13 +1088,15 @@ class _ServiceTile extends StatelessWidget {
   final String name;
   final String? logo;
   final bool selected;
-  final Color ring;
   final VoidCallback onTap;
+
+  static const _height = 56.0;
+  static const _logoHeight = 36.0;
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     final logo = this.logo;
-    const ink = Color(0xFF141516);
     return Semantics(
       button: true,
       selected: selected,
@@ -971,80 +1104,87 @@ class _ServiceTile extends StatelessWidget {
       excludeSemantics: true,
       child: GestureDetector(
         onTap: onTap,
-        // The ring sits outside the plate with a gap, so it reads against
-        // the page in every theme, light plate or not.
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
+        child: SizedBox(
           width: width,
-          height: width * .58,
-          padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadii.card + 3),
-            border: Border.all(
-              color: selected ? ring : const Color(0x00000000),
-              width: 2,
-            ),
-          ),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              // A fixed light plate: the logos are app icons.
-              color: AppPalette.logoPlate,
-              borderRadius: BorderRadius.circular(AppRadii.card),
-            ),
-            child: Stack(
-              children: <Widget>[
-                Positioned.fill(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    child: logo == null
-                        ? Center(
-                            child: Text(
-                              name,
-                              textAlign: TextAlign.center,
-                              style: AppType.cardTitle.copyWith(color: ink),
+          height: _height,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: <Widget>[
+              Positioned.fill(
+                child: GlassChip(
+                  selected: selected,
+                  child: Material(
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(999),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: onTap,
+                      child: SizedBox(
+                        height: _height,
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
                             ),
-                          )
-                        : Image.asset(logo, fit: BoxFit.contain),
+                            child: logo == null
+                                ? Text(
+                                    name,
+                                    textAlign: TextAlign.center,
+                                    style: AppType.cardTitle.copyWith(
+                                      color: palette.foreground,
+                                    ),
+                                  )
+                                : _ServiceLogo(
+                                    asset: logo,
+                                    height: _logoHeight,
+                                  ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-                if (name.endsWith('Kids'))
-                  const PositionedDirectional(
-                    start: 6,
-                    bottom: 5,
-                    child: Text(
-                      'KIDS',
-                      style: TextStyle(
-                        color: ink,
-                        fontFamily: AppType.bold,
-                        fontSize: 9,
-                        height: 1,
-                        letterSpacing: 1.2,
-                      ),
+              ),
+              if (name.endsWith('Kids'))
+                PositionedDirectional(
+                  start: 10,
+                  bottom: 6,
+                  child: Text(
+                    'KIDS',
+                    style: TextStyle(
+                      color: palette.foreground,
+                      fontFamily: AppType.bold,
+                      fontSize: 9,
+                      height: 1,
+                      letterSpacing: 1.2,
                     ),
                   ),
-                if (selected)
-                  PositionedDirectional(
-                    top: 4,
-                    end: 4,
-                    child: Container(
-                      width: 18,
-                      height: 18,
-                      decoration: const BoxDecoration(
-                        color: ink,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        PhosphorIcons.check(PhosphorIconsStyle.bold),
-                        size: 11,
-                        color: const Color(0xFFFFFFFF),
+                ),
+              if (selected)
+                PositionedDirectional(
+                  // Straddling the pill's top corner, so it never
+                  // covers a wide wordmark on a narrow phone.
+                  top: -5,
+                  end: 0,
+                  child: Container(
+                    width: 18,
+                    height: 18,
+                    decoration: BoxDecoration(
+                      color: LiquidGlass.gold,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: palette.page,
+                        width: 1.5,
                       ),
                     ),
+                    child: Icon(
+                      PhosphorIcons.check(PhosphorIconsStyle.bold),
+                      size: 11,
+                      color: const Color(0xFF141516),
+                    ),
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
         ),
       ),

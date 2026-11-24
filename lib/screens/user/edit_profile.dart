@@ -17,6 +17,7 @@ import '../../design/app_tokens.dart';
 import '../../design/skeleton.dart';
 import '../../mobile/widgets/account_form.dart';
 import '../../mobile/widgets/page_kit.dart';
+import '../../widgets/liquid_glass.dart';
 
 class ProfileEdit extends StatefulWidget {
   const ProfileEdit({super.key});
@@ -270,7 +271,7 @@ class _ProfileEditState extends State<ProfileEdit> {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       border: selected
-                          ? Border.all(color: palette.foreground, width: 3)
+                          ? Border.all(color: LiquidGlass.gold, width: 3)
                           : null,
                     ),
                     child: ClipOval(
@@ -319,10 +320,11 @@ class _ProfileEditState extends State<ProfileEdit> {
                         },
                         textInputAction: TextInputAction.next,
                         keyboardType: TextInputType.name,
-                        decoration: InputDecoration(
-                          errorMaxLines: 3,
-                          prefixIcon: Icon(PhosphorIcons.user()),
+                        decoration: glassFieldDecoration(
+                          context,
                           labelText: tr('full_name'),
+                          prefixIcon: Icon(PhosphorIcons.user()),
+                          errorMaxLines: 3,
                         ),
                         onSaved: (value) {
                           _fullName = value!;
@@ -352,10 +354,11 @@ class _ProfileEditState extends State<ProfileEdit> {
                         },
                         textInputAction: TextInputAction.done,
                         keyboardType: TextInputType.text,
-                        decoration: InputDecoration(
-                          errorMaxLines: 3,
-                          prefixIcon: Icon(PhosphorIcons.at()),
+                        decoration: glassFieldDecoration(
+                          context,
                           labelText: tr('username'),
+                          prefixIcon: Icon(PhosphorIcons.at()),
+                          errorMaxLines: 3,
                         ),
                         onSaved: (value) {
                           _userName = value!;
@@ -368,39 +371,61 @@ class _ProfileEditState extends State<ProfileEdit> {
                   ),
                 ),
         ),
-        AccountSubmitButton(
-          label: tr('confirm'),
-          busy: _isLoading || loading,
-          onPressed: updateProfile,
+        Padding(
+          padding: const EdgeInsets.only(top: AppSpace.md),
+          child: SizedBox(
+            width: double.infinity,
+            child: GlassPillButton(
+              label: tr('confirm'),
+              primary: true,
+              height: 50,
+              busy: _isLoading || loading,
+              onPressed: updateProfile,
+            ),
+          ),
         ),
         const SizedBox(height: AppSpace.xxl),
-        Divider(color: palette.hairline, height: 1),
-        ListRow(
-          flush: true,
-          icon: PhosphorIcons.lockKey(),
-          label: tr('change_password'),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const PasswordChangeScreen()),
-          ),
-        ),
-        ListRow(
-          flush: true,
-          icon: PhosphorIcons.at(),
-          label: tr('change_email'),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const EmailChangeScreen()),
-          ),
-        ),
-        ListRow(
-          flush: true,
-          icon: PhosphorIcons.trash(),
-          label: tr('delete_account'),
-          destructive: true,
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const DeleteAccountScreen()),
+        GlassCard(
+          borderRadius: BorderRadius.circular(AppRadii.card),
+          blur: false,
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(AppRadii.card),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: <Widget>[
+                ListRow(
+                  icon: PhosphorIcons.lockKey(),
+                  label: tr('change_password'),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => const PasswordChangeScreen()),
+                  ),
+                ),
+                Divider(height: 1, thickness: 1, color: palette.hairline),
+                ListRow(
+                  icon: PhosphorIcons.at(),
+                  label: tr('change_email'),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => const EmailChangeScreen()),
+                  ),
+                ),
+                Divider(height: 1, thickness: 1, color: palette.hairline),
+                ListRow(
+                  icon: PhosphorIcons.trash(),
+                  label: tr('delete_account'),
+                  destructive: true,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => const DeleteAccountScreen()),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ],
