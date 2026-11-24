@@ -534,6 +534,9 @@ abstract class  LocaleKeys {
   static const provider_online = 'provider_online';
   static const provider_offline = 'provider_offline';
   static const provider_total = 'provider_total';
+  static const provider_list = 'provider_list';
+  static const provider_online_servers = 'provider_online_servers';
+  static const provider_offline_servers = 'provider_offline_servers';
   static const provider_response_time = 'provider_response_time';
   static const provider_health_interval = 'provider_health_interval';
   static const provider_health_not_covered = 'provider_health_not_covered';
@@ -1229,6 +1232,7 @@ abstract class  LocaleKeys {
   static const update_paused = 'update_paused';
   static const tv_insights = 'tv_insights';
   static const tv_check_your_internet_connection = 'tv_check_your_internet_connection';
+  static const tv_link_could_not_be_opened = 'tv_link_could_not_be_opened';
   static const tv_exit_flixquest = 'tv_exit_flixquest';
   static const tv_are_you_sure_you_want_to_close_the_app = 'tv_are_you_sure_you_want_to_close_the_app';
   static const tv_nothing_to_show_yet = 'tv_nothing_to_show_yet';
@@ -1986,6 +1990,7 @@ abstract class  LocaleKeys {
   static const rename_list = 'rename_list';
   static const delete_list = 'delete_list';
   static const delete_list_message = 'delete_list_message';
+  static const tv_remove_from_list_body = 'tv_remove_from_list_body';
   static const import_tmdb_list = 'import_tmdb_list';
   static const import_from_tmdb_imdb = 'import_from_tmdb_imdb';
   static const import_tmdb_list_note = 'import_tmdb_list_note';
@@ -2009,6 +2014,9 @@ abstract class  LocaleKeys {
   static const cover_posters = 'cover_posters';
   static const cover_collage = 'cover_collage';
   static const cover_collage_desc = 'cover_collage_desc';
+  static const cover_collage_2 = 'cover_collage_2';
+  static const cover_collage_2_desc = 'cover_collage_2_desc';
+  static const cover_themed = 'cover_themed';
   static const cover_from_gallery = 'cover_from_gallery';
   static const cover_default = 'cover_default';
   static const cover_pick_failed = 'cover_pick_failed';

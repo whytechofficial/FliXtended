@@ -11,6 +11,7 @@ import 'package:provider/provider.dart';
 import '../../catalog/title_details_source.dart';
 import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
+import '../../models/list_theme.dart';
 import '../../models/named_list.dart';
 import '../../provider/app_dependency_provider.dart';
 import '../../provider/named_lists_provider.dart';
@@ -81,6 +82,13 @@ class _ChangeCoverSheetState extends State<_ChangeCoverSheet> {
   /// suggests Mohanlal. Credits fetch per title and fail on their own,
   /// so one bad title never sinks the suggestion; with no usable
   /// credits the section simply stays hidden.
+  ///
+  /// Beta90 item 19a — only suggest a person who appears in MOST of the
+  /// sampled titles: count >= 2 AND count*2 >= sampled (sample = first
+  /// 8). A Brendan Fraser list passes; a Robert Zemeckis who directed
+  /// only 1 of 12 films fails, and the sheet falls back to the themed
+  /// cover / collages instead. A person is counted once per title, even
+  /// when they both directed it and appear in its top cast.
   Future<void> _loadSuggestion() async {
     final items = widget.list.items;
     if (items.isEmpty) {
@@ -95,15 +103,31 @@ class _ChangeCoverSheetState extends State<_ChangeCoverSheet> {
       final counts = <int, _SuggestedPerson>{};
       // Eight titles is enough to find the list's centre of gravity
       // without firing a request per title on a long list.
+      final sampled = items.take(8).length;
       for (final item in items.take(8)) {
         try {
           final credits = await source.credits(item.toMediaItem());
+          final seenThisTitle = <int>{};
           for (final crew in credits.crew ?? const []) {
             if (crew.job != 'Director') continue;
-            _count(counts, crew.id, crew.name, crew.profilePath, 'Director');
+            _count(
+              counts,
+              seenThisTitle,
+              crew.id,
+              crew.name,
+              crew.profilePath,
+              'Director',
+            );
           }
           for (final cast in (credits.cast ?? const []).take(3)) {
-            _count(counts, cast.id, cast.name, cast.profilePath, 'Actor');
+            _count(
+              counts,
+              seenThisTitle,
+              cast.id,
+              cast.name,
+              cast.profilePath,
+              'Actor',
+            );
           }
         } catch (_) {
           // One title's credits failing says nothing about the rest.
@@ -113,6 +137,11 @@ class _ChangeCoverSheetState extends State<_ChangeCoverSheet> {
       for (final candidate in counts.values) {
         if (candidate.profilePath.isEmpty) continue;
         if (best == null || candidate.count > best.count) best = candidate;
+      }
+      // The dominance threshold (beta90 item 19a): a single appearance
+      // in a long list is not a suggestion.
+      if (best != null && (best.count < 2 || best.count * 2 < sampled)) {
+        best = null;
       }
       if (mounted) {
         setState(() {
@@ -129,12 +158,16 @@ class _ChangeCoverSheetState extends State<_ChangeCoverSheet> {
 
   void _count(
     Map<int, _SuggestedPerson> counts,
+    Set<int> seenThisTitle,
     int? id,
     String? name,
     String? profilePath,
     String role,
   ) {
     if (id == null || name == null || name.isEmpty) return;
+    // One title, one vote: a director who also acts in the same film
+    // must not count twice for it.
+    if (!seenThisTitle.add(id)) return;
     final previous = counts[id];
     counts[id] = _SuggestedPerson(
       name: name,
@@ -208,8 +241,14 @@ class _ChangeCoverSheetState extends State<_ChangeCoverSheet> {
         .where((item) => item.posterPath?.isNotEmpty == true)
         .toList(growable: false);
     final person = _person;
-    final hasSuggestions =
-        _personLoading || person != null || posters.length >= 2;
+    // Beta90 item 19b/c: when no person dominates, the themed cover
+    // (from the list title's keywords) is the fallback, and the row
+    // always offers more than one collage when the list is long enough.
+    final theme = ListTheme.detect(list.name);
+    final hasSuggestions = _personLoading ||
+        person != null ||
+        (theme != null && posters.isNotEmpty) ||
+        posters.length >= 2;
     return SafeArea(
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
@@ -266,6 +305,22 @@ class _ChangeCoverSheetState extends State<_ChangeCoverSheet> {
                         ),
                         child: _PersonPhoto(profilePath: person.profilePath),
                       ),
+                    if (theme != null && posters.isNotEmpty)
+                      _CoverOption(
+                        label: tr('cover_themed'),
+                        caption: theme.displayName,
+                        selected:
+                            list.coverKind == NamedList.coverKindThemed,
+                        onTap: () => _apply(
+                          NamedList.coverKindThemed,
+                          null,
+                        ),
+                        child: NamedListCover(
+                          list: list.copyWith(
+                            coverKind: NamedList.coverKindThemed,
+                          ),
+                        ),
+                      ),
                     if (posters.length >= 2)
                       _CoverOption(
                         label: tr('cover_collage'),
@@ -275,6 +330,16 @@ class _ChangeCoverSheetState extends State<_ChangeCoverSheet> {
                         onTap: () =>
                             _apply(NamedList.coverKindCollage, null),
                         child: NamedListCollage(list: list),
+                      ),
+                    if (posters.length >= 5)
+                      _CoverOption(
+                        label: tr('cover_collage_2'),
+                        caption: tr('cover_collage_2_desc'),
+                        selected:
+                            list.coverKind == NamedList.coverKindCollage2,
+                        onTap: () =>
+                            _apply(NamedList.coverKindCollage2, null),
+                        child: NamedListCollage(list: list, start: 4),
                       ),
                   ],
                 ),

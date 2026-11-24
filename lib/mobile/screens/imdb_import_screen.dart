@@ -10,6 +10,7 @@ import '../../provider/named_lists_provider.dart';
 import '../../services/imdb_browser_fetch.dart';
 import '../../services/imdb_list_import.dart';
 import '../../services/tmdb_list_import.dart';
+import '../../widgets/liquid_glass.dart';
 
 /// What an IMDb import screen pops with: the created list, or the
 /// import error the caller already knows how to report. Null when the
@@ -157,7 +158,11 @@ class _ImdbImportScreenState extends State<ImdbImportScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(tr('import_tmdb_list'))),
+      appBar: AppBar(
+        title: Text(tr('import_tmdb_list')),
+        // Beta90 item 10: glass circle back button, not the bare default.
+        leading: const GlassBackButton(size: 40),
+      ),
       body: Stack(
         children: [
           // Full-size browser: client-rendered lists only render

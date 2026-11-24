@@ -4,7 +4,6 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:provider/provider.dart';
 
 import '../constants/api_constants.dart';
@@ -16,6 +15,7 @@ import '../models/provider_load_state.dart';
 import '../provider/app_dependency_provider.dart';
 import '../provider/settings_provider.dart';
 import 'hosted_ads_banner.dart';
+import 'liquid_glass.dart';
 import 'provider_loading_widget.dart';
 
 /// Landscape screens at least this wide (TV at 960, landscape phones and
@@ -456,19 +456,9 @@ class _ArtworkBackButton extends StatelessWidget {
 
   final VoidCallback onPressed;
 
+  // Beta90 item 10: the back arrow over artwork is a glass circle now,
+  // not a flat dark disc.
   @override
-  Widget build(BuildContext context) {
-    return SizedBox.square(
-      dimension: 48,
-      child: IconButton(
-        tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-        onPressed: onPressed,
-        style: IconButton.styleFrom(
-          backgroundColor: const Color(0x61000000),
-          foregroundColor: const Color(0xFFFFFFFF),
-        ),
-        icon: Icon(PhosphorIcons.caretLeft(), size: 23),
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      GlassBackButton(size: 48, onPressed: onPressed);
 }

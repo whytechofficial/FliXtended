@@ -4,6 +4,7 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
+import '../../widgets/liquid_glass.dart';
 
 /// A row's title, with "See all ›" at the end when there is more to see.
 class SectionHeader extends StatelessWidget {
@@ -62,32 +63,44 @@ class SectionHeader extends StatelessWidget {
               ),
             ),
           ),
+          // Beta90 items 15/18: "See all" is a glass pill, not bare text.
           if (onSeeAll != null)
-            InkWell(
-              onTap: onSeeAll,
-              borderRadius: BorderRadius.circular(AppRadii.button),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Text(
-                      tr('see_all'),
-                      style: AppType.metadata.copyWith(
-                        color: palette.mutedText,
-                        fontFamily: AppType.semiBold,
-                        fontSize: 13,
-                      ),
+            LiquidGlass(
+              borderRadius: BorderRadius.circular(999),
+              blurSigma: 12,
+              child: Material(
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(999),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: onSeeAll,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
                     ),
-                    const SizedBox(width: 2),
-                    Icon(
-                      Directionality.of(context) == TextDirection.rtl
-                          ? PhosphorIcons.caretLeft()
-                          : PhosphorIcons.caretRight(),
-                      size: 14,
-                      color: palette.mutedText,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text(
+                          tr('see_all'),
+                          style: AppType.metadata.copyWith(
+                            color: palette.foreground,
+                            fontFamily: AppType.semiBold,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        Icon(
+                          Directionality.of(context) == TextDirection.rtl
+                              ? PhosphorIcons.caretLeft()
+                              : PhosphorIcons.caretRight(),
+                          size: 14,
+                          color: palette.foreground,
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),

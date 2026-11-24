@@ -230,9 +230,47 @@ class _ProfileEditState extends State<ProfileEdit> {
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     final loading = userAnonymous == null;
-    return AccountFormPage(
-      title: tr('edit_profile'),
-      children: [
+    // Beta90 item 8: header model — a glass-circle back and "Edit
+    // profile" centred in its own glass pill — instead of
+    // AccountFormPage's left-aligned PageAppBar title next to a bare
+    // back arrow. The page below is AccountFormPage's own scaffold,
+    // reproduced here unchanged: same scroll view, same 440 column, same
+    // spacing under the header; only the header changes.
+    return Scaffold(
+      backgroundColor: palette.page,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: <Widget>[
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                AppSpace.gutter(context),
+                AppSpace.sm,
+                AppSpace.gutter(context),
+                0,
+              ),
+              child: GlassHeaderRow(
+                title: tr('edit_profile'),
+                leading: Navigator.of(context).canPop()
+                    ? const GlassBackButton(size: 40)
+                    : const SizedBox.square(dimension: 48),
+              ),
+            ),
+            Expanded(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(
+                    AppSpace.gutter(context),
+                    AppSpace.sm,
+                    AppSpace.gutter(context),
+                    AppSpace.xxxl + MediaQuery.paddingOf(context).bottom,
+                  ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 440),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        const SizedBox(height: AppSpace.xxl),
         Text(
           tr('profile_picture'),
           style: AppType.sectionHeader.copyWith(color: palette.foreground),
@@ -428,7 +466,15 @@ class _ProfileEditState extends State<ProfileEdit> {
             ),
           ),
         ),
-      ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

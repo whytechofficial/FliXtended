@@ -73,6 +73,8 @@ class ImageViewerChrome extends StatelessWidget {
                         label:
                             MaterialLocalizations.of(context).backButtonTooltip,
                         onPressed: () => Navigator.maybePop(context),
+                        // Beta90 item 10: glass circle back button.
+                        glass: true,
                       ),
                       const SizedBox(width: AppSpace.md),
                       Expanded(
@@ -95,6 +97,8 @@ class ImageViewerChrome extends StatelessWidget {
                         icon: PhosphorIcons.downloadSimple(),
                         label: downloadLabel,
                         onPressed: onDownload,
+                        // Beta90 item 15: the chrome's controls match — glass.
+                        glass: true,
                       ),
                     ],
                   ),

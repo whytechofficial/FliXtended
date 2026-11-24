@@ -10,7 +10,9 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../constants/app_constants.dart';
 import '../../../design/app_tokens.dart';
-import '../../../mobile/widgets/pill_button.dart' show PlaybackIcon;
+import '../../../mobile/widgets/pill_button.dart'
+    show PillButton, PlaybackIcon;
+import '../../../widgets/liquid_glass.dart';
 import '../../../widgets/playback_action.dart';
 import 'player_sheet_ui.dart';
 
@@ -327,7 +329,7 @@ class WatchAction {
   final String label;
   final VoidCallback? onTap;
 
-  /// The page's main action, in ink.
+  /// The page's main action, in accent-tinted glass (beta90 item 16).
   final bool primary;
 
   /// A small spinner in the icon's place while it works.
@@ -336,6 +338,13 @@ class WatchAction {
 
 /// A rounded chip with an icon and a label, the way a watch page lays out
 /// its actions in one scrolling row.
+///
+/// Beta90 item 16: the chips are glass — the server (Karamara),
+/// Subtitles and Download pills were flat fills. The main action carries
+/// an accent tint and a stronger accent edge (gold in the brand theme,
+/// the dynamic colour when monochrome is on, via [LiquidGlass.accentOf]);
+/// the rest are plain glass. The label stays in the foreground in both
+/// states, as on a selected chip.
 class WatchActionChip extends StatelessWidget {
   const WatchActionChip({required this.action, super.key});
 
@@ -346,49 +355,65 @@ class WatchActionChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = BetterPlayerPanelColors.of(context);
-    final background = action.primary ? colors.pill : _cardColor(colors);
-    final foreground = action.primary ? colors.onPill : colors.foreground;
+    final foreground = colors.foreground;
     final onTap = action.onTap;
     return Semantics(
       button: true,
       enabled: onTap != null,
       child: Opacity(
         opacity: onTap == null ? .45 : 1,
-        child: Material(
-          color: background,
-          borderRadius: BorderRadius.circular(height / 2),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap == null || action.busy
-                ? null
-                : () {
-                    HapticFeedback.selectionClick();
-                    onTap();
-                  },
-            child: Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(14, 0, 18, 0),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  if (action.busy)
-                    SizedBox.square(
-                      dimension: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: foreground,
-                      ),
-                    )
-                  else if (PlaybackIcon.keeps(action.icon))
-                    PlaybackIcon(action.icon, size: 18, color: foreground)
-                  else
-                    Icon(action.icon, size: 18, color: foreground),
-                  const SizedBox(width: AppSpace.sm),
-                  Text(
-                    action.label,
-                    maxLines: 1,
-                    style: AppType.cardTitle.copyWith(color: foreground),
+        child: SizedBox(
+          height: height,
+          child: LiquidGlass(
+            borderRadius: BorderRadius.circular(height / 2),
+            blurSigma: 12,
+            tint: action.primary
+                ? LiquidGlass.accentOf(context).withValues(alpha: 0.22)
+                : null,
+            borderColor: action.primary
+                ? LiquidGlass.accentOf(context).withValues(alpha: 0.5)
+                : null,
+            child: Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(height / 2),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: onTap == null || action.busy
+                    ? null
+                    : () {
+                        HapticFeedback.selectionClick();
+                        onTap();
+                      },
+                child: Center(
+                  child: Padding(
+                    padding:
+                        const EdgeInsetsDirectional.fromSTEB(14, 0, 18, 0),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        if (action.busy)
+                          SizedBox.square(
+                            dimension: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: foreground,
+                            ),
+                          )
+                        else if (PlaybackIcon.keeps(action.icon))
+                          PlaybackIcon(action.icon, size: 18, color: foreground)
+                        else
+                          Icon(action.icon, size: 18, color: foreground),
+                        const SizedBox(width: AppSpace.sm),
+                        Text(
+                          action.label,
+                          maxLines: 1,
+                          style:
+                              AppType.cardTitle.copyWith(color: foreground),
+                        ),
+                      ],
+                    ),
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -594,43 +619,49 @@ class WatchSeasonButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = BetterPlayerPanelColors.of(context);
-    return Material(
-      color: _cardColor(colors),
+    // Beta90 item 15: the season button is glass, not a flat fill.
+    return LiquidGlass(
       borderRadius: BorderRadius.circular(AppRadii.button),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: loading ? null : onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 40),
-          child: Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(14, 0, 10, 0),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppType.cardTitle.copyWith(color: colors.foreground),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                if (loading)
-                  SizedBox.square(
-                    dimension: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: colors.muted,
+      blurSigma: 12,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(AppRadii.button),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: loading ? null : onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 40),
+            child: Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(14, 0, 10, 0),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          AppType.cardTitle.copyWith(color: colors.foreground),
                     ),
-                  )
-                else
-                  Icon(
-                    PhosphorIcons.caretDown(PhosphorIconsStyle.bold),
-                    size: 16,
-                    color: colors.foreground,
                   ),
-              ],
+                  const SizedBox(width: 6),
+                  if (loading)
+                    SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: colors.muted,
+                      ),
+                    )
+                  else
+                    Icon(
+                      PhosphorIcons.caretDown(PhosphorIconsStyle.bold),
+                      size: 16,
+                      color: colors.foreground,
+                    ),
+                ],
+              ),
             ),
           ),
         ),
@@ -670,85 +701,92 @@ class WatchUpNextCard extends StatelessWidget {
         button: true,
         label: '${tr('up_next')}, $title',
         excludeSemantics: true,
-        child: Material(
-          color: _cardColor(colors),
+        // Beta90 item 15: the Up Next card is glass, not a flat fill, and
+        // its play button is a glass circle.
+        child: LiquidGlass(
           borderRadius: BorderRadius.circular(AppRadii.hero),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: busy
-                ? null
-                : () {
-                    HapticFeedback.lightImpact();
-                    start();
-                  },
-            child: Padding(
-              padding: const EdgeInsets.all(10),
-              child: Row(
-                children: <Widget>[
-                  SizedBox(
-                    width: 112,
-                    child: AspectRatio(
-                      aspectRatio: 16 / 9,
-                      child: _Artwork(
-                        url: imageUrl,
-                        fallbackIcon: PhosphorIcons.filmStrip(),
+          blurSigma: 12,
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(AppRadii.hero),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: busy
+                  ? null
+                  : () {
+                      HapticFeedback.lightImpact();
+                      start();
+                    },
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Row(
+                  children: <Widget>[
+                    SizedBox(
+                      width: 112,
+                      child: AspectRatio(
+                        aspectRatio: 16 / 9,
+                        child: _Artwork(
+                          url: imageUrl,
+                          fallbackIcon: PhosphorIcons.filmStrip(),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        WatchKicker(tr('up_next')),
-                        const SizedBox(height: 4),
-                        Text(
-                          title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppType.cardTitle.copyWith(
-                            fontSize: 15,
-                            height: 1.25,
-                            color: colors.foreground,
-                          ),
-                        ),
-                        if (meta != null && meta.isNotEmpty) ...<Widget>[
-                          const SizedBox(height: 3),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          WatchKicker(tr('up_next')),
+                          const SizedBox(height: 4),
                           Text(
-                            meta,
-                            maxLines: 1,
+                            title,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: AppType.metadata.copyWith(
-                              color: colors.muted,
+                            style: AppType.cardTitle.copyWith(
+                              fontSize: 15,
+                              height: 1.25,
+                              color: colors.foreground,
                             ),
                           ),
+                          if (meta != null && meta.isNotEmpty) ...<Widget>[
+                            const SizedBox(height: 3),
+                            Text(
+                              meta,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppType.metadata.copyWith(
+                                color: colors.muted,
+                              ),
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: colors.pill,
-                      shape: BoxShape.circle,
+                    const SizedBox(width: 10),
+                    SizedBox.square(
+                      dimension: 44,
+                      child: LiquidGlass(
+                        borderRadius: BorderRadius.circular(999),
+                        blur: false,
+                        child: Center(
+                          child: busy
+                              ? SizedBox.square(
+                                  dimension: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: colors.foreground,
+                                  ),
+                                )
+                              : PlaybackIcon(
+                                  PhosphorIcons.play(PhosphorIconsStyle.fill),
+                                  size: 20,
+                                  color: colors.foreground,
+                                ),
+                        ),
+                      ),
                     ),
-                    child: busy
-                        ? Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: colors.onPill,
-                            ),
-                          )
-                        : PlaybackIcon(
-                            PhosphorIcons.play(PhosphorIconsStyle.fill),
-                            size: 20,
-                            color: colors.onPill,
-                          ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -1323,17 +1361,17 @@ Future<bool?> showWatchPreview(
                     ),
                   ],
                   const SizedBox(height: AppSpace.xl),
-                  SizedBox(
-                    width: double.infinity,
+                  // Beta90 item 15: the preview sheet's Play is a glass
+                  // pill, not a solid filled button. PillButton (not
+                  // GlassPillButton) so the play glyph keeps pointing
+                  // forward in right-to-left layouts, as before.
+                  PillButton(
+                    primary: true,
+                    glass: true,
                     height: 50,
-                    child: FilledButton.icon(
-                      onPressed: () => Navigator.pop(sheetContext, true),
-                      icon: PlaybackIcon(
-                        PhosphorIcons.play(PhosphorIconsStyle.fill),
-                        size: 20,
-                      ),
-                      label: Text(tr('play')),
-                    ),
+                    icon: PhosphorIcons.play(PhosphorIconsStyle.fill),
+                    label: tr('play'),
+                    onPressed: () => Navigator.pop(sheetContext, true),
                   ),
                 ],
               ),

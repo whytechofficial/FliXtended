@@ -7,6 +7,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../catalog/details_play.dart';
+import '../../catalog/title_details_source.dart';
 
 import '../../catalog/episode_choice.dart';
 import '../../catalog/title_people.dart';
@@ -15,6 +19,8 @@ import '../../constants/app_constants.dart';
 import '../../design/outline_mark.dart';
 import '../../functions/function.dart';
 import '../../models/credits.dart';
+import '../../models/movie.dart';
+import '../../models/videos.dart';
 import '../../widgets/playback_action.dart';
 import '../../models/movie_stream_metadata.dart';
 import '../../models/tv.dart';
@@ -36,6 +42,7 @@ import '../widgets/tv_content_row.dart';
 import '../widgets/tv_dialog.dart';
 import '../widgets/tv_media_card.dart';
 import '../widgets/tv_person_card.dart';
+import '../widgets/tv_pill_button.dart';
 import '../widgets/tv_spotlight.dart';
 import 'tv_person_screen.dart';
 
@@ -66,7 +73,7 @@ class TvMediaDetailsScreen extends StatefulWidget {
 }
 
 /// The rows of controls Down and Up move between.
-enum _Stop { actions, seasons, episodes, cast, similar }
+enum _Stop { actions, seasons, episodes, cast, details, similar }
 
 class _TvMediaDetailsScreenState extends State<TvMediaDetailsScreen> {
   TvMediaDetailsController get _controller => widget.controller;
@@ -107,6 +114,19 @@ class _TvMediaDetailsScreenState extends State<TvMediaDetailsScreen> {
   int _creditsRequest = 0;
   final TvContentRowController _castRow = TvContentRowController();
 
+  /// The trailer (beta90 item 4) and the social links (beta90 item 6),
+  /// loaded apart like the credits so a failure in either leaves the rest
+  /// of the page standing.
+  Future<Videos>? _videos;
+  Results? _trailer;
+  Future<ExternalLinks>? _links;
+  ExternalLinks? _socialLinks;
+
+  /// The Details section's first social link, where Down lands from the
+  /// cast; null while the section has no links to focus.
+  final FocusNode _detailsFirstLinkNode =
+      FocusNode(debugLabel: 'TV details first link');
+
   /// Where each row was left, for this page only.
   final TvFocusMemory _memory = TvFocusMemory();
 
@@ -114,6 +134,7 @@ class _TvMediaDetailsScreenState extends State<TvMediaDetailsScreen> {
   final GlobalKey _columnKey = GlobalKey();
   final GlobalKey _episodesKey = GlobalKey();
   final GlobalKey _castKey = GlobalKey();
+  final GlobalKey _detailsKey = GlobalKey();
   final GlobalKey _similarKey = GlobalKey();
 
   /// How far the page is slid up, so the focused section sits at the top, or
@@ -137,6 +158,8 @@ class _TvMediaDetailsScreenState extends State<TvMediaDetailsScreen> {
       _load();
       _credits = null;
       _loadCredits();
+      _loadVideos();
+      _loadLinks();
       _bookmarked = _controller.isBookmarked(_item);
     }
   }
@@ -176,11 +199,47 @@ class _TvMediaDetailsScreenState extends State<TvMediaDetailsScreen> {
     });
   }
 
-  void _retry() => setState(_load);
+  /// The trailer (beta90 item 4): the same pick the phone makes
+  /// ([pickTrailer] over the title's videos), kept apart so a failed
+  /// videos load only hides the Trailer button.
+  void _loadVideos() {
+    final source = TmdbTitleDetailsSource(
+      settings: context.read<SettingsProvider>(),
+      dependencies: context.read<AppDependencyProvider>(),
+    );
+    final videos = source.videos(_item);
+    _videos = videos;
+    videos.then((loaded) {
+      if (!mounted || !identical(_videos, videos)) return;
+      setState(() => _trailer = pickTrailer(loaded));
+    }, onError: (Object _) {});
+  }
+
+  /// The social links (beta90 item 6), from the same source as the
+  /// phone's Details tab; a failure only hides the links row.
+  void _loadLinks() {
+    final source = TmdbTitleDetailsSource(
+      settings: context.read<SettingsProvider>(),
+      dependencies: context.read<AppDependencyProvider>(),
+    );
+    final links = source.links(_item);
+    _links = links;
+    links.then((loaded) {
+      if (!mounted || !identical(_links, links)) return;
+      setState(() => _socialLinks = loaded);
+    }, onError: (Object _) {});
+  }
+
+  void _retry() => setState(() {
+        _load();
+        _loadVideos();
+        _loadLinks();
+      });
 
   @override
   void dispose() {
     _seasonTimer?.cancel();
+    _detailsFirstLinkNode.dispose();
     for (final node in _actionNodes.values) {
       node.dispose();
     }
@@ -271,6 +330,11 @@ class _TvMediaDetailsScreenState extends State<TvMediaDetailsScreen> {
         // Nobody listed, or not loaded yet: no stop.
         if (_castKey.currentContext == null) return false;
         return _castRow.requestFocus();
+      case _Stop.details:
+        // No social links, or the section never mounted: no stop.
+        if (_detailsFirstLinkNode.context == null) return false;
+        _detailsFirstLinkNode.requestFocus();
+        return true;
       case _Stop.similar:
         // The grid holds a request made before it mounts and acts on it
         // later; only ask once it is there.
@@ -292,6 +356,7 @@ class _TvMediaDetailsScreenState extends State<TvMediaDetailsScreen> {
         _Stop.actions => null,
         _Stop.seasons || _Stop.episodes => _episodesKey,
         _Stop.cast => _castKey,
+        _Stop.details => _detailsKey,
         _Stop.similar => _similarKey,
       };
       final column = _columnKey.currentContext?.findRenderObject();
@@ -454,6 +519,33 @@ class _TvMediaDetailsScreenState extends State<TvMediaDetailsScreen> {
       ),
     );
     _restoreFocus(previousFocus);
+  }
+
+  /// Opens [url] outside the app, as the phone does for trailers and
+  /// social links: there is no in-app web view for these on TV, so the
+  /// YouTube app — or the browser when it is absent — handles the link.
+  Future<bool> _openExternalLink(String url) async {
+    try {
+      return await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Plays the trailer (beta90 item 4) the TV way: the same YouTube
+  /// video the phone picks, opened in the YouTube app.
+  Future<void> _playTrailer(Results trailer) async {
+    final url = youTubeWatchUrl(trailer);
+    if (url == null) return;
+    final opened = await _openExternalLink(url.toString());
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(tr('tv_link_could_not_be_opened'))),
+      );
+    }
   }
 
   Future<void> _playMovie({int? elapsed}) async {
@@ -770,7 +862,10 @@ class _TvMediaDetailsScreenState extends State<TvMediaDetailsScreen> {
     if (data == null) return true;
     return data.recommendations.isNotEmpty ||
         data.seasons.isNotEmpty ||
-        _people.isNotEmpty;
+        _people.isNotEmpty ||
+        _detailRows(data)
+            .any((row) => (row.$2 ?? '').trim().isNotEmpty) ||
+        _socialLinkItems.isNotEmpty;
   }
 
   Widget _buildHero(
@@ -931,6 +1026,16 @@ class _TvMediaDetailsScreenState extends State<TvMediaDetailsScreen> {
           onActivate: () =>
               _focusStop(_Stop.episodes) || _focusStop(_Stop.seasons),
         ),
+      // Beta90 item 4: the trailer, shown only once one is known to
+      // exist, like the phone's Trailer circle.
+      if (_trailer case final trailer?)
+        _DetailButton(
+          focusNode: _actionNode('trailer'),
+          label: tr('trailer'),
+          icon: PhosphorIcons.filmStrip(),
+          onFocused: () => _lastActionId = 'trailer',
+          onActivate: () => _playTrailer(trailer),
+        ),
       FutureBuilder<bool>(
         future: _bookmarked,
         builder: (context, snapshot) {
@@ -954,6 +1059,7 @@ class _TvMediaDetailsScreenState extends State<TvMediaDetailsScreen> {
       if (canWatch) 'play',
       if (canWatch && resuming) 'restart',
       if (!_isMovie && (_loaded?.seasons.isNotEmpty ?? false)) 'episodes',
+      if (_trailer != null) 'trailer',
       'list',
     ];
     // One line, even when the buttons run wider than the text above them: a
@@ -1034,6 +1140,7 @@ class _TvMediaDetailsScreenState extends State<TvMediaDetailsScreen> {
                 gap,
               ],
               _buildCast(metrics, inset: inset, gap: gap),
+              _buildDetails(metrics, data, inset: inset, gap: gap),
               if (data.recommendations.isNotEmpty)
                 KeyedSubtree(
                   key: _similarKey,
@@ -1094,6 +1201,265 @@ class _TvMediaDetailsScreenState extends State<TvMediaDetailsScreen> {
             trailingInset: inset,
             pinFocusedItem: true,
             onItemActivated: _openPerson,
+          ),
+        ),
+        gap,
+      ],
+    );
+  }
+
+  /// The phone's Details tab, in TV layout (beta90 item 6): the same
+  /// rows from the same loaded details — a movie's original title,
+  /// status, release date, runtime, languages, tagline and production,
+  /// a series' status, first air date, season and episode counts,
+  /// networks and the same — then the title's pages elsewhere, as
+  /// focusable pills. Nothing at all when there is nothing to show.
+  List<(String, String?)> _detailRows(TvMediaDetailsData data) {
+    String? joined(Iterable<String?>? values) {
+      final list = (values ?? const <String?>[])
+          .whereType<String>()
+          .where((value) => value.trim().isNotEmpty)
+          .toList();
+      return list.isEmpty ? null : list.join(', ');
+    }
+
+    String? date(String? value) {
+      final parsed = DateTime.tryParse(value ?? '');
+      if (parsed == null) return null;
+      return DateFormat.yMMMMd(Localizations.localeOf(context).toString())
+          .format(parsed);
+    }
+
+    final movie = data.movieDetails;
+    if (movie != null) {
+      final runtime = movie.runtime ?? 0;
+      return <(String, String?)>[
+        (tr('original_title'), movie.originalTitle),
+        (tr('status'), movie.status),
+        (tr('release_date'), date(_item.releaseDate)),
+        (
+          tr('runtime'),
+          runtime > 0 ? formatRuntime(Duration(minutes: runtime)) : null,
+        ),
+        (
+          tr('original_language'),
+          _item.movie?.originalLanguage?.toUpperCase(),
+        ),
+        (
+          tr('spoken_language'),
+          joined(movie.spokenLanguages?.map((l) => l.englishName)),
+        ),
+        (tr('tagline'), movie.tagline),
+        (
+          tr('production_companies'),
+          joined(movie.productionCompanies?.map((c) => c.name)),
+        ),
+        (
+          tr('production_countries'),
+          joined(movie.productionCountries?.map((c) => c.name)),
+        ),
+      ];
+    }
+    final series = data.seriesDetails;
+    if (series != null) {
+      return <(String, String?)>[
+        (tr('status'), series.status),
+        (tr('first_aired'), date(_item.releaseDate)),
+        (
+          tr('seasons'),
+          (series.numberOfSeasons ?? 0) > 0 ? '${series.numberOfSeasons}' : null,
+        ),
+        (
+          tr('episodes'),
+          (series.numberOfEpisodes ?? 0) > 0
+              ? '${series.numberOfEpisodes}'
+              : null,
+        ),
+        (tr('networks'), joined(series.networks?.map((n) => n.networkName))),
+        (
+          tr('original_language'),
+          _item.series?.originalLanguage?.toUpperCase(),
+        ),
+        (
+          tr('spoken_language'),
+          joined(series.spokenLanguages?.map((l) => l.englishName)),
+        ),
+        (tr('tagline'), series.tagline),
+        (
+          tr('production_companies'),
+          joined(series.productionCompanies?.map((c) => c.name)),
+        ),
+        (
+          tr('production_countries'),
+          joined(series.productionCountries?.map((c) => c.name)),
+        ),
+      ];
+    }
+    return const <(String, String?)>[];
+  }
+
+  /// The title's pages elsewhere, the same four the phone's social
+  /// links show, as (icon, label, url).
+  List<(IconData, String, String)> get _socialLinkItems {
+    final links = _socialLinks;
+    if (links == null) return const <(IconData, String, String)>[];
+    return <(IconData, String, String)>[
+      if ((links.imdbId ?? '').isNotEmpty)
+        (PhosphorIcons.filmSlate(), 'IMDb', '$IMDB_BASE_URL${links.imdbId}'),
+      if ((links.instagramUsername ?? '').isNotEmpty)
+        (
+          PhosphorIcons.instagramLogo(),
+          'Instagram',
+          '$INSTAGRAM_BASE_URL${links.instagramUsername}',
+        ),
+      if ((links.facebookUsername ?? '').isNotEmpty)
+        (
+          PhosphorIcons.facebookLogo(),
+          'Facebook',
+          '$FACEBOOK_BASE_URL${links.facebookUsername}',
+        ),
+      if ((links.twitterUsername ?? '').isNotEmpty)
+        (
+          PhosphorIcons.xLogo(),
+          'X',
+          '$TWITTER_BASE_URL${links.twitterUsername}',
+        ),
+    ];
+  }
+
+  Widget _buildDetails(
+    TvShellMetrics metrics,
+    TvMediaDetailsData data, {
+    required double inset,
+    required Widget gap,
+  }) {
+    final rows = <(String, String)>[
+      for (final (label, value) in _detailRows(data))
+        if ((value ?? '').trim().isNotEmpty) (label, value!.trim()),
+    ];
+    final links = _socialLinkItems;
+    if (rows.isEmpty && links.isEmpty) return const SizedBox.shrink();
+    final palette = TvPalette.of(context);
+    return Column(
+      key: _detailsKey,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        _stopRegion(
+          _Stop.details,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.only(left: TvDesign.focusOutset + 6),
+                child: Text(
+                  tr('details'),
+                  style: TextStyle(
+                    color: palette.foreground,
+                    fontFamily: 'FigtreeSB',
+                    fontSize: 21,
+                    letterSpacing: -0.15,
+                  ),
+                ),
+              ),
+              if (rows.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 10),
+                Padding(
+                  padding:
+                      const EdgeInsets.only(left: TvDesign.focusOutset + 4),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 880),
+                    child: Column(
+                      children: <Widget>[
+                        for (final (index, (label, value)) in rows.indexed)
+                          ...<Widget>[
+                            if (index > 0)
+                              Divider(height: 1, color: palette.hairline),
+                            Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(vertical: 10),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Expanded(
+                                    flex: 2,
+                                    child: Text(
+                                      label,
+                                      style: TextStyle(
+                                        color: palette.mutedText,
+                                        fontSize: 15,
+                                        height: 1.3,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 16),
+                                  Expanded(
+                                    flex: 3,
+                                    child: Text(
+                                      value,
+                                      style: TextStyle(
+                                        color: palette.foreground,
+                                        fontSize: 16,
+                                        height: 1.3,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+              if (links.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 18),
+                Padding(
+                  padding:
+                      const EdgeInsets.only(left: TvDesign.focusOutset + 6),
+                  child: Text(
+                    tr('social_media_links'),
+                    style: TextStyle(
+                      color: palette.foreground,
+                      fontFamily: 'FigtreeSB',
+                      fontSize: 18,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Padding(
+                  padding:
+                      const EdgeInsets.only(left: TvDesign.focusOutset + 4),
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: <Widget>[
+                      for (final (index, (icon, label, url))
+                          in links.indexed)
+                        TvPillButton(
+                          focusNode:
+                              index == 0 ? _detailsFirstLinkNode : null,
+                          label: label,
+                          icon: icon,
+                          scrollAlignment: null,
+                          onActivate: () async {
+                            final opened = await _openExternalLink(url);
+                            if (!opened && mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    tr('tv_link_could_not_be_opened'),
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
         gap,

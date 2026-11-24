@@ -78,6 +78,8 @@ class InsightsSnapshot extends StatelessWidget {
                   child: GlassCard(
                     borderRadius: BorderRadius.circular(10),
                     blur: false,
+                    // Beta90 item 13: no inner gloss band on insight cards.
+                    gloss: false,
                     child: Material(
                       color: Colors.transparent,
                       borderRadius: BorderRadius.circular(10),
@@ -150,8 +152,11 @@ class InsightsStreakCard extends StatelessWidget {
               SizedBox.square(
                 dimension: 48,
                 child: GlassCard(
-                  borderRadius: BorderRadius.circular(12),
+                  // Beta90 item 13: icon tiles are circles, not squares,
+                  // and the inner gloss band stays off insight cards.
+                  borderRadius: BorderRadius.circular(999),
                   blur: false,
+                  gloss: false,
                   tint: LiquidGlass.accentOf(context).withValues(alpha: .16),
                   borderColor: LiquidGlass.accentOf(context).withValues(alpha: 0.4),
                   child: Center(
@@ -562,6 +567,8 @@ class _ReportPanel extends StatelessWidget {
   Widget build(BuildContext context) => GlassCard(
         borderRadius: BorderRadius.circular(10),
         blur: false,
+        // Beta90 item 13: no inner gloss band on insight cards.
+        gloss: false,
         padding: const EdgeInsets.all(18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

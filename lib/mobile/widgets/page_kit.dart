@@ -53,7 +53,13 @@ class PageAppBar extends StatelessWidget implements PreferredSizeWidget {
       backgroundColor: palette.page,
       surfaceTintColor: Colors.transparent,
       foregroundColor: palette.foreground,
-      leading: leading,
+      // Beta90 item 10: every back arrow gets its glass circle. A page
+      // that passes no explicit leading gets the glass back button when
+      // the route can pop, instead of the AppBar's bare default arrow.
+      leading: leading ??
+          (Navigator.of(context).canPop()
+              ? const GlassBackButton(size: 40)
+              : null),
       titleSpacing: 0,
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

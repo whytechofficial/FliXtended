@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:provider/provider.dart';
 
+import '../../provider/named_lists_provider.dart';
 import '../../provider/recently_watched_provider.dart';
 import '../app/tv_design.dart';
 import '../app/tv_shell_layout.dart';
 import '../controllers/tv_catalog_controller.dart';
+import '../controllers/tv_title_logos.dart';
 import '../focus/tv_screen_focus_controller.dart';
 import '../models/tv_media_item.dart';
 import '../widgets/tv_browse_skeleton.dart';
@@ -16,6 +18,7 @@ import '../widgets/tv_browse_view.dart';
 import '../widgets/tv_continue_watching_menu.dart';
 import '../widgets/tv_shortcut_tile.dart';
 import '../widgets/tv_state_panel.dart';
+import 'tv_named_list_detail_screen.dart';
 
 /// My List as a browse page: saved movies and series, then what is being
 /// watched, with the spotlight and backdrop following focus.
@@ -83,6 +86,29 @@ class _TvLibraryScreenState extends State<TvLibraryScreen> {
     await removal.apply(context.read<RecentProvider>());
   }
 
+  Future<void> _openList(String listId) async {
+    final previousFocus = FocusManager.instance.primaryFocus;
+    final logos = TvTitleLogoScope.maybeOf(context);
+    final page = TvNamedListDetailScreen(
+      listId: listId,
+      onOpenMedia: widget.onOpenMedia,
+    );
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            logos == null ? page : TvTitleLogoScope(logos: logos, child: page),
+      ),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          previousFocus != null &&
+          previousFocus.context != null &&
+          previousFocus.canRequestFocus) {
+        previousFocus.requestFocus();
+      }
+    });
+  }
+
   TvCollection _collection(TvMediaKind kind, List<TvMediaItem> items) {
     const page = 24;
     return TvCollection(
@@ -102,6 +128,12 @@ class _TvLibraryScreenState extends State<TvLibraryScreen> {
     Localizations.localeOf(context);
     final insets = TvShellInsets.of(context);
     final recent = context.watch<RecentProvider?>();
+    // Beta90 item 9: the named lists live here, beside My List — the
+    // lists are loaded at startup, so this only watches them. Nullable:
+    // the provider is absent in tests (and before startup wiring), and
+    // the row simply stays hidden then.
+    final namedLists = context.watch<NamedListsProvider?>();
+    final lists = namedLists?.lists ?? const [];
     final continueWatching = <TvMediaItem>[
       ...?recent?.movies.map(TvMediaItem.fromRecentMovie),
       ...?recent?.episodes.map(TvMediaItem.fromRecentEpisode),
@@ -176,6 +208,43 @@ class _TvLibraryScreenState extends State<TvLibraryScreen> {
               itemMenuHint: tr('tv_hold_ok_to_remove'),
               showBadges: false,
             ),
+            // Beta90 item 9: one tile per named list, opening its
+            // poster grid. No lists yet, no row — lists are made on the
+            // phone, and arrive here through the shared store.
+            if (lists.isNotEmpty)
+              TvShortcutRow(
+                title: tr('my_lists'),
+                scopeId: 'library-lists',
+                shortcuts: <TvBrowseShortcut>[
+                  for (final list in lists)
+                    TvBrowseShortcut(
+                      id: 'list-${list.id}',
+                      title: list.name,
+                      icon: PhosphorIcons.listDashes(),
+                      facts: <String>[
+                        list.items.length == 1
+                            ? tr('list_count_one')
+                            : tr(
+                                'list_count_many',
+                                namedArgs: <String, String>{
+                                  'count': '${list.items.length}',
+                                },
+                              ),
+                      ],
+                      description: list.description.trim().isNotEmpty
+                          ? list.description.trim()
+                          : list.items.length == 1
+                              ? tr('list_count_one')
+                              : tr(
+                                  'list_count_many',
+                                  namedArgs: <String, String>{
+                                    'count': '${list.items.length}',
+                                  },
+                                ),
+                      onActivate: () => _openList(list.id),
+                    ),
+                ],
+              ),
             if (widget.onOpenCollection case final open?)
               TvShortcutRow(
                 title: tr('see_all'),

@@ -27,6 +27,7 @@ import '../../provider/app_dependency_provider.dart';
 import '../../provider/settings_provider.dart';
 import '../../services/globle_method.dart';
 import '../../services/app_update_service.dart';
+import '../../widgets/liquid_glass.dart';
 
 class UpdateScreen extends StatefulWidget {
   const UpdateScreen(
@@ -329,12 +330,25 @@ class _UpdateScreenState extends State<UpdateScreen> {
     final packageInfo = _packageInfo;
     if (packageInfo == null) return const SizedBox.shrink();
     if (version == null) {
-      return EmptyState(
-        icon: PhosphorIcons.checkCircle(),
-        title: tr('update_up_to_date'),
-        message: tr(
-          'update_up_to_date_message',
-          namedArgs: {'v': packageInfo.version},
+      // Beta90 item 17: the up-to-date state is a glass card now, not a
+      // bare page — "You're up to date" reads as the screen's panel.
+      return Padding(
+        padding: EdgeInsets.fromLTRB(
+          AppSpace.gutter(context),
+          AppSpace.sm,
+          AppSpace.gutter(context),
+          AppSpace.xxxl,
+        ),
+        child: GlassCard(
+          borderRadius: BorderRadius.circular(AppRadii.hero),
+          child: EmptyState(
+            icon: PhosphorIcons.checkCircle(),
+            title: tr('update_up_to_date'),
+            message: tr(
+              'update_up_to_date_message',
+              namedArgs: {'v': packageInfo.version},
+            ),
+          ),
         ),
       );
     }
@@ -823,70 +837,68 @@ class _UpdateBottomState extends State<UpdateBottom> {
     }
 
     // A quiet panel in the page's own tones: the accent only on the small
-    // kicker, the action in ink, as on the rest of Home.
+    // kicker, the action in ink, as on the rest of Home. Beta90 item 17:
+    // the banner is glass now, and its Update button is a glass pill —
+    // popups, sheets and their buttons keep glass; only the big grouped
+    // section cards go plain.
     final palette = AppPalette.of(context);
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: AppSpace.gutter(context)),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: palette.surface,
-          borderRadius: BorderRadius.circular(AppRadii.hero),
-          border: Border.all(color: palette.hairline),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(AppRadii.hero),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 14, 14),
-                child: Row(
-                  children: [
-                    Icon(
-                      PhosphorIcons.rocketLaunch(),
-                      size: 26,
-                      color: palette.foreground,
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            tr('update_available').toUpperCase(),
-                            style:
-                                AppType.kicker.copyWith(color: colors.primary),
+      child: GlassCard(
+        borderRadius: BorderRadius.circular(AppRadii.hero),
+        blur: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 14, 14),
+              child: Row(
+                children: [
+                  Icon(
+                    PhosphorIcons.rocketLaunch(),
+                    size: 26,
+                    color: palette.foreground,
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          tr('update_available').toUpperCase(),
+                          style:
+                              AppType.kicker.copyWith(color: colors.primary),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          tr('new_version', namedArgs: {'v': version}),
+                          style: AppType.body.copyWith(
+                            color: palette.secondaryText,
                           ),
-                          const SizedBox(height: 3),
-                          Text(
-                            tr('new_version', namedArgs: {'v': version}),
-                            style: AppType.body.copyWith(
-                              color: palette.secondaryText,
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    PillButton(
-                      primary: true,
-                      label: tr('update'),
-                      onPressed: () => _openUpdatePage(context),
-                    ),
-                  ],
+                  ),
+                  const SizedBox(width: 8),
+                  PillButton(
+                    primary: true,
+                    glass: true,
+                    label: tr('update'),
+                    onPressed: () => _openUpdatePage(context),
+                  ),
+                ],
+              ),
+            ),
+            if (items.isNotEmpty)
+              _ChangelogPreview(
+                items: items,
+                onTap: () => showChangelogSheet(
+                  context,
+                  config.changeLog,
+                  version: version,
                 ),
               ),
-              if (items.isNotEmpty)
-                _ChangelogPreview(
-                  items: items,
-                  onTap: () => showChangelogSheet(
-                    context,
-                    config.changeLog,
-                    version: version,
-                  ),
-                ),
-            ],
-          ),
+          ],
         ),
       ),
     );
@@ -980,21 +992,12 @@ class _UpdateHero extends StatelessWidget {
     Localizations.localeOf(context);
     final palette = AppPalette.of(context);
     final accent = Theme.of(context).colorScheme.primary;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(AppRadii.hero),
-        border: Border.all(color: palette.hairline),
-        // A wash of the accent from one corner: the only colour on the page.
-        gradient: LinearGradient(
-          begin: AlignmentDirectional.topStart,
-          end: AlignmentDirectional.bottomEnd,
-          colors: [
-            Color.alphaBlend(accent.withValues(alpha: .2), palette.surface),
-            palette.surface,
-          ],
-          stops: const [0, .65],
-        ),
-      ),
+    // Beta90 item 17: the hero is glass now — the diagonal accent wash
+    // becomes an accent tint over the frosted fill, so the "only colour
+    // on the page" stays while the card joins the glass language.
+    return GlassCard(
+      borderRadius: BorderRadius.circular(AppRadii.hero),
+      tint: accent.withValues(alpha: 0.12),
       child: Padding(
         padding: const EdgeInsets.all(AppSpace.xl),
         child: Column(
@@ -1087,12 +1090,16 @@ class _VersionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     Localizations.localeOf(context);
     final palette = AppPalette.of(context);
-    return Container(
+    // Beta90 item 17: the version tiles are glass, not flat fills. The
+    // offered version still reads stronger — through an accent tint now,
+    // instead of a heavier flat fill.
+    return GlassCard(
+      borderRadius: BorderRadius.circular(AppRadii.hero),
+      blur: false,
+      tint: current
+          ? LiquidGlass.accentOf(context).withValues(alpha: 0.12)
+          : null,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: current ? palette.idleFill : palette.idleFillFaint,
-        borderRadius: BorderRadius.circular(AppRadii.hero),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1134,12 +1141,12 @@ class _UpdateNotice extends StatelessWidget {
     Localizations.localeOf(context);
     final palette = AppPalette.of(context);
     final error = Theme.of(context).colorScheme.error;
-    return Container(
+    // Beta90 item 17: the notice is glass, not a flat fill.
+    return GlassCard(
+      borderRadius: BorderRadius.circular(AppRadii.hero),
+      blur: false,
+      tint: warning ? error.withValues(alpha: 0.1) : null,
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: warning ? error.withValues(alpha: .1) : palette.idleFillFaint,
-        borderRadius: BorderRadius.circular(AppRadii.hero),
-      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1175,13 +1182,11 @@ class _WhatsNew extends StatelessWidget {
         .map((line) => line.trim())
         .where((line) => line.isNotEmpty)
         .toList(growable: false);
-    return Container(
+    // Beta90 item 17: the release notes are glass, not a flat card.
+    return GlassCard(
+      borderRadius: BorderRadius.circular(AppRadii.hero),
+      blur: false,
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(AppRadii.hero),
-        border: Border.all(color: palette.hairline),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1291,6 +1296,8 @@ class _UpdateActionBar extends StatelessWidget {
         width: double.infinity,
         child: PillButton(
           primary: true,
+          // Beta90 item 17: the action bar's buttons are glass.
+          glass: true,
           icon: PhosphorIcons.downloadSimple(),
           label: tr('update_download'),
           onPressed: () {
@@ -1320,6 +1327,8 @@ class _UpdateActionBar extends StatelessWidget {
                 Expanded(
                   child: PillButton(
                     primary: true,
+                    // Beta90 item 17: the action bar's buttons are glass.
+                    glass: true,
                     icon: PhosphorIcons.package(),
                     label: tr('install_action'),
                     onPressed: () => onOpen(url),
@@ -1327,6 +1336,8 @@ class _UpdateActionBar extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
                 PillButton(
+                  // Beta90 item 17: the action bar's buttons are glass.
+                  glass: true,
                   icon: PhosphorIcons.trash(),
                   label: tr('remove'),
                   onPressed: () => onDelete(url),
@@ -1364,6 +1375,8 @@ class _UpdateActionBar extends StatelessWidget {
             const SizedBox(height: 10),
             PillButton(
               primary: true,
+              // Beta90 item 17: the action bar's buttons are glass.
+              glass: true,
               icon: PhosphorIcons.arrowClockwise(),
               label: tr('retry'),
               onPressed: () => onToggle(url),
@@ -1429,6 +1442,8 @@ class _UpdateActionBar extends StatelessWidget {
             ),
             const SizedBox(width: 16),
             PillButton(
+              // Beta90 item 17: the action bar's buttons are glass.
+              glass: true,
               icon: paused ? PhosphorIcons.play() : PhosphorIcons.pause(),
               label: paused ? tr('resume_action') : tr('pause_action'),
               onPressed: () => onToggle(url),

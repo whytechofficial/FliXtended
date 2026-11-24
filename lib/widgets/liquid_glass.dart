@@ -10,11 +10,11 @@ import '../design/app_tokens.dart';
 /// Liquid glass: the redesign's chrome, everywhere on the phone.
 ///
 /// A dark translucent panel that blurs what scrolls behind it, with a
-/// glossy highlight along its top edge and a thin gold hairline — the look
-/// of the approved mockups (charcoal + gold). Beta85 put it only on the
-/// floating pill chrome (search bar, bottom nav) and bottom sheets; beta86
-/// extends the same panel to chips, cards, buttons, dialogs and the
-/// profile avatar, so the whole mobile UI reads as one glass surface.
+/// glossy highlight along its top edge and a thin accent hairline — the
+/// look of the approved mockups (charcoal + gold). Beta85 put it only on
+/// the floating pill chrome (search bar, bottom nav) and bottom sheets;
+/// beta86 extends the same panel to chips, cards, buttons, dialogs and
+/// the profile avatar, so the whole mobile UI reads as one glass surface.
 /// Posters and artwork stay untouched: glass is the chrome around them,
 /// never a filter over the art itself.
 ///
@@ -28,6 +28,7 @@ class LiquidGlass extends StatelessWidget {
     this.borderRadius,
     this.blurSigma = 20,
     this.blur = true,
+    this.gloss = true,
     this.tint,
     this.borderColor,
     this.borderWidth = 1,
@@ -46,6 +47,13 @@ class LiquidGlass extends StatelessWidget {
   /// for dense lists, where blurring every visible card would cost
   /// frames on scroll. The panel still reads as glass.
   final bool blur;
+
+  /// False drops the glossy highlight along the top edge: the insight
+  /// cards on Viewing Insights (beta90 item 13) read the sheen as a
+  /// glow/dark band inside the card, above the heading. The glow
+  /// belongs on the surface/border, so those cards opt out; the frost,
+  /// blur and hairline stay, so the glass feel is not lost.
+  final bool gloss;
 
   /// A wash over the fill, under the gloss: a gold tint marks a selected
   /// chip or a primary button, a white wash a primary button on artwork.
@@ -69,6 +77,10 @@ class LiquidGlass extends StatelessWidget {
   /// on, it is the dynamic primary — so the glass chrome, selected
   /// states, progress and toggles follow M3 app-wide instead of staying
   /// gold. Callers in UI-accent roles use this, never [gold] directly.
+  /// [gold] stays only as the brand constant itself: the dark brand
+  /// primary in [AppColor.flixtendedDefault] is this exact value, so in
+  /// the brand theme [accentOf] returns it and the brand look is
+  /// unchanged by the border fix below.
   static Color accentOf(BuildContext context) =>
       Theme.of(context).colorScheme.primary;
 
@@ -94,9 +106,19 @@ class LiquidGlass extends StatelessWidget {
                 ? const Color(0xFF1B1C1E).withValues(alpha: 0.62)
                 : Colors.white.withValues(alpha: 0.55),
         border: Border.all(
+          // Beta90 item 5: the default dark hairline used to be the
+          // hardcoded brand gold, so with M3 monochrome on the
+          // non-selected category pills (All / Movies / Series / Live
+          // TV / Categories) still carried a gold glow/border while
+          // every dynamic-colour surface had moved on. The hairline
+          // now comes from [accentOf]: gold in the brand theme (the
+          // dark brand primary IS 0xFFC5A577, so the brand look is
+          // pixel-identical), the dynamic colour when monochrome is
+          // on. Only the colour changes — frost, blur and border stay.
           color: borderColor ??
               (dark
-                  ? gold.withValues(alpha: reduceMotion ? 0.35 : 0.28)
+                  ? accentOf(context)
+                      .withValues(alpha: reduceMotion ? 0.35 : 0.28)
                   : Theme.of(context)
                       .colorScheme
                       .onSurface
@@ -123,33 +145,35 @@ class LiquidGlass extends StatelessWidget {
               ),
             ),
           // Glossy highlight along the top edge: a soft white wash that
-          // fades out a few pixels down, the liquid-glass sheen.
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            height: 18,
-            child: ClipRRect(
-              borderRadius: radius,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: <Color>[
-                      Colors.white.withValues(
-                          alpha: reduceMotion
-                              ? 0
-                              : dark
-                                  ? 0.10
-                                  : 0.35),
-                      Colors.white.withValues(alpha: 0),
-                    ],
+          // fades out a few pixels down, the liquid-glass sheen. Skipped
+          // when [gloss] is false (beta90 item 13, insight cards).
+          if (gloss)
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              height: 18,
+              child: ClipRRect(
+                borderRadius: radius,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: <Color>[
+                        Colors.white.withValues(
+                            alpha: reduceMotion
+                                ? 0
+                                : dark
+                                    ? 0.10
+                                    : 0.35),
+                        Colors.white.withValues(alpha: 0),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
           child,
         ],
       ),
@@ -218,6 +242,7 @@ class GlassCard extends StatelessWidget {
     this.borderRadius,
     this.blurSigma = 12,
     this.blur = true,
+    this.gloss = true,
     this.tint,
     this.borderColor,
     this.borderWidth = 1,
@@ -233,6 +258,10 @@ class GlassCard extends StatelessWidget {
   final BorderRadiusGeometry? borderRadius;
   final double blurSigma;
   final bool blur;
+
+  /// False drops the top-edge gloss (beta90 item 13): the insight cards
+  /// opt out, the rest of the app keeps the sheen.
+  final bool gloss;
   final Color? tint;
   final Color? borderColor;
   final double borderWidth;
@@ -244,6 +273,7 @@ class GlassCard extends StatelessWidget {
         borderRadius: borderRadius ?? BorderRadius.circular(12),
         blurSigma: blurSigma,
         blur: blur,
+        gloss: gloss,
         tint: tint,
         borderColor: borderColor,
         borderWidth: borderWidth,
@@ -255,8 +285,10 @@ class GlassCard extends StatelessWidget {
 
 /// A glass chip: [LiquidGlass] in the pill shape at chip blur, for filter
 /// chips, toggle pills and other small pills. Selected stays clearly
-/// readable: a gold-tinted glass with a stronger gold edge, and the
-/// caller's text in gold to match.
+/// readable: an accent-tinted glass with a stronger accent edge, and the
+/// caller's text in the accent to match — the accent (beta90 item 5), so
+/// a non-selected chip's hairline and a selected chip's tint both follow
+/// M3 monochrome instead of staying gold.
 class GlassChip extends StatelessWidget {
   const GlassChip({
     required this.child,
@@ -268,7 +300,7 @@ class GlassChip extends StatelessWidget {
 
   final Widget child;
 
-  /// A selected chip: gold-tinted glass, stronger gold edge.
+  /// A selected chip: accent-tinted glass, stronger accent edge.
   final bool selected;
   final double blurSigma;
   final bool blur;

@@ -14,6 +14,7 @@ import '../../mobile/widgets/details_header.dart';
 import '../../mobile/widgets/media_art.dart';
 import '../../mobile/widgets/page_kit.dart';
 import '../../models/custom_exceptions.dart';
+import '../../widgets/liquid_glass.dart';
 
 /// The route a link lands on while the record behind it is fetched.
 ///
@@ -100,6 +101,8 @@ class _DeepLinkLoaderState extends State<DeepLinkLoader> {
           backgroundColor: palette.page,
           surfaceTintColor: Colors.transparent,
           foregroundColor: palette.foreground,
+          // Beta90 item 10: glass circle back button, not the bare default.
+          leading: const GlassBackButton(size: 40),
         ),
         body: _failure(context),
       );

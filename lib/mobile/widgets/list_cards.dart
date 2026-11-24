@@ -7,6 +7,7 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
+import '../../models/list_theme.dart';
 import '../../models/named_list.dart';
 import '../../widgets/liquid_glass.dart';
 import '../../models/offline_download.dart';
@@ -28,7 +29,10 @@ String listCountLabel(NamedList list) => list.items.length == 1
 /// or person photo from TMDB, a live 2x2 collage of the list's first four
 /// posters, or an image picked from the device gallery. The collage is
 /// composed by layout, not baked into a bitmap, so it always shows the
-/// list's current first four posters.
+/// list's current first four posters. Beta90 item 19 adds two more kinds:
+/// [NamedList.coverKindCollage2] (the next four posters, items 5-8) and
+/// [NamedList.coverKindThemed] (the first poster under the list's keyword
+/// theme from [ListTheme]).
 class NamedListCover extends StatelessWidget {
   const NamedListCover({required this.list, super.key});
 
@@ -43,6 +47,15 @@ class NamedListCover extends StatelessWidget {
         aspectRatio: PosterCard.aspectRatio,
         child: NamedListCollage(list: list),
       );
+    }
+    if (kind == NamedList.coverKindCollage2) {
+      return AspectRatio(
+        aspectRatio: PosterCard.aspectRatio,
+        child: NamedListCollage(list: list, start: 4),
+      );
+    }
+    if (kind == NamedList.coverKindThemed) {
+      return _ThemedCover(list: list);
     }
     if (kind == NamedList.coverKindFile) {
       final path = list.coverValue;
@@ -154,11 +167,15 @@ class _PosterCover extends StatelessWidget {
 /// The list's first four posters as a 2x2 grid, composed live by layout
 /// (beta89 item 6b): no bitmap is baked, so removing or reordering titles
 /// changes the cover on its own. Fewer than four posters leaves the rest
-/// of the grid a quiet panel.
+/// of the grid a quiet panel. [start] (beta90 item 19c) offsets the
+/// window: 0 is posters 1-4, 4 is posters 5-8 (the second collage).
 class NamedListCollage extends StatelessWidget {
-  const NamedListCollage({required this.list, super.key});
+  const NamedListCollage({required this.list, this.start = 0, super.key});
 
   final NamedList list;
+
+  /// How many posters to skip before taking the four for the grid.
+  final int start;
 
   @override
   Widget build(BuildContext context) {
@@ -167,6 +184,7 @@ class NamedListCollage extends StatelessWidget {
         .map((item) => item.posterPath)
         .whereType<String>()
         .where((path) => path.isNotEmpty)
+        .skip(start)
         .take(4)
         .toList(growable: false);
     final first = list.items.isEmpty ? null : list.items.first;
@@ -202,6 +220,62 @@ class NamedListCollage extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The themed cover (beta90 item 19b): the list's first poster under a
+/// wash of the list's keyword theme ([ListTheme]) — the theme's primary
+/// rising from the foot and a theme-coloured edge, so a Marvel list reads
+/// as Marvel and a horror list reads as horror at a glance. With no
+/// theme for the title it falls back to the plain first poster.
+class _ThemedCover extends StatelessWidget {
+  const _ThemedCover({required this.list});
+
+  final NamedList list;
+
+  @override
+  Widget build(BuildContext context) {
+    final first = list.items.isEmpty ? null : list.items.first;
+    final theme = ListTheme.detect(list.name);
+    if (first == null || first.posterPath == null) {
+      return NamedListCover(list: list.copyWith(clearCover: true));
+    }
+    final cover = _PosterCover(list: list, posterPath: first.posterPath);
+    if (theme == null) return cover;
+    return AspectRatio(
+      aspectRatio: PosterCard.aspectRatio,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            cover,
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: <Color>[
+                    theme.primary.withValues(alpha: 0),
+                    theme.primary.withValues(alpha: .38),
+                  ],
+                  stops: const <double>[.45, 1],
+                ),
+              ),
+            ),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border.all(
+                  color: theme.primary.withValues(alpha: .65),
+                  width: 1.5,
+                ),
+                borderRadius: BorderRadius.circular(AppRadii.card),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

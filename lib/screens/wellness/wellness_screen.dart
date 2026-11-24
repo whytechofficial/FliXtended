@@ -60,17 +60,36 @@ class _WellnessScreenState extends State<WellnessScreen> {
     final palette = AppPalette.of(context);
     return Scaffold(
       backgroundColor: palette.page,
-      appBar: PageAppBar(
-        title: tr('ins_title'),
-        actions: [
-          GlassRoundButton(
-            tooltip: tr('ins_options'),
-            icon: PhosphorIcons.dotsThreeVertical(),
-            onPressed: () => _showInsightsActions(wellness),
-          ),
-        ],
-      ),
-      body: WellnessChartLabels(
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: <Widget>[
+            // Beta90 item 13: header model — a glass-circle back, the
+            // "Viewing Insights" title centred in its own glass pill, and
+            // the options as their own glass circle, instead of the
+            // left-aligned PageAppBar title with a bare back arrow.
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                AppSpace.gutter(context),
+                AppSpace.sm,
+                AppSpace.gutter(context),
+                0,
+              ),
+              child: GlassHeaderRow(
+                title: tr('ins_title'),
+                leading: Navigator.of(context).canPop()
+                    ? const GlassBackButton(size: 40)
+                    : const SizedBox.square(dimension: 48),
+                trailing: GlassRoundButton(
+                  size: 40,
+                  tooltip: tr('ins_options'),
+                  icon: PhosphorIcons.dotsThreeVertical(),
+                  onPressed: () => _showInsightsActions(wellness),
+                ),
+              ),
+            ),
+            Expanded(
+              child: WellnessChartLabels(
         less: tr('ins_less'),
         more: tr('ins_more'),
         peakPerHour: (duration) =>
@@ -338,6 +357,10 @@ class _WellnessScreenState extends State<WellnessScreen> {
               ),
             ),
           ),
+        ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -1004,8 +1027,11 @@ class WellnessPreviewCard extends StatelessWidget {
     final recapReady = featured.hasReadyRecap(provider.sessions, now);
     final colors = Theme.of(context).colorScheme;
     final palette = AppPalette.of(context);
+    // Beta90 item 13: no inner gloss on the insight cards; the icon tile
+    // is a circle, like the "Private by design" lock.
     return GlassCard(
       borderRadius: BorderRadius.circular(AppRadii.card),
+      gloss: false,
       child: Material(
         color: Colors.transparent,
         borderRadius: BorderRadius.circular(AppRadii.card),
@@ -1021,7 +1047,7 @@ class WellnessPreviewCard extends StatelessWidget {
                 SizedBox.square(
                   dimension: 48,
                   child: GlassCard(
-                    borderRadius: BorderRadius.circular(AppRadii.card),
+                    borderRadius: BorderRadius.circular(999),
                     blur: false,
                     child: Center(
                       child: Icon(
@@ -1120,8 +1146,12 @@ class _InsightsToolbar extends StatelessWidget {
                         'time': _relativeTime(
                             provider.syncService.lastSynced.value!),
                       });
+    // Beta90 item 13: no inner gloss on the insight cards — the top-edge
+    // sheen read as a glow/dark band inside the card, above the heading.
+    // The cloud-sync tile is a circle, like the "Private by design" lock.
     return GlassCard(
       borderRadius: BorderRadius.circular(10),
+      gloss: false,
       padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1131,7 +1161,7 @@ class _InsightsToolbar extends StatelessWidget {
               SizedBox.square(
                 dimension: 34,
                 child: GlassCard(
-                  borderRadius: BorderRadius.circular(AppRadii.card),
+                  borderRadius: BorderRadius.circular(999),
                   blur: false,
                   child: Center(
                     child: Icon(
@@ -1193,24 +1223,18 @@ class _RangePicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final labels = <WellnessRange, String>{
-      WellnessRange.week: tr('ins_week'),
-      WellnessRange.month: tr('ins_month'),
-      WellnessRange.year: tr('ins_year'),
-      WellnessRange.allTime: tr('ins_all_time'),
-    };
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final range in WellnessRange.values)
-          ChoicePill(
-            spec: FilterChipSpec(
-              label: labels[range]!,
-              selected: selected == range,
-              onTap: () => onSelected(range),
-            ),
-          ),
+    // Beta90 item 13: Week / Month / Year / All time sit close together
+    // side by side as ONE segmented group, not four separate full-width
+    // pills with a word each. SegmentSwitch is the established one-group
+    // control (Bookmarks); its fill follows the accent via accentOf.
+    return SegmentSwitch<WellnessRange>(
+      selected: selected,
+      onChanged: onSelected,
+      segments: <Segment<WellnessRange>>[
+        Segment(WellnessRange.week, tr('ins_week')),
+        Segment(WellnessRange.month, tr('ins_month')),
+        Segment(WellnessRange.year, tr('ins_year')),
+        Segment(WellnessRange.allTime, tr('ins_all_time')),
       ],
     );
   }
@@ -1218,36 +1242,42 @@ class _RangePicker extends StatelessWidget {
 
 enum _InsightsSection { time, titles, taste, patterns, playback }
 
-class _SectionNavigator extends StatelessWidget {
+class _SectionNavigator extends StatefulWidget {
   const _SectionNavigator({required this.onSelected});
 
   final ValueChanged<_InsightsSection> onSelected;
 
   @override
+  State<_SectionNavigator> createState() => _SectionNavigatorState();
+}
+
+class _SectionNavigatorState extends State<_SectionNavigator> {
+  // The last section jumped to stays lit, so the group reads as one
+  // control with a current position rather than five loose pills.
+  var _selected = _InsightsSection.time;
+
+  @override
   Widget build(BuildContext context) {
-    final items = <(_InsightsSection, IconData, String)>[
-      (_InsightsSection.time, PhosphorIcons.clock(), tr('ins_time')),
-      (_InsightsSection.titles, PhosphorIcons.filmSlate(), tr('ins_titles')),
-      (_InsightsSection.taste, PhosphorIcons.palette(), tr('ins_taste')),
-      (
-        _InsightsSection.patterns,
-        PhosphorIcons.calendarDots(),
-        tr('ins_patterns')
-      ),
-      (_InsightsSection.playback, PhosphorIcons.devices(), tr('ins_playback')),
-    ];
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final item in items)
-          ChoicePill(
-            spec: FilterChipSpec(
-              icon: item.$2,
-              label: item.$3,
-              onTap: () => onSelected(item.$1),
-            ),
-          ),
+    // Beta90 item 13: Time / Titles / Taste / Patterns / Playback as one
+    // compact segmented group, side by side — not five long pills with a
+    // short word each. SegmentSwitch is the established one-group control.
+    return SegmentSwitch<_InsightsSection>(
+      selected: _selected,
+      onChanged: (section) {
+        setState(() => _selected = section);
+        widget.onSelected(section);
+      },
+      segments: <Segment<_InsightsSection>>[
+        Segment(_InsightsSection.time, tr('ins_time'),
+            icon: PhosphorIcons.clock()),
+        Segment(_InsightsSection.titles, tr('ins_titles'),
+            icon: PhosphorIcons.filmSlate()),
+        Segment(_InsightsSection.taste, tr('ins_taste'),
+            icon: PhosphorIcons.palette()),
+        Segment(_InsightsSection.patterns, tr('ins_patterns'),
+            icon: PhosphorIcons.calendarDots()),
+        Segment(_InsightsSection.playback, tr('ins_playback'),
+            icon: PhosphorIcons.devices()),
       ],
     );
   }
@@ -1592,6 +1622,8 @@ class _RecapShelf extends StatelessWidget {
 
     return GlassCard(
       borderRadius: BorderRadius.circular(AppRadii.card),
+      // Beta90 item 13: no inner gloss on the insight cards.
+      gloss: false,
       child: Stack(
         children: [
           PositionedDirectional(
@@ -1802,6 +1834,8 @@ class _StatGrid extends StatelessWidget {
                 child: GlassCard(
                   borderRadius: BorderRadius.circular(10),
                   blur: false,
+                  // Beta90 item 13: no inner gloss on the insight cards.
+                  gloss: false,
                   padding: const EdgeInsets.all(14),
                   child: ConstrainedBox(
                     // The tile keeps its 102 dp minimum height: 14 dp of
@@ -1812,7 +1846,9 @@ class _StatGrid extends StatelessWidget {
                         SizedBox.square(
                           dimension: 38,
                           child: GlassCard(
-                            borderRadius: BorderRadius.circular(AppRadii.card),
+                            // Beta90 item 13: square icon tiles become
+                            // circles, including the clapperboard.
+                            borderRadius: BorderRadius.circular(999),
                             blur: false,
                             child: Center(
                               child: Icon(
@@ -2092,6 +2128,8 @@ class _HistoryPanel extends StatelessWidget {
           GlassCard(
             borderRadius: BorderRadius.circular(10),
             blur: false,
+            // Beta90 item 13: no inner gloss on the insight cards.
+            gloss: false,
             padding: const EdgeInsets.fromLTRB(14, 14, 8, 14),
             child: _HistoryRow(
               session: sessions[index],
@@ -2128,11 +2166,12 @@ class _HistoryRow extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(
-          width: 46,
-          height: 58,
+        // Beta90 item 13: the video icon tile is a circle, including the
+        // clapperboard for movies — the 46×58 poster-shaped tile is gone.
+        SizedBox.square(
+          dimension: 46,
           child: GlassCard(
-            borderRadius: BorderRadius.circular(AppRadii.card),
+            borderRadius: BorderRadius.circular(999),
             blur: false,
             child: Center(
               child: Icon(icon, size: 21, color: colors.onSurface),
@@ -2605,6 +2644,8 @@ class _BucketCallout extends StatelessWidget {
         child: GlassCard(
           borderRadius: BorderRadius.circular(9),
           blur: false,
+          // Beta90 item 13: no inner gloss on the insight cards.
+          gloss: false,
           padding: const EdgeInsets.fromLTRB(14, 12, 8, 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -3265,6 +3306,8 @@ class _GuestMergeCard extends StatelessWidget {
     final palette = AppPalette.of(context);
     return GlassCard(
       borderRadius: BorderRadius.circular(AppRadii.hero),
+      // Beta90 item 13: no inner gloss on the insight cards.
+      gloss: false,
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
@@ -3344,8 +3387,11 @@ class _PrivacyNote extends StatelessWidget {
     // A quiet note in the page's own tones; Material's tonal containers
     // would tint it with the accent.
     final palette = AppPalette.of(context);
+    // Beta90 item 13: no inner gloss on the insight cards. The lock tile
+    // is already a circle — the model every other icon tile matches.
     return GlassCard(
       borderRadius: BorderRadius.circular(AppRadii.hero),
+      gloss: false,
       padding: const EdgeInsets.all(AppSpace.lg),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3399,8 +3445,10 @@ class _WellnessEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    // Beta90 item 13: no inner gloss on the insight cards.
     return GlassCard(
       borderRadius: BorderRadius.circular(AppRadii.hero),
+      gloss: false,
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
       child: Column(
         children: [
@@ -3503,7 +3551,9 @@ class _SectionHeader extends StatelessWidget {
         SizedBox.square(
           dimension: 44,
           child: GlassCard(
-            borderRadius: BorderRadius.circular(AppRadii.card),
+            // Beta90 item 13: section icon tiles are circles — the clock
+            // for "Your viewing rhythm" included.
+            borderRadius: BorderRadius.circular(999),
             blur: false,
             child: Center(
               child: Icon(icon, color: colors.onSurface, size: 22),
@@ -3541,9 +3591,11 @@ class _Panel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Beta90 item 13: no inner gloss on the insight cards.
     return GlassCard(
       borderRadius: BorderRadius.circular(10),
       blur: false,
+      gloss: false,
       padding: const EdgeInsets.all(18),
       child: child,
     );

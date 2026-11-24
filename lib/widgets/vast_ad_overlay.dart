@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../services/vast/vast_ad_session.dart';
+import 'liquid_glass.dart';
 
 /// The player's controls while a video ad plays: an "Ad" label with the time
 /// left, Skip once the ad allows it, an ad progress line and, on touch
@@ -320,15 +321,14 @@ class _RoundButton extends StatelessWidget {
   final String tooltip;
   final VoidCallback onPressed;
 
+  // Beta90 item 10: the round buttons over the ad (back/exit included)
+  // are glass circles, not flat black discs. White icon: the glass sits
+  // over video, where the palette foreground could be dark in light mode.
   @override
-  Widget build(BuildContext context) => Material(
-        color: Colors.black.withValues(alpha: 0.45),
-        shape: const CircleBorder(),
-        child: IconButton(
-          tooltip: tooltip,
-          color: Colors.white,
-          icon: Icon(icon),
-          onPressed: onPressed,
-        ),
+  Widget build(BuildContext context) => GlassRoundButton(
+        icon: icon,
+        iconColor: Colors.white,
+        tooltip: tooltip,
+        onPressed: onPressed,
       );
 }

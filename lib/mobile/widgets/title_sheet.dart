@@ -125,6 +125,14 @@ class _TitleSheet extends StatelessWidget {
                         }),
                         builder: (context, busy, start) => PillButton(
                           primary: true,
+                          // Beta90 item 7: the sheet's buttons keep their
+                          // glass. The Play button lost it in beta89 (a
+                          // plain PillButton is a solid ink fill — white
+                          // in dark mode) when glass was stripped from
+                          // more than the big grouped section cards. Glass
+                          // comes off those cards only; popups, sheets and
+                          // all their buttons stay glass.
+                          glass: true,
                           busy: busy,
                           icon: PhosphorIcons.play(PhosphorIconsStyle.fill),
                           label: tr('play'),
@@ -136,6 +144,8 @@ class _TitleSheet extends StatelessWidget {
                   ],
                   Expanded(
                     child: PillButton(
+                      // Beta90 item 7: glass stays on sheet buttons.
+                      glass: true,
                       icon:
                           saved ? PhosphorIcons.check() : PhosphorIcons.plus(),
                       label: tr('my_list'),
@@ -145,6 +155,8 @@ class _TitleSheet extends StatelessWidget {
                   const SizedBox(width: AppSpace.sm),
                   Expanded(
                     child: PillButton(
+                      // Beta90 item 7: glass stays on sheet buttons.
+                      glass: true,
                       icon: PhosphorIcons.info(),
                       label: tr('details'),
                       onPressed: () {

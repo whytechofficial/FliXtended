@@ -1040,7 +1040,9 @@ class _DownloadActionsSheet extends StatelessWidget {
         maxHeight: MediaQuery.sizeOf(context).height * .82,
       ),
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 2, 20, 20),
+        // Beta90 item 11: the rows breathe — generous padding from the
+        // sheet's edges on every side, not 20px hugging the border line.
+        padding: const EdgeInsets.fromLTRB(24, 10, 24, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1050,7 +1052,7 @@ class _DownloadActionsSheet extends StatelessWidget {
                 SizedBox.square(
                   dimension: 46,
                   child: GlassCard(
-                    borderRadius: BorderRadius.circular(AppRadii.card),
+                    borderRadius: BorderRadius.circular(999),
                     blur: false,
                     child: Center(
                       child: Icon(
@@ -1083,7 +1085,7 @@ class _DownloadActionsSheet extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 24),
             if (download.isComplete) ...[
               _DownloadActionTile(
                 icon: PhosphorIcons.playCircle(PhosphorIconsStyle.fill),
@@ -1092,14 +1094,14 @@ class _DownloadActionsSheet extends StatelessWidget {
                 onTap: () =>
                     Navigator.pop(context, _DownloadAction.openExternal),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               _DownloadActionTile(
                 icon: PhosphorIcons.folderOpen(PhosphorIconsStyle.bold),
                 title: 'Save a copy',
                 subtitle: 'Choose a folder using your device file explorer',
                 onTap: () => Navigator.pop(context, _DownloadAction.saveCopy),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
             ],
             if (download.isActive)
               _DownloadActionTile(
@@ -1125,7 +1127,7 @@ class _DownloadActionsSheet extends StatelessWidget {
             if (download.isActive ||
                 download.state == OfflineDownloadState.stopped ||
                 download.state == OfflineDownloadState.failed)
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
             _DownloadActionTile(
               icon: PhosphorIcons.trash(PhosphorIconsStyle.bold),
               title: 'Delete download',
@@ -1135,7 +1137,7 @@ class _DownloadActionsSheet extends StatelessWidget {
               destructive: true,
               onTap: () => Navigator.pop(context, _DownloadAction.delete),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             GlassPillButton(
               label: _localized(context, 'cancel', 'Cancel'),
               onPressed: () => Navigator.pop(context),
@@ -1167,25 +1169,28 @@ class _DownloadActionTile extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final palette = AppPalette.of(context);
     final accent = destructive ? colors.error : palette.foreground;
+    // Beta90 item 11: a true pill (stadium shape, radius 999), not a
+    // rounded rectangle — the glass panel, the ink splash and the icon
+    // chip inside it are all pills/circles.
     return GlassCard(
-      borderRadius: BorderRadius.circular(AppRadii.card),
+      borderRadius: BorderRadius.circular(999),
       blur: false,
       tint: destructive ? colors.error.withValues(alpha: .08) : null,
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(AppRadii.card),
+        borderRadius: BorderRadius.circular(999),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          borderRadius: BorderRadius.circular(AppRadii.card),
+          borderRadius: BorderRadius.circular(999),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: Row(
               children: [
                 SizedBox.square(
                   dimension: 42,
                   child: GlassCard(
-                    borderRadius: BorderRadius.circular(AppRadii.card),
+                    borderRadius: BorderRadius.circular(999),
                     blur: false,
                     tint: destructive
                         ? colors.error.withValues(alpha: .13)

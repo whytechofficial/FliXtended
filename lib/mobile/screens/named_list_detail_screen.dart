@@ -6,7 +6,11 @@ import 'package:provider/provider.dart';
 import '../../catalog/media_item.dart';
 import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
+import '../../models/list_theme.dart';
+import '../../provider/app_dependency_provider.dart';
 import '../../provider/named_lists_provider.dart';
+import '../../widgets/liquid_glass.dart';
+import '../../widgets/occasional_effect_overlay.dart';
 import '../widgets/named_list_cover_sheet.dart';
 import '../widgets/named_list_dialogs.dart';
 import '../widgets/page_kit.dart';
@@ -16,6 +20,16 @@ import '../widgets/poster_grid.dart';
 /// One named list: its titles as posters, each with a remove button.
 /// Tapping a poster opens its details, as everywhere else; the list
 /// itself is renamed, deleted and given a new cover from the actions above.
+///
+/// Beta90 item 20: a list whose title matches a [ListTheme] keyword
+/// (Marvel, horror, Oscar…) takes that theme inside this screen ONLY —
+/// its colours as the background tint and kicker accent, plus the FULL
+/// effects overlay ([OccasionalEffectOverlay] with the theme's effect,
+/// the same overlay the seasonal effects use), scoped to this screen.
+/// The rest of the app stays on the default charcoal+gold, and generic
+/// titles ("my favorites", "watch later") match no theme, so this screen
+/// is exactly as before for them. The overlay honours the user's effects
+/// toggle and reduced motion, like the seasonal one does.
 class NamedListDetailScreen extends StatelessWidget {
   const NamedListDetailScreen({required this.listId, super.key});
 
@@ -26,108 +40,164 @@ class NamedListDetailScreen extends StatelessWidget {
     final palette = AppPalette.of(context);
     final lists = context.watch<NamedListsProvider>();
     final list = lists.listById(listId);
+    final theme = ListTheme.detect(list?.name ?? '');
+    final occasionalTheme = theme?.toOccasionalTheme();
+    // The user's effects toggle gates the list effects, as it gates the
+    // seasonal ones; a missing provider (a bare widget test) leaves
+    // them on rather than breaking the screen.
+    var effectsEnabled = true;
+    try {
+      effectsEnabled =
+          context.watch<AppDependencyProvider>().occasionalEffectsEnabled;
+    } catch (_) {
+      effectsEnabled = true;
+    }
+    final background = theme == null
+        ? palette.page
+        : theme.backgroundFor(Theme.of(context).brightness);
 
     return Scaffold(
-      backgroundColor: palette.page,
+      backgroundColor: background,
       appBar: PageAppBar(
         title: list?.name ?? tr('my_lists'),
+        // The theme's name as the kicker: "Marvel" over the list name.
+        kicker: theme?.displayName,
+        // Beta90 item 9: every header action — back, cover, share,
+        // rename, delete — sits in its own glass circle (40dp, the
+        // beta89 header standard), never a bare icon.
+        leading: Navigator.of(context).canPop()
+            ? const GlassBackButton(size: 40)
+            : null,
         actions: list == null
             ? null
             : <Widget>[
-                IconButton(
+                GlassRoundButton(
+                  size: 40,
+                  icon: PhosphorIcons.image(),
                   tooltip: tr('change_cover'),
-                  color: palette.mutedText,
-                  icon: Icon(PhosphorIcons.image()),
                   onPressed: () => showChangeCoverSheet(context, list),
                 ),
-                IconButton(
+                GlassRoundButton(
+                  size: 40,
+                  icon: PhosphorIcons.shareNetwork(),
                   tooltip: tr('share_list'),
-                  color: palette.mutedText,
-                  icon: Icon(PhosphorIcons.shareNetwork()),
                   onPressed: () => showListShareSheet(context, list),
                 ),
-                IconButton(
+                GlassRoundButton(
+                  size: 40,
+                  icon: PhosphorIcons.pencilSimple(),
                   tooltip: tr('rename_list'),
-                  color: palette.mutedText,
-                  icon: Icon(PhosphorIcons.pencilSimple()),
                   onPressed: () =>
                       _rename(context, list.name, list.description),
                 ),
-                IconButton(
+                GlassRoundButton(
+                  size: 40,
+                  icon: PhosphorIcons.trash(),
                   tooltip: tr('delete_list'),
-                  color: palette.mutedText,
-                  icon: Icon(PhosphorIcons.trash()),
+                  iconColor: Theme.of(context).colorScheme.error,
                   onPressed: () => _delete(context, list.name),
                 ),
               ],
       ),
       body: SafeArea(
         bottom: false,
-        child: list == null
-            ? EmptyState(
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            // A wash of the theme's primary behind the posters, fading
+            // out down the screen — the colour half of the theming.
+            if (theme != null)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: <Color>[
+                      theme.primary.withValues(alpha: .14),
+                      theme.primary.withValues(alpha: 0),
+                    ],
+                    stops: const <double>[0, .45],
+                  ),
+                ),
+              ),
+            if (list == null)
+              EmptyState(
                 icon: PhosphorIcons.listDashes(),
                 title: tr('my_lists'),
                 message: tr('list_not_found'),
               )
-            : list.items.isEmpty
-                ? EmptyState(
-                    icon: PhosphorIcons.listDashes(),
-                    title: list.name,
-                    message: tr('list_is_empty'),
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      if (list.description.isNotEmpty)
-                        Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            AppSpace.gutter(context),
-                            AppSpace.sm,
-                            AppSpace.gutter(context),
-                            AppSpace.sm,
-                          ),
-                          child: Text(
-                            list.description,
-                            style:
-                                AppType.body.copyWith(color: palette.mutedText),
-                          ),
-                        ),
-                      Expanded(
-                        child: GridView.builder(
-                          padding: EdgeInsets.fromLTRB(
-                            AppSpace.gutter(context),
-                            AppSpace.sm,
-                            AppSpace.gutter(context),
-                            AppSpace.xxl + MediaQuery.paddingOf(context).bottom,
-                          ),
-                          gridDelegate: posterGridDelegate(context),
-                          itemCount: list.items.length,
-                          itemBuilder: (context, index) {
-                            final entry = list.items[index];
-                            final item = entry.toMediaItem();
-                            return LayoutBuilder(
-                              builder: (context, constraints) => Stack(
-                                children: <Widget>[
-                                  PosterCard(
-                                    item: item,
-                                    width: constraints.maxWidth,
-                                  ),
-                                  PositionedDirectional(
-                                    top: 6,
-                                    end: 6,
-                                    child: _RemoveButton(
-                                      onPressed: () =>
-                                          _remove(context, list.id, item),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
-                        ),
+            else if (list.items.isEmpty)
+              EmptyState(
+                icon: PhosphorIcons.listDashes(),
+                title: list.name,
+                message: tr('list_is_empty'),
+              )
+            else
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  if (list.description.isNotEmpty)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        AppSpace.gutter(context),
+                        AppSpace.sm,
+                        AppSpace.gutter(context),
+                        AppSpace.sm,
                       ),
-                    ],
+                      child: Text(
+                        list.description,
+                        style:
+                            AppType.body.copyWith(color: palette.mutedText),
+                      ),
+                    ),
+                  Expanded(
+                    child: GridView.builder(
+                      padding: EdgeInsets.fromLTRB(
+                        AppSpace.gutter(context),
+                        AppSpace.sm,
+                        AppSpace.gutter(context),
+                        AppSpace.xxl + MediaQuery.paddingOf(context).bottom,
+                      ),
+                      gridDelegate: posterGridDelegate(context),
+                      itemCount: list.items.length,
+                      itemBuilder: (context, index) {
+                        final entry = list.items[index];
+                        final item = entry.toMediaItem();
+                        return LayoutBuilder(
+                          builder: (context, constraints) => Stack(
+                            children: <Widget>[
+                              PosterCard(
+                                item: item,
+                                width: constraints.maxWidth,
+                              ),
+                              PositionedDirectional(
+                                top: 6,
+                                end: 6,
+                                child: _RemoveButton(
+                                  onPressed: () =>
+                                      _remove(context, list.id, item),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
                   ),
+                ],
+              ),
+            // The full effects overlay, scoped to this screen and above
+            // the posters like the seasonal overlay sits above the app:
+            // non-interactive, so taps pass straight through to the grid.
+            if (occasionalTheme != null)
+              Positioned.fill(
+                child: OccasionalEffectOverlay(
+                  theme: occasionalTheme,
+                  enabled: effectsEnabled,
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

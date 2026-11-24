@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -37,7 +38,6 @@ import '../../services/flixquest_auth_service.dart';
 import '../widgets/list_cards.dart';
 import '../widgets/media_rows.dart';
 import '../widgets/page_kit.dart';
-import '../widgets/section_header.dart';
 
 /// The phone library and account tab. Local media is useful immediately and
 /// remote profile data only enhances the header when it is available.
@@ -123,13 +123,27 @@ class _MyFlixQuestScreenState extends State<MyFlixQuestScreen> {
             bottom: 112 + MediaQuery.paddingOf(context).bottom,
           ),
           children: <Widget>[
+            // Beta90 item 8: the "My Flix" title is centred in its own
+            // glass pill (a bottom-nav root tab, so no back button).
+            // Section headings below stay left-aligned.
             Padding(
               padding:
                   EdgeInsets.symmetric(horizontal: AppSpace.gutter(context)),
-              child: Text(
-                tr('my_flixquest'),
-                style: AppType.scaled(context, AppType.pageTitle).copyWith(
-                  color: palette.foreground,
+              child: SizedBox(
+                height: 48,
+                child: LiquidGlass(
+                  borderRadius: BorderRadius.circular(999),
+                  blurSigma: 12,
+                  child: Center(
+                    child: Text(
+                      tr('my_flixquest'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: AppType.scaled(context, AppType.pageTitle)
+                          .copyWith(color: palette.foreground),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -153,14 +167,16 @@ class _MyFlixQuestScreenState extends State<MyFlixQuestScreen> {
             ],
             if (saved.isNotEmpty) ...<Widget>[
               const SizedBox(height: AppSpace.xxl),
-              PosterRow(
+              _MyFlixSectionHeader(
                 title: tr('my_list'),
-                items: saved,
                 onSeeAll: () => _push(const BookmarkScreen()),
+              ),
+              PosterRow(
+                items: saved,
               ),
             ],
             const SizedBox(height: AppSpace.xxl),
-            SectionHeader(
+            _MyFlixSectionHeader(
               title: tr('my_lists'),
               onSeeAll: namedLists.lists.length >= 5
                   ? () => _push(const NamedListsScreen())
@@ -187,7 +203,7 @@ class _MyFlixQuestScreenState extends State<MyFlixQuestScreen> {
               ),
             ),
             const SizedBox(height: AppSpace.xxl),
-            SectionHeader(
+            _MyFlixSectionHeader(
               title: tr('downloads'),
               onSeeAll: () => _push(const DownloadsScreen()),
             ),
@@ -208,10 +224,13 @@ class _MyFlixQuestScreenState extends State<MyFlixQuestScreen> {
                 onDownload: () => _push(const DownloadsScreen()),
               ),
             const SizedBox(height: AppSpace.xxl),
+            // Beta90 item 12: Viewing Insights as a lean pill-shaped
+            // button, not the big card — a thin glass pill with the icon,
+            // label and caret centred in it.
             Padding(
               padding:
                   EdgeInsets.symmetric(horizontal: AppSpace.gutter(context)),
-              child: WellnessPreviewCard(
+              child: _ViewingInsightsPill(
                 onTap: () => _push(const WellnessScreen()),
               ),
             ),
@@ -273,22 +292,19 @@ class _MyFlixQuestScreenState extends State<MyFlixQuestScreen> {
                 ],
               ),
             ),
-            // A guest has nothing to sign out of; the header offers sign-in.
+            // Beta90 item 21: sign out as a centred pill — icon and
+            // "Sign out" text together in the middle, no huge empty space
+            // to the right, and a stadium shape, not a rectangle.
             if (_isSignedIn) ...<Widget>[
               const SizedBox(height: AppSpace.md),
               Padding(
                 padding:
                     EdgeInsets.symmetric(horizontal: AppSpace.gutter(context)),
-                child: _MenuCard(
-                  children: <Widget>[
-                    ListRow(
-                      icon: PhosphorIcons.signOut(),
-                      label: tr('sign_out'),
-                      destructive: true,
-                      showsNext: false,
-                      onTap: _confirmSignOut,
-                    ),
-                  ],
+                child: GlassPillButton(
+                  label: tr('sign_out'),
+                  icon: PhosphorIcons.signOut(),
+                  destructive: true,
+                  onPressed: _confirmSignOut,
                 ),
               ),
             ],
@@ -640,9 +656,12 @@ class _ProfileHeaderContent extends StatelessWidget {
   }
 }
 
-/// A group of menu rows in one glass card, with hairlines between them —
-/// the Spotify-settings grouping for the My Flix menu. The rows keep
-/// their own gutter padding inside the card, as [SettingsGroup] does.
+/// A group of menu rows in one plain card — beta90 item 12's choice:
+/// the glass comes OFF the menu groups (rectangular glass groups did
+/// not look good) and they become simple One UI-style grouped rows: a
+/// plain surface, hairline border, soft rounding, no glass. The grouping
+/// stays; only the glass goes. [PlainGroupCard] is the same plain group
+/// the beta89 Settings/About/Downloads groups already use.
 class _MenuCard extends StatelessWidget {
   const _MenuCard({required this.children});
 
@@ -651,12 +670,11 @@ class _MenuCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
-    return GlassCard(
-      borderRadius: BorderRadius.circular(AppRadii.card),
-      blur: false,
+    return PlainGroupCard(
+      borderRadius: BorderRadius.circular(16),
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(AppRadii.card),
+        borderRadius: BorderRadius.circular(16),
         clipBehavior: Clip.antiAlias,
         child: Column(
           children: <Widget>[
@@ -666,6 +684,157 @@ class _MenuCard extends StatelessWidget {
                 Divider(height: 1, thickness: 1, color: palette.hairline),
             ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A My Flix section heading (beta90 item 18): the title stays
+/// left-aligned, and "See all" is a small glass pill — frosted glass in
+/// the stadium shape with the label and caret centred in it — instead of
+/// the old bare text link.
+class _MyFlixSectionHeader extends StatelessWidget {
+  const _MyFlixSectionHeader({required this.title, this.onSeeAll});
+
+  final String title;
+  final VoidCallback? onSeeAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    final gutter = AppSpace.gutter(context);
+    final onSeeAll = this.onSeeAll;
+    return Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(
+        gutter,
+        0,
+        gutter,
+        AppSpace.headerGap,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: <Widget>[
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppType.sectionHeader.copyWith(
+                  color: palette.foreground,
+                ),
+              ),
+            ),
+          ),
+          if (onSeeAll != null)
+            LiquidGlass(
+              borderRadius: BorderRadius.circular(999),
+              blurSigma: 12,
+              child: Material(
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(999),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: onSeeAll,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 7,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text(
+                          tr('see_all'),
+                          style: AppType.metadata.copyWith(
+                            color: palette.foreground,
+                            fontFamily: AppType.semiBold,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        Icon(
+                          Directionality.of(context) == ui.TextDirection.rtl
+                              ? PhosphorIcons.caretLeft()
+                              : PhosphorIcons.caretRight(),
+                          size: 14,
+                          color: palette.foreground,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Viewing Insights as a lean pill button (beta90 item 12): one thin
+/// glass pill, 48dp tall, icon + label + caret centred — the big
+/// preview card was boring. The weekly summary itself still lives on
+/// the Wellness screen this opens.
+class _ViewingInsightsPill extends StatelessWidget {
+  const _ViewingInsightsPill({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return LiquidGlass(
+      borderRadius: BorderRadius.circular(999),
+      blurSigma: 12,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(999),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Icon(
+                    PhosphorIcons.chartDonut(),
+                    size: 20,
+                    color: palette.foreground,
+                  ),
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Text(
+                      tr('viewing_insights'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: AppType.semiBold,
+                        fontSize: 15,
+                        height: 1.2,
+                        color: palette.foreground,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Icon(
+                    Directionality.of(context) == ui.TextDirection.rtl
+                        ? PhosphorIcons.caretLeft()
+                        : PhosphorIcons.caretRight(),
+                    size: 16,
+                    color: palette.mutedText,
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );

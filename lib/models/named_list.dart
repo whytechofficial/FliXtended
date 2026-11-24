@@ -38,12 +38,17 @@ class NamedList {
   /// default: the first/latest title's poster. [coverKindPoster] and
   /// [coverKindPerson] hold a TMDB image path in [coverValue];
   /// [coverKindCollage] needs no value (the first four posters);
-  /// [coverKindFile] holds a local file path copied into the app's
-  /// documents folder. Lists written before covers existed carry
-  /// neither key and read as the default.
+  /// [coverKindCollage2] (beta90 item 19c) needs no value either (the
+  /// NEXT four posters, items 5-8); [coverKindThemed] (beta90 item 19b)
+  /// needs no value (the first poster under the list's keyword theme
+  /// from [ListTheme]); [coverKindFile] holds a local file path copied
+  /// into the app's documents folder. Lists written before covers
+  /// existed carry neither key and read as the default.
   static const String coverKindPoster = 'poster';
   static const String coverKindPerson = 'person';
   static const String coverKindCollage = 'collage';
+  static const String coverKindCollage2 = 'collage2';
+  static const String coverKindThemed = 'themed';
   static const String coverKindFile = 'file';
 
   final String? coverKind;

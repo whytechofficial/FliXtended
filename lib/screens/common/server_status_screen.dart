@@ -13,6 +13,7 @@ import '../../design/skeleton.dart';
 import '../../mobile/widgets/details_parts.dart';
 import '../../mobile/widgets/page_kit.dart';
 import '../../video_providers/scraper_api.dart';
+import '../../widgets/liquid_glass.dart';
 
 class ServerStatusScreen extends StatefulWidget {
   const ServerStatusScreen({super.key});
@@ -127,10 +128,12 @@ class _ServerStatusScreenState extends State<ServerStatusScreen> {
         title: tr('check_server'),
         contentWidth: 760,
         actions: [
-          IconButton(
-            onPressed: _checking ? null : _checkServer,
+          // Beta90 item 14/15: the refresh action is its own glass circle.
+          GlassRoundButton(
+            size: 40,
             tooltip: tr('check'),
-            icon: Icon(PhosphorIcons.arrowsClockwise()),
+            icon: PhosphorIcons.arrowsClockwise(),
+            onPressed: _checking ? null : _checkServer,
           ),
         ],
       ),
@@ -181,31 +184,33 @@ class _ServerStatusScreenState extends State<ServerStatusScreen> {
                     padding: EdgeInsets.symmetric(horizontal: gutter),
                     child: _buildOverview(snapshot),
                   ),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onDoubleTap: () {
-                      setState(() {
-                        if (_revealedProviderIds.length ==
-                            snapshot.providers.length) {
-                          _revealedProviderIds.clear();
-                        } else {
-                          _revealedProviderIds
-                              .addAll(snapshot.providers.map((p) => p.id));
-                        }
-                      });
-                    },
-                    child: KickerHeading(
-                      tr('provider_health_overview'),
-                      padding: EdgeInsetsDirectional.fromSTEB(
-                        gutter,
-                        AppSpace.xxl,
-                        gutter,
-                        AppSpace.xs,
-                      ),
-                      trailing: Text(
-                        '${snapshot.providers.length}',
-                        style:
-                            AppType.metadata.copyWith(color: palette.mutedText),
+                  // Beta90 item 14: providers split into Online / Offline
+                  // groups under one big "Providers list" pill carrying
+                  // the total in a circle inside the pill. The double-tap
+                  // still reveals the providers' real names, as before —
+                  // it now lives on the pill instead of the old heading.
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      gutter,
+                      AppSpace.xxl,
+                      gutter,
+                      AppSpace.md,
+                    ),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onDoubleTap: () {
+                        setState(() {
+                          if (_revealedProviderIds.length ==
+                              snapshot.providers.length) {
+                            _revealedProviderIds.clear();
+                          } else {
+                            _revealedProviderIds
+                                .addAll(snapshot.providers.map((p) => p.id));
+                          }
+                        });
+                      },
+                      child: _ProvidersListPill(
+                        total: snapshot.providers.length,
                       ),
                     ),
                   ),
@@ -215,9 +220,20 @@ class _ServerStatusScreenState extends State<ServerStatusScreen> {
                       child:
                           DetailsMessage(message: tr('provider_health_empty')),
                     )
-                  else
-                    for (final provider in snapshot.providers)
-                      _buildProviderRow(provider),
+                  else ...[
+                    ..._buildProviderGroup(
+                      label: tr('provider_online_servers'),
+                      providers: snapshot.providers
+                          .where((p) => p.online)
+                          .toList(growable: false),
+                    ),
+                    ..._buildProviderGroup(
+                      label: tr('provider_offline_servers'),
+                      providers: snapshot.providers
+                          .where((p) => !p.online)
+                          .toList(growable: false),
+                    ),
+                  ],
                 ]),
               ),
             ],
@@ -225,6 +241,34 @@ class _ServerStatusScreenState extends State<ServerStatusScreen> {
         ],
       ),
     );
+  }
+
+  /// Beta90 item 14: one provider group — a muted small-caps heading in
+  /// the old "PROVIDER HEALTH" style, with the group's count on the
+  /// right, then that group's glass rows. An empty group renders nothing.
+  List<Widget> _buildProviderGroup({
+    required String label,
+    required List<ProviderHealthResult> providers,
+  }) {
+    if (providers.isEmpty) return const <Widget>[];
+    final palette = AppPalette.of(context);
+    final gutter = AppSpace.gutter(context);
+    return <Widget>[
+      KickerHeading(
+        label,
+        padding: EdgeInsetsDirectional.fromSTEB(
+          gutter,
+          AppSpace.lg,
+          gutter,
+          AppSpace.xs,
+        ),
+        trailing: Text(
+          '${providers.length}',
+          style: AppType.metadata.copyWith(color: palette.mutedText),
+        ),
+      ),
+      for (final provider in providers) _buildProviderRow(provider),
+    ];
   }
 
   Widget _buildOverview(ProviderHealthSnapshot snapshot) {
@@ -245,12 +289,10 @@ class _ServerStatusScreenState extends State<ServerStatusScreen> {
         : '${localizations.formatMediumDate(updatedAt)} · '
             '${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(updatedAt))}';
     final intervalMinutes = snapshot.interval.inMinutes;
-    return Container(
+    // Beta90 item 14: the flat status card is glass now.
+    return GlassCard(
+      borderRadius: BorderRadius.circular(AppRadii.hero),
       padding: const EdgeInsets.all(AppSpace.xl),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(AppRadii.hero),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -353,12 +395,11 @@ class _ServerStatusScreenState extends State<ServerStatusScreen> {
 
   Widget _buildMetric(String label, int value, {bool warn = false}) {
     final palette = AppPalette.of(context);
-    return Container(
+    // Beta90 item 14: the metric tiles are glass, not flat fills.
+    return GlassCard(
+      borderRadius: BorderRadius.circular(AppRadii.card),
+      blur: false,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-      decoration: BoxDecoration(
-        color: palette.idleFill,
-        borderRadius: BorderRadius.circular(AppRadii.card),
-      ),
       child: Column(
         children: [
           Text(
@@ -386,28 +427,104 @@ class _ServerStatusScreenState extends State<ServerStatusScreen> {
     final palette = AppPalette.of(context);
     final error = Theme.of(context).colorScheme.error;
     final revealed = _revealedProviderIds.contains(provider.id);
-    return GestureDetector(
-      onDoubleTap: () => setState(() {
-        if (!_revealedProviderIds.remove(provider.id)) {
-          _revealedProviderIds.add(provider.id);
-        }
-      }),
-      child: ListRow(
-        icon: provider.online
-            ? PhosphorIcons.checkCircle()
-            : PhosphorIcons.warningCircle(),
-        label: revealed ? provider.originalName : provider.displayName,
-        subtitle: tr(
-          'provider_response_time',
-          namedArgs: {
-            'milliseconds': '${provider.requestTime.inMilliseconds}',
-          },
+    // Beta90 item 14: each provider row is its own glass card; the row
+    // inside is flush so the card supplies the margins.
+    final gutter = AppSpace.gutter(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(gutter, 0, gutter, AppSpace.sm),
+      child: GlassCard(
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        blur: false,
+        child: GestureDetector(
+          onDoubleTap: () => setState(() {
+            if (!_revealedProviderIds.remove(provider.id)) {
+              _revealedProviderIds.add(provider.id);
+            }
+          }),
+          child: ListRow(
+            flush: true,
+            icon: provider.online
+                ? PhosphorIcons.checkCircle()
+                : PhosphorIcons.warningCircle(),
+            label: revealed ? provider.originalName : provider.displayName,
+            subtitle: tr(
+              'provider_response_time',
+              namedArgs: {
+                'milliseconds': '${provider.requestTime.inMilliseconds}',
+              },
+            ),
+            trailing: Text(
+              provider.online ? tr('provider_online') : tr('provider_offline'),
+              style: AppType.cardTitle.copyWith(
+                fontSize: 13,
+                color: provider.online ? palette.mutedText : error,
+              ),
+            ),
+          ),
         ),
-        trailing: Text(
-          provider.online ? tr('provider_online') : tr('provider_offline'),
-          style: AppType.cardTitle.copyWith(
-            fontSize: 13,
-            color: provider.online ? palette.mutedText : error,
+      ),
+    );
+  }
+}
+
+/// Beta90 item 14: the providers list's big pill header — the list's name
+/// centred in a glass pill, with the total provider count in a circle
+/// inside the pill at its end.
+class _ProvidersListPill extends StatelessWidget {
+  const _ProvidersListPill({required this.total});
+
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return SizedBox(
+      height: 48,
+      child: LiquidGlass(
+        borderRadius: BorderRadius.circular(999),
+        blurSigma: 12,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(18, 0, 8, 0),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    tr('provider_list'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: AppType.semiBold,
+                      fontSize: 17,
+                      height: 1.2,
+                      color: palette.foreground,
+                    ),
+                  ),
+                ),
+                SizedBox.square(
+                  dimension: 32,
+                  child: LiquidGlass(
+                    borderRadius: BorderRadius.circular(999),
+                    blur: false,
+                    tint: LiquidGlass.accentOf(context)
+                        .withValues(alpha: 0.22),
+                    borderColor: LiquidGlass.accentOf(context)
+                        .withValues(alpha: 0.5),
+                    child: Center(
+                      child: Text(
+                        '$total',
+                        style: TextStyle(
+                          fontFamily: AppType.bold,
+                          fontSize: 14,
+                          color: palette.foreground,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

@@ -1,5 +1,46 @@
 # FliXtended Changelog
 
+## v4.4.2-beta+90 (2026-11-24)
+
+Beta90 review round — Aadil's beta89 notes, all 21 items in one build.
+
+### 🎨 Material 3 everywhere
+- With monochrome (dynamic colour) on, ALL gold now becomes your phone's dynamic colour — including the glow and border on the unselected category pills. The glass frost and blur stay exactly as they are; only the colour changes. Nothing is hardcoded to teal.
+- Every back arrow in the app now sits in its own glass circle — the shared page bar defaults to it, and the last bare ones (playback loading, ad overlay, image viewer, import and deep-link pages) are done too.
+
+### 🪟 Glass, finished properly
+- Popup and sheet cards keep their glass — beta89 took it off the big grouped cards only, and this round puts it back on the title-preview sheet's Play button and every other sheet button.
+- Glass lands on the screens that were still missing it: Check server status, the player page's server / Subtitles / Download pills, Check for update, and every "See all" button.
+
+### 📋 My Flix
+- The "My Flix" header is centred in its own glass pill. The Watchlist / Your lists / Downloads headings stay left, as they were.
+- The menu groups are One UI-style plain groups now, and Viewing Insights is a lean pill button instead of a big card.
+- Sign out is a centred pill — icon and text together in the middle, no more empty space on the right.
+- Downloads "…" sheet: proper spacing from the edges, and every option is a true pill.
+
+### 📊 Viewing Insights
+- Header uses the header model (glass-circle back, centred title pill).
+- The dark band inside the cards is gone — the glow lives on the card border now, not inside it.
+- Icon tiles are circles everywhere, including the clapperboard tiles — the lock icon was already right, the rest now match it.
+- Week / Month / Year / All time are one segmented group; Time / Titles / Taste / Patterns / Playback are small pills side by side.
+
+### 📡 Check server status
+- Providers split into Online servers and Offline servers, each with its count on the right, under a big "Providers list" pill carrying the total in a circle.
+
+### 📚 Your lists
+- Suggested covers finally make sense: a person's photo is only suggested when they show up in most of the list's titles — Brendan Fraser's list still suggests him, but an Oscar horror list no longer suggests one of its twelve directors.
+- When nobody dominates, the list title picks a themed cover (horror, Marvel, Oscar…), and Suggested covers now offers several choices — a themed cover plus two collages — instead of one collage.
+- Open a list and it wears its own theme inside that list only: Marvel red with sparkles, Star Wars with stars, horror with bats — the full seasonal-style effects, plus the colours. Lists like "My favourites" stay exactly as they are.
+- Lists work on TV now too: a "Your lists" row on the Library screen, poster grid, and a TV cover picker (person, both collages, themed, posters). Creating and renaming lists still happens on the phone.
+
+### 📺 TV details
+- Trailer button joins Play, Restart, Episodes and My List.
+- The phone's Details section is here too — movie info and social links, in the TV layout.
+
+### 👤 Profile pictures
+- Rukmini Vasanth's DP is now her in-character Kantara: Chapter 1 still as Kanakavathi, not the studio portrait.
+- Indian actor DPs come first in the picker, then everything else.
+
 ## v4.4.1 (2026-11-06)
 
 ### 📺 TV
