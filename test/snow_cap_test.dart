@@ -67,10 +67,17 @@ MIXPANEL_API_KEY=<redacted>
     );
   }
 
-  /// The cap is the only CustomPaint in a bare GlassCard's subtree.
+  /// The cap is the only CustomPaint in a bare GlassCard's subtree that
+  /// is not the border light: beta94 paints the top-edge light with a
+  /// CustomPaint too ([TopBorderLightPainter]), so the finder excludes
+  /// it and only matches the snow drift.
   Finder capFinder() => find.descendant(
         of: find.byType(GlassCard),
-        matching: find.byType(CustomPaint),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is CustomPaint &&
+              widget.painter is! TopBorderLightPainter,
+        ),
       );
 
   test('showSnowCaps is true only while snow is active', () {

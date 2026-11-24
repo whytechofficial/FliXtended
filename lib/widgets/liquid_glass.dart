@@ -69,11 +69,15 @@ class LiquidGlass extends StatelessWidget {
   /// frames on scroll. The panel still reads as glass.
   final bool blur;
 
-  /// False drops the top-edge highlight: the sheen sits ON the card's
-  /// border line (beta93), never inside the card. Beta90 item 13 and
-  /// beta92 item 1 turned it off per-card because the old 18 dp interior
-  /// wash read as a glow/dark band inside the card; the component now
-  /// draws the highlight on the edge instead, so no card opts out.
+  /// False drops the top-edge light: the sheen sits ON the card's border
+  /// line (beta94) — the top border stroke itself carries the highlight,
+  /// never a strip or wash inside the card. Beta90 item 13 and beta92
+  /// item 1 turned it off per-card because the old 18 dp interior wash
+  /// read as a glow/dark band inside the card; beta93 replaced the wash
+  /// with a 2 dp strip at the top inside the card, but a strip inside
+  /// the bounds is still inside the card (inset from the border) and
+  /// still read as a line alongside the text — so beta94 puts the light
+  /// in the border stroke itself. No card opts out.
   final bool gloss;
 
   /// True lets Christmas snow settle on this surface's top edge (beta93
@@ -142,6 +146,25 @@ class LiquidGlass extends StatelessWidget {
     // one — shapes, tint, border, gloss and shadow are untouched.
     final solid = reduceMotion || !glassEnabled;
     final dark = Theme.of(context).brightness == Brightness.dark;
+    // Beta94: the light sits ON the border. Flutter's [Border] cannot
+    // paint a non-uniform border with a [BorderRadius] (it throws at
+    // paint time), so the decoration border stays one uniform hairline
+    // and the highlight is painted by [TopBorderLightPainter]: a stroke
+    // along the top edge of the same rounded rect, centred on the
+    // border's centreline, so the light coincides with the border
+    // stroke itself — no wash, strip or hard edge inside the card.
+    // When the gloss is off, under reduced motion, or replaced by a
+    // snow cap, there is no light at all.
+    final hairlineColor = borderColor ??
+        (dark
+            ? accentOf(context).withValues(alpha: solid ? 0.35 : 0.28)
+            : Theme.of(context)
+                .colorScheme
+                .onSurface
+                .withValues(alpha: 0.14));
+    final showBorderLight = gloss && !reduceMotion && !showCap;
+    final borderLightColor =
+        Colors.white.withValues(alpha: dark ? 0.45 : 0.55);
     final radius = borderRadius ?? BorderRadius.circular(999);
     final tint = this.tint;
     // The light-blur standard: anything above it is clamped, so the
@@ -173,14 +196,7 @@ class LiquidGlass extends StatelessWidget {
           // dark brand primary IS 0xFFC5A577, so the brand look is
           // pixel-identical), the dynamic colour when monochrome is
           // on. Only the colour changes — frost, blur and border stay.
-          color: borderColor ??
-              (dark
-                  ? accentOf(context)
-                      .withValues(alpha: solid ? 0.35 : 0.28)
-                  : Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.14)),
+          color: hairlineColor,
           width: borderWidth,
         ),
         boxShadow: <BoxShadow>[
@@ -202,9 +218,9 @@ class LiquidGlass extends StatelessWidget {
                 child: ColoredBox(color: tint),
               ),
             ),
-          // Beta93 item 4: on a capped surface the snow drift replaces
-          // the gloss highlight while snow is active — both sit on the
-          // same top edge, so they never double up.
+          // Beta93 item 4: on a capped surface the snow drift sits on
+          // the same top edge while snow is active — it replaces the
+          // border light, so the two never double up.
           if (showCap)
             Positioned(
               left: 0,
@@ -217,34 +233,24 @@ class LiquidGlass extends StatelessWidget {
                   child: const CustomPaint(painter: _SnowCapPainter()),
                 ),
               ),
-            )
-          else if (gloss && !reduceMotion)
-            // Top-edge highlight (beta93): a 2 dp white sheen sitting ON
-            // the card's border line, fading out within those 2 dp —
-            // never inside the card.
-            Positioned(
-              left: 0,
-              right: 0,
-              top: 0,
-              height: 2,
-              child: ClipRRect(
-                borderRadius: radius,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: <Color>[
-                        Colors.white.withValues(
-                            alpha: dark ? 0.45 : 0.55),
-                        Colors.white.withValues(alpha: 0),
-                      ],
-                    ),
+            ),
+          child,
+          // Beta94: the border light, painted on top of the content's
+          // top edge — a stroke along the top of the same rounded rect,
+          // centred on the border's centreline, so it coincides with
+          // the border stroke itself. It never paints inside the card.
+          if (showBorderLight)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(
+                  painter: TopBorderLightPainter(
+                    radius: radius.resolve(Directionality.of(context)),
+                    color: borderLightColor,
+                    width: borderWidth,
                   ),
                 ),
               ),
             ),
-          child,
         ],
       ),
     );
@@ -262,6 +268,63 @@ class LiquidGlass extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The border light (beta94): a stroke along the top edge of a glass
+/// surface's rounded rect — the top straight plus the two top corner
+/// arcs — centred on the border's centreline, so the light coincides
+/// with the border stroke itself. Public so widget tests can read back
+/// its [color] and [width]. Flutter cannot paint a non-uniform [Border]
+/// with a [BorderRadius] (it throws at paint time), which is why the
+/// light is a painter rather than a brighter top border side.
+class TopBorderLightPainter extends CustomPainter {
+  const TopBorderLightPainter({
+    required this.radius,
+    required this.color,
+    required this.width,
+  });
+
+  /// The surface's corner radius, already resolved to a [BorderRadius]
+  /// in the build (the painter has no context to resolve a directional
+  /// radius with).
+  final BorderRadius radius;
+  final Color color;
+  final double width;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // [radius] is already resolved in the build (the painter has no
+    // context to resolve a directional radius with).
+    final outer = radius.toRRect(Offset.zero & size);
+    // Centre the stroke on the border line: the decoration border
+    // occupies the outer [width] of the box, so deflating by half the
+    // width puts the stroke exactly over it.
+    final mid = outer.deflate(width / 2);
+    final path = Path()
+      ..moveTo(mid.left, mid.top + mid.tlRadiusY)
+      ..arcToPoint(
+        Offset(mid.left + mid.tlRadiusX, mid.top),
+        radius: Radius.elliptical(mid.tlRadiusX, mid.tlRadiusY),
+      )
+      ..lineTo(mid.right - mid.trRadiusX, mid.top)
+      ..arcToPoint(
+        Offset(mid.right, mid.top + mid.trRadiusY),
+        radius: Radius.elliptical(mid.trRadiusX, mid.trRadiusY),
+      );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = width,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant TopBorderLightPainter oldDelegate) =>
+      oldDelegate.radius != radius ||
+      oldDelegate.color != color ||
+      oldDelegate.width != width;
 }
 
 /// A static snow drift on a glass surface's top edge (beta93 item 4):
@@ -377,8 +440,9 @@ class GlassCard extends StatelessWidget {
   final double blurSigma;
   final bool blur;
 
-  /// False drops the top-edge highlight (beta93): the sheen sits ON the
-  /// card's border line, never inside it — so no card needs to opt out.
+  /// False drops the top-edge light (beta94): the sheen sits ON the
+  /// card's border line — the top border stroke carries it — never a
+  /// strip inside the card, so no card needs to opt out.
   final bool gloss;
 
   /// Beta93 item 4: Christmas snow settles on this card's top edge.
