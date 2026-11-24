@@ -457,8 +457,17 @@ class _ArtworkBackButton extends StatelessWidget {
   final VoidCallback onPressed;
 
   // Beta90 item 10: the back arrow over artwork is a glass circle now,
-  // not a flat dark disc.
+  // not a flat dark disc. Beta91 item 3: the circle MUST be pinned to
+  // 48 dp here. GlassBackButton wraps its button in a Center, and a
+  // Center with loose constraints expands to fill them — inside this
+  // screen's full-screen Align that centred the arrow in the middle of
+  // the page (over "Checking Karamara…"). The tight SizedBox keeps the
+  // Center 48 dp, so the Align's topStart placement actually holds.
+  // (LiquidGlass core is owned by another worker; the constraint goes
+  // on the call site, not in GlassBackButton.)
   @override
-  Widget build(BuildContext context) =>
-      GlassBackButton(size: 48, onPressed: onPressed);
+  Widget build(BuildContext context) => SizedBox.square(
+        dimension: 48,
+        child: GlassBackButton(size: 48, onPressed: onPressed),
+      );
 }

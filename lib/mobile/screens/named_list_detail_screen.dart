@@ -9,6 +9,7 @@ import '../../design/app_tokens.dart';
 import '../../models/list_theme.dart';
 import '../../provider/app_dependency_provider.dart';
 import '../../provider/named_lists_provider.dart';
+import '../../widgets/list_theme_symbols.dart';
 import '../../widgets/liquid_glass.dart';
 import '../../widgets/occasional_effect_overlay.dart';
 import '../widgets/named_list_cover_sheet.dart';
@@ -26,10 +27,15 @@ import '../widgets/poster_grid.dart';
 /// its colours as the background tint and kicker accent, plus the FULL
 /// effects overlay ([OccasionalEffectOverlay] with the theme's effect,
 /// the same overlay the seasonal effects use), scoped to this screen.
-/// The rest of the app stays on the default charcoal+gold, and generic
-/// titles ("my favorites", "watch later") match no theme, so this screen
-/// is exactly as before for them. The overlay honours the user's effects
-/// toggle and reduced motion, like the seasonal one does.
+/// Beta91 item 5: the theme's OWN symbols float around too — the
+/// subject's icons ([ListThemeSymbolsOverlay]: Batman's bat, Superman's
+/// S, the Flash bolt, Iron Man's arc reactor, Captain America's shield,
+/// lightsabers, John Wick's coat, gun, bullets and pencil), drawn as
+/// simple original shapes. The rest of the app stays on the default
+/// charcoal+gold, and generic titles ("my favorites", "watch later")
+/// match no theme, so this screen is exactly as before for them. Both
+/// overlays honour the user's effects toggle and reduced motion, like
+/// the seasonal one does.
 class NamedListDetailScreen extends StatelessWidget {
   const NamedListDetailScreen({required this.listId, super.key});
 
@@ -193,6 +199,16 @@ class NamedListDetailScreen extends StatelessWidget {
               Positioned.fill(
                 child: OccasionalEffectOverlay(
                   theme: occasionalTheme,
+                  enabled: effectsEnabled,
+                ),
+              ),
+            // The theme's own floating symbols (beta91 item 5), above
+            // the generic effects: the subject's icons drifting around
+            // the screen, non-interactive like the overlay above.
+            if (theme != null)
+              Positioned.fill(
+                child: ListThemeSymbolsOverlay(
+                  theme: theme,
                   enabled: effectsEnabled,
                 ),
               ),

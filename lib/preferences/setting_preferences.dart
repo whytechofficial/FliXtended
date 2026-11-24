@@ -60,6 +60,21 @@ class SettingsPreferences {
     return sharedPrefsSingleton.getBool(MATERIAL3_MODE_STATUS) ?? false;
   }
 
+  /// Beta91 item 6: the glassmorphism toggle. True keeps the frosted
+  /// blur on every [LiquidGlass] surface; false keeps the exact same
+  /// pills, circles and shapes with a solid surface instead — the
+  /// escape hatch for low-end phones and for light mode, where glass
+  /// can read washed out. Default true: glass is the app's identity.
+  static const GLASSMORPHISM_ENABLED = 'glassmorphism_enabled';
+
+  setGlassmorphismEnabled(bool value) async {
+    sharedPrefsSingleton.setBool(GLASSMORPHISM_ENABLED, value);
+  }
+
+  Future<bool> getGlassmorphismEnabled() async {
+    return sharedPrefsSingleton.getBool(GLASSMORPHISM_ENABLED) ?? true;
+  }
+
   static const THEME_MODE_STATUS = 'themeStatusV2';
 
   setThemeMode(String value) async {

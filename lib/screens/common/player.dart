@@ -489,10 +489,12 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
             : () => unawaited(_playNextEpisodeFromControls()),
         backgroundColor: Colors.black,
         progressBarBackgroundColor: Colors.white24,
-        // The timeline is always the gold accent, never the theme's
-        // primary: with a dynamic (Material You) theme that primary can
-        // come out light blue, which reads as a system control, not the
-        // brand's timeline.
+        // The timeline follows the accent: gold in the brand theme,
+        // the dynamic colour when Material 3 monochrome is on
+        // (beta91 item 4a — nothing gold survives under monochrome).
+        // The screenshot's light-blue progress bar IS the dynamic
+        // colour; the gold that remained was the fork's glass-control
+        // hairlines, fixed in better_player_ui.dart.
         progressBarHandleColor: LiquidGlass.accentOf(context),
         controlBarColor: Colors.black.withValues(alpha: 0.48),
         muteIcon: PhosphorIcons.speakerSimpleSlash(),
@@ -514,7 +516,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
                   onExit: _exitPlayer,
                 )
             : null,
-        // Only the timeline's played part carries the gold accent.
+        // Only the timeline's played part carries the accent.
         loadingColor: Colors.white,
         iconsColor: Colors.white,
         backwardSkipTimeInMilliseconds:

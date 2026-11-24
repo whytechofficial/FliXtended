@@ -244,9 +244,20 @@ class _ChangeCoverSheetState extends State<_ChangeCoverSheet> {
     // Beta90 item 19b/c: when no person dominates, the themed cover
     // (from the list title's keywords) is the fallback, and the row
     // always offers more than one collage when the list is long enough.
+    // Beta91 item 7: a franchise cover — the franchise in the list
+    // name, or most of the list's titles being that franchise's movies
+    // (title-keyword majority, see ListTheme.detectFranchiseForCover).
+    // It needs no posters: a black thumbnail with the franchise's
+    // drawn mark ("MCU", "DC"…), so a Marvel list finally shows one
+    // instead of two collages and a red-tinted poster.
     final theme = ListTheme.detect(list.name);
+    final franchise = ListTheme.detectFranchiseForCover(
+      list.name,
+      list.items.map((item) => item.title),
+    );
     final hasSuggestions = _personLoading ||
         person != null ||
+        franchise != null ||
         (theme != null && posters.isNotEmpty) ||
         posters.length >= 2;
     return SafeArea(
@@ -304,6 +315,24 @@ class _ChangeCoverSheetState extends State<_ChangeCoverSheet> {
                           person.profilePath,
                         ),
                         child: _PersonPhoto(profilePath: person.profilePath),
+                      ),
+                    if (franchise != null)
+                      _CoverOption(
+                        label: franchise.franchiseLabel,
+                        caption: franchise.displayName,
+                        selected: list.coverKind ==
+                                NamedList.coverKindFranchise &&
+                            list.coverValue == franchise.id,
+                        onTap: () => _apply(
+                          NamedList.coverKindFranchise,
+                          franchise.id,
+                        ),
+                        child: NamedListCover(
+                          list: list.copyWith(
+                            coverKind: NamedList.coverKindFranchise,
+                            coverValue: franchise.id,
+                          ),
+                        ),
                       ),
                     if (theme != null && posters.isNotEmpty)
                       _CoverOption(

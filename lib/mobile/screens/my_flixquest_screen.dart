@@ -13,12 +13,15 @@ import '../../catalog/continue_watching.dart';
 import '../../catalog/media_item.dart';
 import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
+import '../../models/wellness_insights.dart';
+import '../../models/wellness_recap_story.dart';
 import '../../widgets/liquid_glass.dart';
 import '../../provider/bookmark_provider.dart';
 import '../../provider/named_lists_provider.dart';
 import '../../provider/offline_download_provider.dart';
 import '../../provider/recently_watched_provider.dart';
 import '../../provider/settings_provider.dart';
+import '../../provider/wellness_provider.dart';
 import '../../services/tmdb_list_import.dart';
 import '../../screens/common/about.dart';
 import '../../screens/common/bookmark_screen.dart';
@@ -774,10 +777,15 @@ class _MyFlixSectionHeader extends StatelessWidget {
   }
 }
 
-/// Viewing Insights as a lean pill button (beta90 item 12): one thin
-/// glass pill, 48dp tall, icon + label + caret centred — the big
-/// preview card was boring. The weekly summary itself still lives on
-/// the Wellness screen this opens.
+/// Viewing Insights as a lean pill button (beta90 item 12, beta91 item 1):
+/// one thin glass pill, 48dp tall. The icon + "Viewing Insights" title stay
+/// on the left, and the dead space on the right is filled with the weekly
+/// summary the old card used to show — "2h 58m this week • 2 completed" —
+/// right-aligned inside the pill. It is REAL data, computed the same way
+/// the old card did ([WellnessInsights] for the current week from the
+/// [WellnessProvider] sessions, via the existing `ins_this_week_summary`
+/// string); nothing is hardcoded. With no viewing this week there is no
+/// summary to show, so the pill falls back to the centred icon + title.
 class _ViewingInsightsPill extends StatelessWidget {
   const _ViewingInsightsPill({required this.onTap});
 
@@ -786,6 +794,16 @@ class _ViewingInsightsPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
+    final insights = WellnessInsights.fromSessions(
+      context.watch<WellnessProvider>().sessions,
+      period: WellnessPeriod.forRange(WellnessRange.week, DateTime.now()),
+    );
+    final summary = insights.isEmpty
+        ? null
+        : tr('ins_this_week_summary', namedArgs: {
+            'time': formatWatchedTime(insights.totalWatchedMs),
+            'n': '${insights.completedTitles}',
+          });
     return LiquidGlass(
       borderRadius: BorderRadius.circular(999),
       blurSigma: 12,
@@ -798,9 +816,11 @@ class _ViewingInsightsPill extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisAlignment: summary == null
+                    ? MainAxisAlignment.center
+                    : MainAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   Icon(
@@ -823,7 +843,24 @@ class _ViewingInsightsPill extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  if (summary != null) ...<Widget>[
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        summary,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.end,
+                        style: TextStyle(
+                          fontFamily: AppType.semiBold,
+                          fontSize: 12,
+                          height: 1.2,
+                          color: palette.mutedText,
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(width: 6),
                   Icon(
                     Directionality.of(context) == ui.TextDirection.rtl
                         ? PhosphorIcons.caretLeft()

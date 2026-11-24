@@ -215,6 +215,7 @@ Future<DevicePresentation> appInitialize({
   await settingsProvider.getAutoPipOnLeave();
   await settingsProvider.getStreamingDnd();
   await settingsProvider.getAutoLoadSources();
+  await settingsProvider.getGlassmorphismEnabled();
   settingsProvider.completeHydration();
   try {
     await recentProvider.fetchMovies().timeout(const Duration(seconds: 10));

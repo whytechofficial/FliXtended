@@ -3,9 +3,11 @@ import 'dart:ui' show ImageFilter;
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:provider/provider.dart';
 
 import '../design/app_palette.dart';
 import '../design/app_tokens.dart';
+import '../provider/settings_provider.dart';
 
 /// Liquid glass: the redesign's chrome, everywhere on the phone.
 ///
@@ -22,11 +24,18 @@ import '../design/app_tokens.dart';
 /// the same rule the old bottom bar used. Dense scrolling lists use the
 /// translucent fill WITHOUT the blur ([LiquidGlass.blur] / [GlassCard.blur])
 /// — the same look, no per-frame blur cost on every visible card.
+///
+/// Beta91 item 6: the blur is LIGHT by standard (see [lightBlurSigma] —
+/// anything stronger is clamped to it), and the user can turn the blur
+/// off entirely from Settings ("Glassmorphism", on by default). With the
+/// toggle off every glass surface keeps its exact shape, tint, border,
+/// gloss and shadow and renders as a solid panel instead — no
+/// [BackdropFilter] anywhere, so no glass is left behind.
 class LiquidGlass extends StatelessWidget {
   const LiquidGlass({
     required this.child,
     this.borderRadius,
-    this.blurSigma = 20,
+    this.blurSigma = 8,
     this.blur = true,
     this.gloss = true,
     this.tint,
@@ -37,10 +46,19 @@ class LiquidGlass extends StatelessWidget {
     super.key,
   });
 
+  /// The light-blur standard (beta91 item 6): the frosted look at a
+  /// fraction of a heavy blur's GPU cost, and still clearly frosted
+  /// with the tint + border + shadow. Any [blurSigma] above this is
+  /// clamped to it in [build], so the 21 call sites that still pass an
+  /// explicit 12 render light too without touching their files.
+  static const double lightBlurSigma = 8;
+
   /// The pill shape; pass [BorderRadius.circular] for sheets and cards.
   final BorderRadiusGeometry? borderRadius;
 
-  /// Blur strength; 20 matches the old bar and keeps text readable.
+  /// Blur strength; 8 is the light standard (was 20 — heavy, muddy on
+  /// busy art and the most GPU-expensive piece of glass). Values above
+  /// [lightBlurSigma] are clamped in [build].
   final double blurSigma;
 
   /// False renders the translucent fill without a [BackdropFilter]:
@@ -87,9 +105,27 @@ class LiquidGlass extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.of(context).disableAnimations;
+    // Beta91 item 6: the user's glassmorphism toggle. A missing
+    // provider (a bare widget test) leaves glass on rather than
+    // breaking the screen — the same try/catch default-on pattern the
+    // list-detail screen uses for the effects toggle.
+    var glassEnabled = true;
+    try {
+      glassEnabled = context.watch<SettingsProvider>().glassmorphismEnabled;
+    } catch (_) {
+      glassEnabled = true;
+    }
+    // Solid whenever there is no blur: reduced motion, or the toggle
+    // off. The solid fill is the opaque panel (never translucent), so
+    // an off-toggle surface reads as a solid card, not a see-through
+    // one — shapes, tint, border, gloss and shadow are untouched.
+    final solid = reduceMotion || !glassEnabled;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final radius = borderRadius ?? BorderRadius.circular(999);
     final tint = this.tint;
+    // The light-blur standard: anything above it is clamped, so the
+    // explicit 12s still passed around the app render light too.
+    final sigma = blurSigma.clamp(0.0, lightBlurSigma);
     final panel = Container(
       padding: padding,
       margin: margin,
@@ -100,7 +136,8 @@ class LiquidGlass extends StatelessWidget {
         // light page collapsed to flat grey and killed text contrast
         // (beta89 item 20). Text on glass comes from the palette, which
         // is already brightness-aware, so the fill is what had to change.
-        color: reduceMotion
+        // Glass off: the opaque solid panel, same in both modes.
+        color: solid
             ? (dark ? const Color(0xFF17181A) : const Color(0xFFF1F1F3))
             : dark
                 ? const Color(0xFF1B1C1E).withValues(alpha: 0.62)
@@ -118,7 +155,7 @@ class LiquidGlass extends StatelessWidget {
           color: borderColor ??
               (dark
                   ? accentOf(context)
-                      .withValues(alpha: reduceMotion ? 0.35 : 0.28)
+                      .withValues(alpha: solid ? 0.35 : 0.28)
                   : Theme.of(context)
                       .colorScheme
                       .onSurface
@@ -178,13 +215,16 @@ class LiquidGlass extends StatelessWidget {
         ],
       ),
     );
-    if (reduceMotion || !blur) {
+    // No blur when reduced motion asks for it, when the caller opted
+    // out (dense lists), or when the user turned glassmorphism off —
+    // the solid panel above is the whole surface then.
+    if (reduceMotion || !blur || !glassEnabled) {
       return ClipRRect(borderRadius: radius, child: panel);
     }
     return ClipRRect(
       borderRadius: radius,
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
+        filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
         child: panel,
       ),
     );
@@ -240,7 +280,7 @@ class GlassCard extends StatelessWidget {
   const GlassCard({
     required this.child,
     this.borderRadius,
-    this.blurSigma = 12,
+    this.blurSigma = 6,
     this.blur = true,
     this.gloss = true,
     this.tint,
@@ -293,7 +333,7 @@ class GlassChip extends StatelessWidget {
   const GlassChip({
     required this.child,
     this.selected = false,
-    this.blurSigma = 12,
+    this.blurSigma = 6,
     this.blur = true,
     super.key,
   });
@@ -358,7 +398,7 @@ class GlassRoundButton extends StatelessWidget {
           dimension: size,
           child: LiquidGlass(
             borderRadius: BorderRadius.circular(999),
-            blurSigma: 12,
+            blurSigma: 6,
             child: Material(
               color: Colors.transparent,
               shape: const CircleBorder(),
@@ -487,7 +527,7 @@ class GlassHeaderRow extends StatelessWidget {
             height: titleHeight,
             child: LiquidGlass(
               borderRadius: BorderRadius.circular(999),
-              blurSigma: 12,
+              blurSigma: 6,
               child: Center(
                 child: subtitle == null
                     ? Text(
@@ -584,7 +624,7 @@ class GlassPillButton extends StatelessWidget {
       opacity: enabled ? 1 : .45,
       child: LiquidGlass(
         borderRadius: BorderRadius.circular(999),
-        blurSigma: 12,
+        blurSigma: 6,
         tint: primary
             ? LiquidGlass.accentOf(context).withValues(alpha: 0.22)
             : destructive

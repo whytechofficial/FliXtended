@@ -602,6 +602,27 @@ class SettingsProvider with ChangeNotifier {
     notifyListeners();
   }
 
+  /// Beta91 item 6: the glassmorphism toggle. On (default) every
+  /// [LiquidGlass] surface blurs; off, the same pills, circles and
+  /// shapes render as solid surfaces — no blur anywhere. Flipping it
+  /// notifies listeners, so the whole app (rebuilt from the root
+  /// Consumer on any settings change) re-reads the flag at once.
+  bool _glassmorphismEnabled = true;
+  bool get glassmorphismEnabled => _glassmorphismEnabled;
+
+  Future<void> getGlassmorphismEnabled() async {
+    glassmorphismEnabled =
+        await _settingsPreferences.getGlassmorphismEnabled();
+  }
+
+  set glassmorphismEnabled(bool value) {
+    if (_glassmorphismEnabled == value) return;
+    _glassmorphismEnabled = value;
+    _settingsPreferences.setGlassmorphismEnabled(value);
+    _trackSetting('Glassmorphism', value);
+    notifyListeners();
+  }
+
   Future<void> getAutoPipOnLeave() async {
     autoPipOnLeave = await _settingsPreferences.getAutoPipOnLeave();
   }

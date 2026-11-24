@@ -256,6 +256,28 @@ class _SettingsState extends State<Settings> {
                               });
                             },
                           ),
+                        // Beta91 item 6: glassmorphism on/off. No
+                        // translation key exists for this yet, so the
+                        // label/subtitle are hardcoded English (do NOT
+                        // add keys to the JSON assets without running
+                        // the codegen regen — the translation catalog
+                        // test fails when assets and generated code
+                        // drift). ON is the default: full glass feel.
+                        // OFF keeps every pill, circle and shape
+                        // exactly as it is, only the blur goes (solid
+                        // surfaces) — the escape hatch for low-end
+                        // phones and for light mode, where glass can
+                        // read washed out.
+                        SwitchRow(
+                          value: settingsValues.glassmorphismEnabled,
+                          icon: PhosphorIcons.squaresFour(),
+                          label: 'Glassmorphism',
+                          subtitle:
+                              'Frosted blur on pills, cards and sheets. Turn off for solid surfaces instead.',
+                          onChanged: (value) {
+                            settingsValues.glassmorphismEnabled = value;
+                          },
+                        ),
                       ],
                     ),
                     const SizedBox(height: 24),

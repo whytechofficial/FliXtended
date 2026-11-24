@@ -1,5 +1,31 @@
 # FliXtended Changelog
 
+## v4.4.2-beta+91 (2026-11-24)
+
+Beta91 review round — Aadil's beta90 notes, all 7 items in one build.
+
+### 🪟 Glass, your way
+- New in Settings → Appearance: a Glassmorphism switch. On is the full frosted-glass look; off keeps every pill, circle and shape exactly where it is, only the blur goes away and surfaces become solid. Your choice, for lower-end phones and for light mode.
+- The glass blur is lighter now — a light Gaussian blur instead of a heavy one, so it's cheaper on the GPU and still reads as frosted glass with the tint, border and shadow doing their part.
+
+### 🎨 Material 3, finished
+- With monochrome on, nothing gold survives in the player anymore — the last gold was hiding in the player's glass-control hairlines, and those now follow your phone's dynamic colour too.
+
+### 📊 Viewing Insights
+- The pill fills its space now: your weekly summary ("2h 58m this week • 2 completed") sits on the right side, so the right half is no longer dead blank space.
+
+### 📡 Check server status, rebuilt properly
+- "Providers list" is in its own pill now, and the total sits in a separate glass circle beside it — not tucked inside the same pill.
+- Providers are grouped the One UI way, like the Settings groups: Online servers in one grouped block, Offline servers in another, each with its count on the right. No more one-pill-per-provider.
+
+### 🐛 Fixed
+- The back arrow on the provider-checking screen is back where it belongs — top left. It had drifted to the middle of the screen over the "Checking…" line.
+- The External Subtitles sheet in light mode finally feels like part of the app: the sheet lifts off the background with a shadow and hairline border, the header pill has contrast against the sheet, the selected subtitle has a clear tint, and the bottom bar reads as a bar of its own.
+
+### 📚 Your lists, themed for real
+- A list now wears its own world inside it: DC lists float the bat, the S shield, the Flash bolt and the DC logo; Marvel floats the arc reactor, Cap's shield, the Hulk fist and the X-Men mark; John Wick floats the coat, the gun, the bullets and the pencil; Star Wars floats lightsabers in different colours. The app reads the list's name and picks the theme itself — no setup from you. Lists like "My favourites" stay exactly as they are.
+- Suggested covers finally offer the real thing: if the list is about a franchise — by name, or because most of its films are — you'll see a franchise thumbnail, like a black cover with the Marvel logo or one that says "MCU". Same for DC, Star Wars, John Wick and the rest.
+
 ## v4.4.2-beta+90 (2026-11-24)
 
 Beta90 review round — Aadil's beta89 notes, all 21 items in one build.

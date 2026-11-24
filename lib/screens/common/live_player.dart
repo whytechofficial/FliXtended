@@ -498,11 +498,10 @@ class _LivePlayerState extends State<LivePlayer> {
           Duration(seconds: seekDuration).inMilliseconds,
       forwardSkipTimeInMilliseconds:
           Duration(seconds: seekDuration).inMilliseconds,
-      // The timeline is always the gold accent, never the theme's
-      // primary: with a dynamic (Material You) theme that primary can
-      // come out light blue, which reads as a system control, not the
-      // brand's timeline. A live stream has no timeline, but the same
-      // configuration is reused, so it stays gold here too.
+      // The timeline follows the accent (gold in the brand theme,
+      // the dynamic colour when Material 3 monochrome is on — beta91
+      // item 4a). A live stream has no timeline, but the same
+      // configuration is reused, so it follows the accent here too.
       progressBarPlayedColor: LiquidGlass.accentOf(context),
       progressBarHandleColor: LiquidGlass.accentOf(context),
       progressBarBufferedColor: Colors.white38,

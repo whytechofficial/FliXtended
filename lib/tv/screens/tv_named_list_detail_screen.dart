@@ -15,6 +15,7 @@ import '../../models/named_list.dart';
 import '../../provider/app_dependency_provider.dart';
 import '../../provider/named_lists_provider.dart';
 import '../../provider/settings_provider.dart';
+import '../../widgets/franchise_cover.dart';
 import '../app/tv_design.dart';
 import '../models/tv_media_item.dart';
 import '../widgets/tv_content_grid.dart';
@@ -93,6 +94,17 @@ class _TvListCover extends StatelessWidget {
       );
     } else if (kind == NamedList.coverKindThemed) {
       art = _TvThemedArt(list: list, fallback: fallback);
+    } else if (kind == NamedList.coverKindFranchise) {
+      // Beta91 item 7: the franchise cover is a drawn mark, not a
+      // poster — the same black thumbnail the phone shows, TV style.
+      final theme = ListTheme.byId(list.coverValue) ??
+          ListTheme.detectFranchiseForCover(
+            list.name,
+            list.items.map((item) => item.title),
+          );
+      art = theme == null
+          ? _TvPosterArt(path: first?.posterPath, fallback: fallback)
+          : FranchiseCoverArt(theme: theme);
     } else {
       art = _TvPosterArt(path: first?.posterPath, fallback: fallback);
     }
@@ -654,6 +666,10 @@ class _TvNamedListCoverScreenState extends State<TvNamedListCoverScreen> {
         .where((item) => item.posterPath?.isNotEmpty == true)
         .toList(growable: false);
     final theme = ListTheme.detect(list.name);
+    final franchise = ListTheme.detectFranchiseForCover(
+      list.name,
+      list.items.map((item) => item.title),
+    );
     return <_CoverChoice>[
       if (person != null)
         _CoverChoice(
@@ -664,6 +680,17 @@ class _TvNamedListCoverScreenState extends State<TvNamedListCoverScreen> {
           preview: list.copyWith(
             coverKind: NamedList.coverKindPerson,
             coverValue: person.profilePath,
+          ),
+        ),
+      if (franchise != null)
+        _CoverChoice(
+          kind: NamedList.coverKindFranchise,
+          value: franchise.id,
+          label: franchise.franchiseLabel,
+          caption: franchise.displayName,
+          preview: list.copyWith(
+            coverKind: NamedList.coverKindFranchise,
+            coverValue: franchise.id,
           ),
         ),
       if (posters.length >= 2)

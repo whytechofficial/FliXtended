@@ -9,6 +9,7 @@ import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
 import '../../models/list_theme.dart';
 import '../../models/named_list.dart';
+import '../../widgets/franchise_cover.dart';
 import '../../widgets/liquid_glass.dart';
 import '../../models/offline_download.dart';
 import 'media_art.dart';
@@ -32,7 +33,9 @@ String listCountLabel(NamedList list) => list.items.length == 1
 /// list's current first four posters. Beta90 item 19 adds two more kinds:
 /// [NamedList.coverKindCollage2] (the next four posters, items 5-8) and
 /// [NamedList.coverKindThemed] (the first poster under the list's keyword
-/// theme from [ListTheme]).
+/// theme from [ListTheme]) and [NamedList.coverKindFranchise] (beta91
+/// item 7: a black thumbnail with the franchise's drawn mark, e.g.
+/// "MCU").
 class NamedListCover extends StatelessWidget {
   const NamedListCover({required this.list, super.key});
 
@@ -56,6 +59,9 @@ class NamedListCover extends StatelessWidget {
     }
     if (kind == NamedList.coverKindThemed) {
       return _ThemedCover(list: list);
+    }
+    if (kind == NamedList.coverKindFranchise) {
+      return _FranchiseCover(list: list);
     }
     if (kind == NamedList.coverKindFile) {
       final path = list.coverValue;
@@ -220,6 +226,36 @@ class NamedListCollage extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The franchise cover (beta91 item 7): a black thumbnail with the
+/// franchise's drawn mark and lettering (see [FranchiseCoverArt]). The
+/// theme id is stored as the cover value, so a rename does not lose
+/// it; an unknown id (or no franchise for the name) falls back to the
+/// plain first poster.
+class _FranchiseCover extends StatelessWidget {
+  const _FranchiseCover({required this.list});
+
+  final NamedList list;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ListTheme.byId(list.coverValue) ??
+        ListTheme.detectFranchiseForCover(
+          list.name,
+          list.items.map((item) => item.title),
+        );
+    if (theme == null) {
+      return NamedListCover(list: list.copyWith(clearCover: true));
+    }
+    return AspectRatio(
+      aspectRatio: PosterCard.aspectRatio,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        child: FranchiseCoverArt(theme: theme),
       ),
     );
   }

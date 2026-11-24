@@ -184,11 +184,13 @@ class _ServerStatusScreenState extends State<ServerStatusScreen> {
                     padding: EdgeInsets.symmetric(horizontal: gutter),
                     child: _buildOverview(snapshot),
                   ),
-                  // Beta90 item 14: providers split into Online / Offline
-                  // groups under one big "Providers list" pill carrying
-                  // the total in a circle inside the pill. The double-tap
-                  // still reveals the providers' real names, as before —
-                  // it now lives on the pill instead of the old heading.
+                  // Beta91 item 2 (correction of beta90 item 14): the
+                  // "Providers list" pill and the total are SEPARATE —
+                  // the list name in its own pill, and the total in its
+                  // own separate glassmorphic circle beside it, NOT
+                  // nested inside the pill. The double-tap still reveals
+                  // the providers' real names, as before — it now lives
+                  // on the whole header row.
                   Padding(
                     padding: EdgeInsets.fromLTRB(
                       gutter,
@@ -209,7 +211,7 @@ class _ServerStatusScreenState extends State<ServerStatusScreen> {
                           }
                         });
                       },
-                      child: _ProvidersListPill(
+                      child: _ProvidersListHeader(
                         total: snapshot.providers.length,
                       ),
                     ),
@@ -243,9 +245,12 @@ class _ServerStatusScreenState extends State<ServerStatusScreen> {
     );
   }
 
-  /// Beta90 item 14: one provider group — a muted small-caps heading in
-  /// the old "PROVIDER HEALTH" style, with the group's count on the
-  /// right, then that group's glass rows. An empty group renders nothing.
+  /// Beta91 item 2 (correction of beta90 item 14): one provider group —
+  /// a muted small-caps heading in the old "PROVIDER HEALTH" style, with
+  /// the group's count on the right, then that group's rows in ONE
+  /// One UI-style grouped block — the same plain grouped-rows model as
+  /// the My Flix Settings group ([PlainGroupCard] with hairline dividers),
+  /// NOT one glass pill per row. An empty group renders nothing.
   List<Widget> _buildProviderGroup({
     required String label,
     required List<ProviderHealthResult> providers,
@@ -267,7 +272,26 @@ class _ServerStatusScreenState extends State<ServerStatusScreen> {
           style: AppType.metadata.copyWith(color: palette.mutedText),
         ),
       ),
-      for (final provider in providers) _buildProviderRow(provider),
+      Padding(
+        padding: EdgeInsets.symmetric(horizontal: gutter),
+        child: PlainGroupCard(
+          borderRadius: BorderRadius.circular(16),
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(16),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: <Widget>[
+                for (var i = 0; i < providers.length; i++) ...<Widget>[
+                  _buildProviderRow(providers[i]),
+                  if (i != providers.length - 1)
+                    Divider(height: 1, thickness: 1, color: palette.hairline),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
     ];
   }
 
@@ -427,39 +451,31 @@ class _ServerStatusScreenState extends State<ServerStatusScreen> {
     final palette = AppPalette.of(context);
     final error = Theme.of(context).colorScheme.error;
     final revealed = _revealedProviderIds.contains(provider.id);
-    // Beta90 item 14: each provider row is its own glass card; the row
-    // inside is flush so the card supplies the margins.
-    final gutter = AppSpace.gutter(context);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(gutter, 0, gutter, AppSpace.sm),
-      child: GlassCard(
-        borderRadius: BorderRadius.circular(AppRadii.card),
-        blur: false,
-        child: GestureDetector(
-          onDoubleTap: () => setState(() {
-            if (!_revealedProviderIds.remove(provider.id)) {
-              _revealedProviderIds.add(provider.id);
-            }
-          }),
-          child: ListRow(
-            flush: true,
-            icon: provider.online
-                ? PhosphorIcons.checkCircle()
-                : PhosphorIcons.warningCircle(),
-            label: revealed ? provider.originalName : provider.displayName,
-            subtitle: tr(
-              'provider_response_time',
-              namedArgs: {
-                'milliseconds': '${provider.requestTime.inMilliseconds}',
-              },
-            ),
-            trailing: Text(
-              provider.online ? tr('provider_online') : tr('provider_offline'),
-              style: AppType.cardTitle.copyWith(
-                fontSize: 13,
-                color: provider.online ? palette.mutedText : error,
-              ),
-            ),
+    // Beta91 item 2: the row is a bare row inside the group's
+    // [PlainGroupCard] — no glass card of its own, no outer margins.
+    // The double-tap still reveals this provider's real name.
+    return GestureDetector(
+      onDoubleTap: () => setState(() {
+        if (!_revealedProviderIds.remove(provider.id)) {
+          _revealedProviderIds.add(provider.id);
+        }
+      }),
+      child: ListRow(
+        icon: provider.online
+            ? PhosphorIcons.checkCircle()
+            : PhosphorIcons.warningCircle(),
+        label: revealed ? provider.originalName : provider.displayName,
+        subtitle: tr(
+          'provider_response_time',
+          namedArgs: {
+            'milliseconds': '${provider.requestTime.inMilliseconds}',
+          },
+        ),
+        trailing: Text(
+          provider.online ? tr('provider_online') : tr('provider_offline'),
+          style: AppType.cardTitle.copyWith(
+            fontSize: 13,
+            color: provider.online ? palette.mutedText : error,
           ),
         ),
       ),
@@ -467,11 +483,14 @@ class _ServerStatusScreenState extends State<ServerStatusScreen> {
   }
 }
 
-/// Beta90 item 14: the providers list's big pill header — the list's name
-/// centred in a glass pill, with the total provider count in a circle
-/// inside the pill at its end.
-class _ProvidersListPill extends StatelessWidget {
-  const _ProvidersListPill({required this.total});
+/// Beta91 item 2 (correction of beta90 item 14): the providers list
+/// header as TWO separate pieces — "Providers list" in its own glass
+/// pill, and the total provider count in its own separate glassmorphic
+/// circle beside it (48dp, matching the pill's height). The circle is
+/// NOT nested inside the pill. The circle keeps the beta90 accent tint
+/// so it still reads as the total badge.
+class _ProvidersListHeader extends StatelessWidget {
+  const _ProvidersListHeader({required this.total});
 
   final int total;
 
@@ -480,53 +499,51 @@ class _ProvidersListPill extends StatelessWidget {
     final palette = AppPalette.of(context);
     return SizedBox(
       height: 48,
-      child: LiquidGlass(
-        borderRadius: BorderRadius.circular(999),
-        blurSigma: 12,
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(18, 0, 8, 0),
-            child: Row(
-              children: <Widget>[
-                Expanded(
-                  child: Text(
-                    tr('provider_list'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: AppType.semiBold,
-                      fontSize: 17,
-                      height: 1.2,
-                      color: palette.foreground,
-                    ),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: LiquidGlass(
+              borderRadius: BorderRadius.circular(999),
+              blurSigma: 12,
+              child: Center(
+                child: Text(
+                  tr('provider_list'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: AppType.semiBold,
+                    fontSize: 17,
+                    height: 1.2,
+                    color: palette.foreground,
                   ),
                 ),
-                SizedBox.square(
-                  dimension: 32,
-                  child: LiquidGlass(
-                    borderRadius: BorderRadius.circular(999),
-                    blur: false,
-                    tint: LiquidGlass.accentOf(context)
-                        .withValues(alpha: 0.22),
-                    borderColor: LiquidGlass.accentOf(context)
-                        .withValues(alpha: 0.5),
-                    child: Center(
-                      child: Text(
-                        '$total',
-                        style: TextStyle(
-                          fontFamily: AppType.bold,
-                          fontSize: 14,
-                          color: palette.foreground,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
-        ),
+          const SizedBox(width: AppSpace.md),
+          SizedBox.square(
+            dimension: 48,
+            child: LiquidGlass(
+              borderRadius: BorderRadius.circular(999),
+              blurSigma: 12,
+              tint:
+                  LiquidGlass.accentOf(context).withValues(alpha: 0.22),
+              borderColor:
+                  LiquidGlass.accentOf(context).withValues(alpha: 0.5),
+              child: Center(
+                child: Text(
+                  '$total',
+                  style: TextStyle(
+                    fontFamily: AppType.bold,
+                    fontSize: 16,
+                    color: palette.foreground,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -103,10 +103,51 @@ Future<T?> showPlayerSheet<T>({
       borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
     ),
     builder: (_) => Theme(
-          data: theme,
-          child: LiquidGlassSheet(child: Builder(builder: builder)),
-        ),
+      data: theme,
+      child: _PlayerSheetLift(
+        child: LiquidGlassSheet(child: Builder(builder: builder)),
+      ),
+    ),
   );
+}
+
+/// Lifts a player sheet off the video in Light mode (beta91 item 4b).
+/// The core glass skin's light shadow (black 0.14, blur 16) and hairline
+/// (onSurface 0.14) are too faint over a dark video, so the sheet reads
+/// as a flat grey slab pasted on. This wrapper — in the player-sheet
+/// layer, not LiquidGlass core — adds a stronger hairline around the
+/// sheet's top edge and a soft shadow cast upward over the video, so
+/// the sheet lifts off the background. Dark mode keeps the core's own
+/// strong shadow and is left alone.
+class _PlayerSheetLift extends StatelessWidget {
+  const _PlayerSheetLift({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (Theme.of(context).brightness == Brightness.dark) return child;
+    final hairline =
+        Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.16);
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+        border: Border(
+          top: BorderSide(color: hairline),
+          left: BorderSide(color: hairline),
+          right: BorderSide(color: hairline),
+        ),
+        boxShadow: const <BoxShadow>[
+          BoxShadow(
+            color: Color(0x40000000),
+            blurRadius: 28,
+            offset: Offset(0, -8),
+          ),
+        ],
+      ),
+      child: child,
+    );
+  }
 }
 
 /// A player sheet's frame: a handle, the title with a muted line under it,
@@ -150,6 +191,8 @@ class PlayerSheetScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = BetterPlayerPanelColors.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final accent = Theme.of(context).colorScheme.primary;
     return AppResponsiveContent(
       maxWidth: 760,
       padding: EdgeInsets.zero,
@@ -188,6 +231,17 @@ class PlayerSheetScaffold extends StatelessWidget {
                             child: LiquidGlass(
                               borderRadius: BorderRadius.circular(999),
                               blur: false,
+                              // Beta91 item 4b: the header pill needs
+                              // contrast against the sheet — an accent
+                              // wash + accent hairline, not the plain
+                              // white frost (solid white on light grey
+                              // in Light mode).
+                              tint: accent.withValues(
+                                alpha: dark ? 0.10 : 0.13,
+                              ),
+                              borderColor: accent.withValues(
+                                alpha: dark ? 0.45 : 0.38,
+                              ),
                               child: Center(
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
@@ -323,124 +377,141 @@ class PlayerChoiceCard extends StatelessWidget {
   Widget _buildCard(BuildContext context, bool busy, VoidCallback? activate) {
     final colors = BetterPlayerPanelColors.of(context);
     final accent = Theme.of(context).colorScheme.primary;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Semantics(
       selected: selected,
       button: onTap != null,
       enabled: onTap != null && !busy,
-      child: Material(
-        color: selected ? colors.selectedFill : Colors.transparent,
-        borderRadius: BorderRadius.circular(8),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: activate,
-          child: Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(10, 10, 12, 10),
-            child: Row(
-              children: [
-                if (thumbnail != null) ...[
-                  Stack(
-                    children: [
-                      thumbnail!,
-                      if (progress != null)
-                        PositionedDirectional(
-                          start: 0,
-                          end: 0,
-                          bottom: 0,
-                          child: ClipRRect(
-                            borderRadius: const BorderRadius.vertical(
-                              bottom: Radius.circular(6),
-                            ),
-                            child: LinearProgressIndicator(
-                              value: progress!.clamp(0, 1),
-                              minHeight: 3,
-                              color: accent,
-                              // On the still, which is artwork in every mode.
-                              backgroundColor: Colors.white24,
+      child: Container(
+        // Beta91 item 4b: the chosen row needs a clear tint — the old
+        // ink wash (0.06–0.08) barely read in Light mode. Accent wash
+        // + accent hairline; unselected rows stay flat.
+        decoration: selected
+            ? BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: accent.withValues(alpha: dark ? 0.55 : 0.45),
+                ),
+              )
+            : null,
+        child: Material(
+          color: selected
+              ? accent.withValues(alpha: dark ? 0.22 : 0.15)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: activate,
+            child: Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(10, 10, 12, 10),
+              child: Row(
+                children: [
+                  if (thumbnail != null) ...[
+                    Stack(
+                      children: [
+                        thumbnail!,
+                        if (progress != null)
+                          PositionedDirectional(
+                            start: 0,
+                            end: 0,
+                            bottom: 0,
+                            child: ClipRRect(
+                              borderRadius: const BorderRadius.vertical(
+                                bottom: Radius.circular(6),
+                              ),
+                              child: LinearProgressIndicator(
+                                value: progress!.clamp(0, 1),
+                                minHeight: 3,
+                                color: accent,
+                                // On the still, which is artwork in every mode.
+                                backgroundColor: Colors.white24,
+                              ),
                             ),
                           ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(width: 14),
-                ],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (kicker != null) ...[
-                        Text(
-                          kicker!.toUpperCase(),
-                          style: TextStyle(
-                            color: colors.muted,
-                            fontFamily: 'FigtreeSB',
-                            fontSize: 10.5,
-                            letterSpacing: 1.3,
+                      ],
+                    ),
+                    const SizedBox(width: 14),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (kicker != null) ...[
+                          Text(
+                            kicker!.toUpperCase(),
+                            style: TextStyle(
+                              color: colors.muted,
+                              fontFamily: 'FigtreeSB',
+                              fontSize: 10.5,
+                              letterSpacing: 1.3,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 3),
-                      ],
-                      Text(
-                        title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color:
-                              selected ? colors.foreground : colors.secondary,
-                          fontFamily: selected ? 'FigtreeBold' : 'FigtreeSB',
-                          fontSize: 15,
-                          height: 1.25,
-                        ),
-                      ),
-                      if (subtitle?.isNotEmpty == true) ...[
-                        const SizedBox(height: 3),
+                          const SizedBox(height: 3),
+                        ],
                         Text(
-                          subtitle!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: colors.muted, fontSize: 12.5),
-                        ),
-                      ],
-                      if (description?.isNotEmpty == true) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          description!,
+                          title,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: colors.muted,
-                            fontSize: 12.5,
-                            height: 1.35,
+                            color:
+                                selected ? colors.foreground : colors.secondary,
+                            fontFamily: selected ? 'FigtreeBold' : 'FigtreeSB',
+                            fontSize: 15,
+                            height: 1.25,
                           ),
                         ),
+                        if (subtitle?.isNotEmpty == true) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            subtitle!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style:
+                                TextStyle(color: colors.muted, fontSize: 12.5),
+                          ),
+                        ],
+                        if (description?.isNotEmpty == true) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            description!,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: colors.muted,
+                              fontSize: 12.5,
+                              height: 1.35,
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 10),
-                if (busy)
-                  SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: colors.foreground,
                     ),
-                  )
-                else
-                  trailing ??
-                      (selected
-                          ? Icon(
-                              PhosphorIcons.check(PhosphorIconsStyle.bold),
-                              color: colors.foreground,
-                              size: 20,
-                            )
-                          : onTap == null
-                              ? const SizedBox.shrink()
-                              : Icon(
-                                  PhosphorIcons.caretRight(),
-                                  color: colors.muted,
-                                  size: 18,
-                                )),
-              ],
+                  ),
+                  const SizedBox(width: 10),
+                  if (busy)
+                    SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: colors.foreground,
+                      ),
+                    )
+                  else
+                    trailing ??
+                        (selected
+                            ? Icon(
+                                PhosphorIcons.check(PhosphorIconsStyle.bold),
+                                color: colors.foreground,
+                                size: 20,
+                              )
+                            : onTap == null
+                                ? const SizedBox.shrink()
+                                : Icon(
+                                    PhosphorIcons.caretRight(),
+                                    color: colors.muted,
+                                    size: 18,
+                                  )),
+                ],
+              ),
             ),
           ),
         ),
@@ -470,27 +541,53 @@ class PlayerSheetFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = BetterPlayerPanelColors.of(context);
-    return LiquidGlass(
-      borderRadius: BorderRadius.zero,
-      blur: false,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(20, 12, 16, 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(label, style: TextStyle(color: colors.secondary)),
-              ),
-              GlassPillButton(
-                label: actionLabel,
-                primary: true,
-                height: 40,
-                onPressed: onPressed,
-              ),
-            ],
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    // Beta91 item 4b: the bar needs its own surface — a hairline
+    // divider above it, a lighter wash than the sheet body, and a soft
+    // shadow cast up over the list — so it reads as a bar, not a flat
+    // strip of the sheet.
+    return Container(
+      decoration: BoxDecoration(
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: Colors.black.withValues(alpha: dark ? 0.30 : 0.10),
+            blurRadius: 12,
+            offset: const Offset(0, -4),
           ),
-        ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(height: 1, color: colors.hairline),
+          LiquidGlass(
+            borderRadius: BorderRadius.zero,
+            blur: false,
+            tint: dark
+                ? Colors.white.withValues(alpha: 0.05)
+                : Colors.white.withValues(alpha: 0.35),
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(20, 12, 16, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(label,
+                          style: TextStyle(color: colors.secondary)),
+                    ),
+                    GlassPillButton(
+                      label: actionLabel,
+                      primary: true,
+                      height: 40,
+                      onPressed: onPressed,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
