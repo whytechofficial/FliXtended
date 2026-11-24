@@ -46,8 +46,11 @@ class _TitleSheet extends StatelessWidget {
     return SafeArea(
       top: false,
       child: SingleChildScrollView(
+        // Room at the top so the title sits clear of the sheet's drag
+        // handle and top edge, and at the bottom so the description's
+        // last line isn't cut off against the sheet's edge.
         child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 20, 20),
+          padding: const EdgeInsetsDirectional.fromSTEB(20, 20, 20, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,

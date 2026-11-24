@@ -760,8 +760,7 @@ class _TitleDetailsScreenState extends State<TitleDetailsScreen> {
           ),
           _genrePills(context),
           const SizedBox(height: AppSpace.lg),
-          _playButton(context, history),
-          if (_isMovie) _downloadButton(context),
+          _playDownloadRow(context, history),
           const SizedBox(height: AppSpace.lg),
           _synopsis(context),
           _creditLines(context),
@@ -920,23 +919,41 @@ class _TitleDetailsScreenState extends State<TitleDetailsScreen> {
     };
   }
 
-  Widget _downloadButton(BuildContext context) {
+  /// Play and Download side by side in one row, each a pill, instead of
+  /// stacked full-width buttons. Either side drops out cleanly when its
+  /// button isn't offered, leaving the other full width.
+  Widget _playDownloadRow(BuildContext context, WatchHistory history) {
     final dependencies = context.watch<AppDependencyProvider?>();
+    final showDownload = _isMovie &&
+        (dependencies?.displayDownloadButton ?? false) &&
+        DateTime.tryParse(_item.releaseDate ?? '') != null;
+    final showPlay = dependencies?.displayWatchNowButton ?? true;
+    final play = _playButton(context, history);
+    final download = showDownload ? _downloadButton(context) : null;
+    if (download == null) return play;
+    if (!showPlay) return download;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Expanded(child: play),
+        const SizedBox(width: AppSpace.sm),
+        Expanded(child: download),
+      ],
+    );
+  }
+
+  Widget _downloadButton(BuildContext context) {
     final released = DateTime.tryParse(_item.releaseDate ?? '') != null;
-    if (!(dependencies?.displayDownloadButton ?? false) || !released) {
-      return const SizedBox.shrink();
-    }
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpace.sm),
-      child: SizedBox(
-        width: double.infinity,
-        child: PillButton(
-          label: tr('download_action'),
-          icon: PhosphorIcons.downloadSimple(),
-          height: 48,
-          onPressed:
-              _starting ? null : () => _run(() => _playMovie(download: true)),
-        ),
+    if (!released) return const SizedBox.shrink();
+    return SizedBox(
+      width: double.infinity,
+      child: PillButton(
+        label: tr('download_action'),
+        icon: PhosphorIcons.downloadSimple(),
+        glass: true,
+        height: 48,
+        onPressed:
+            _starting ? null : () => _run(() => _playMovie(download: true)),
       ),
     );
   }
@@ -1015,39 +1032,47 @@ class _TitleDetailsScreenState extends State<TitleDetailsScreen> {
       future: _videos,
       builder: (context, snapshot) {
         final trailer = pickTrailer(snapshot.data);
+        // Proper pills with real gaps between them, not buttons glued
+        // edge to edge.
+        final actions = <Widget>[
+          Expanded(
+            child: DetailsAction(
+              icon: saved
+                  ? PhosphorIcons.check(PhosphorIconsStyle.bold)
+                  : PhosphorIcons.plus(),
+              label: saved ? tr('my_list') : tr('add_to_watchlist'),
+              onPressed: _toggleMyList,
+            ),
+          ),
+          Expanded(
+            child: DetailsAction(
+              icon: PhosphorIcons.listDashes(),
+              label: tr('lists'),
+              onPressed: _showLists,
+            ),
+          ),
+          if (trailer != null)
+            Expanded(
+              child: DetailsAction(
+                icon: PhosphorIcons.filmStrip(),
+                label: tr('trailer'),
+                onPressed: () => openVideo(trailer),
+              ),
+            ),
+          Expanded(
+            child: DetailsAction(
+              icon: PhosphorIcons.shareNetwork(),
+              label: tr('share'),
+              onPressed: _share,
+            ),
+          ),
+        ];
         return Row(
           children: <Widget>[
-            Expanded(
-              child: DetailsAction(
-                icon: saved
-                    ? PhosphorIcons.check(PhosphorIconsStyle.bold)
-                    : PhosphorIcons.plus(),
-                label: saved ? tr('my_list') : tr('add_to_watchlist'),
-                onPressed: _toggleMyList,
-              ),
-            ),
-            Expanded(
-              child: DetailsAction(
-                icon: PhosphorIcons.listDashes(),
-                label: tr('lists'),
-                onPressed: _showLists,
-              ),
-            ),
-            if (trailer != null)
-              Expanded(
-                child: DetailsAction(
-                  icon: PhosphorIcons.filmStrip(),
-                  label: tr('trailer'),
-                  onPressed: () => openVideo(trailer),
-                ),
-              ),
-            Expanded(
-              child: DetailsAction(
-                icon: PhosphorIcons.shareNetwork(),
-                label: tr('share'),
-                onPressed: _share,
-              ),
-            ),
+            for (var i = 0; i < actions.length; i++) ...<Widget>[
+              if (i > 0) const SizedBox(width: AppSpace.sm),
+              actions[i],
+            ],
           ],
         );
       },

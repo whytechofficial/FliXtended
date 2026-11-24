@@ -628,12 +628,29 @@ class _RecentSearches extends StatelessWidget {
                     ),
                   ),
                 ),
-                TextButton(
-                  onPressed: onClear,
-                  style: TextButton.styleFrom(
-                    foregroundColor: palette.mutedText,
+                // Clear in a small glass pill, not plain text.
+                GlassChip(
+                  child: Material(
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(AppRadii.chip),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: onClear,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        child: Text(
+                          tr('clear'),
+                          style: AppType.body.copyWith(
+                            fontSize: 13,
+                            color: palette.mutedText,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
-                  child: Text(tr('clear')),
                 ),
               ],
             ),
@@ -661,7 +678,8 @@ class _RecentSearches extends StatelessWidget {
   }
 }
 
-/// A soft pill with an icon: a recent search, a genre to try.
+/// A soft pill with an icon: a recent search, a genre to try. Frosted
+/// glass, in the pill shape.
 class _Pill extends StatelessWidget {
   const _Pill({
     required this.icon,
@@ -678,29 +696,31 @@ class _Pill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
-    return Material(
-      color: palette.idleFill,
-      borderRadius: BorderRadius.circular(AppRadii.chip),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        onLongPress: onLongPress,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Icon(icon, size: 15, color: palette.mutedText),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppType.body.copyWith(color: palette.foreground),
+    return GlassChip(
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(AppRadii.chip),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          onLongPress: onLongPress,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(icon, size: 15, color: palette.mutedText),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.body.copyWith(color: palette.foreground),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -775,8 +795,8 @@ class _BrowseWithFilters extends StatelessWidget {
   }
 }
 
-/// Today's most watched as a list, each saying whether it's a movie or a
-/// series; tap for details, the play mark to start it.
+/// Today's most watched as one grouped card, each row saying whether it's
+/// a movie or a series; tap for details, the glass play mark to start it.
 class _TopSearches extends StatelessWidget {
   const _TopSearches({required this.items});
 
@@ -793,76 +813,129 @@ class _TopSearches extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           SectionHeader(title: tr('top_searches')),
-          for (final item in items)
-            InkWell(
-              onTap: () => MobilePlayback.openDetails(context, item),
-              onLongPress: () => showTitleSheet(context, item),
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: gutter, vertical: 5),
-                child: Row(
-                  children: <Widget>[
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(AppRadii.card),
-                      child: SizedBox(
-                        width: 128,
-                        height: 72,
-                        child: MediaArt(
-                          item: item,
-                          path: item.backdropPath ?? item.posterPath,
-                          width: 128,
-                          size:
-                              item.backdropPath == null ? null : ArtSize.still,
-                          placeholder: MediaArt.darkPlaceholder,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpace.md),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            item.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppType.cardTitle.copyWith(
-                              color: palette.foreground,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            mediaFacts(item),
-                            style: AppType.metadata.copyWith(
-                              color: palette.mutedText,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (canPlay)
-                      PlaybackAction(
-                        onStart: () => MobilePlayback.play(context, item),
-                        builder: (context, busy, start) => IconButton(
-                          tooltip: tr('play'),
-                          color: palette.foreground,
-                          onPressed: busy ? null : start,
-                          icon: busy
-                              ? SizedBox.square(
-                                  dimension: 30,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: palette.foreground,
-                                  ),
-                                )
-                              : PlaybackIcon(PhosphorIcons.playCircle(),
-                                  size: 30),
-                        ),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: gutter),
+            child: GlassCard(
+              borderRadius: BorderRadius.circular(16),
+              blur: false,
+              child: Column(
+                children: <Widget>[
+                  for (var i = 0; i < items.length; i++) ...<Widget>[
+                    _TopSearchRow(item: items[i], canPlay: canPlay),
+                    if (i < items.length - 1)
+                      Divider(
+                        height: 1,
+                        thickness: 1,
+                        indent: 12,
+                        endIndent: 12,
+                        color: palette.hairline,
                       ),
                   ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One row of the top-searches card: its still, its title and facts, and
+/// a circular glass play button.
+class _TopSearchRow extends StatelessWidget {
+  const _TopSearchRow({required this.item, required this.canPlay});
+
+  final MediaItem item;
+  final bool canPlay;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return InkWell(
+      onTap: () => MobilePlayback.openDetails(context, item),
+      onLongPress: () => showTitleSheet(context, item),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Row(
+          children: <Widget>[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadii.card),
+              child: SizedBox(
+                width: 128,
+                height: 72,
+                child: MediaArt(
+                  item: item,
+                  path: item.backdropPath ?? item.posterPath,
+                  width: 128,
+                  size: item.backdropPath == null ? null : ArtSize.still,
+                  placeholder: MediaArt.darkPlaceholder,
                 ),
               ),
             ),
-        ],
+            const SizedBox(width: AppSpace.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    item.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.cardTitle.copyWith(
+                      color: palette.foreground,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    mediaFacts(item),
+                    style: AppType.metadata.copyWith(
+                      color: palette.mutedText,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (canPlay)
+              PlaybackAction(
+                onStart: () => MobilePlayback.play(context, item),
+                builder: (context, busy, start) => Tooltip(
+                  message: tr('play'),
+                  child: SizedBox.square(
+                    dimension: 48,
+                    child: LiquidGlass(
+                      borderRadius: BorderRadius.circular(999),
+                      blurSigma: 12,
+                      child: Material(
+                        color: Colors.transparent,
+                        shape: const CircleBorder(),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: busy ? null : start,
+                          child: Center(
+                            child: busy
+                                ? SizedBox.square(
+                                    dimension: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: palette.foreground,
+                                    ),
+                                  )
+                                : PlaybackIcon(
+                                    PhosphorIcons.play(
+                                        PhosphorIconsStyle.fill),
+                                    size: 20,
+                                    color: palette.foreground,
+                                  ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

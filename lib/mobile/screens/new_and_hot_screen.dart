@@ -442,6 +442,7 @@ class _WatchingCard extends StatelessWidget {
                     label: tr('play'),
                     icon: PhosphorIcons.play(PhosphorIconsStyle.fill),
                     primary: true,
+                    glass: true,
                     busy: busy,
                     onPressed: start,
                   ),
@@ -541,11 +542,14 @@ class _MyListButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final saved = MyList.contains(context, item);
+    // A glass pill, not a flat rectangle: the same language as the
+    // Play button beside it and the chips above.
     return PillButton(
       label: tr('my_list'),
       icon: saved
           ? PhosphorIcons.check(PhosphorIconsStyle.fill)
           : PhosphorIcons.plus(),
+      glass: true,
       onPressed: context.read<BookmarkProvider?>() == null
           ? null
           : () => MyList.toggle(context, item),
@@ -626,7 +630,7 @@ class _HotMessage extends StatelessWidget {
               style: AppType.body.copyWith(color: palette.mutedText)),
           if (retry != null) ...<Widget>[
             const SizedBox(height: AppSpace.lg),
-            PillButton(label: tr('retry'), onPressed: retry),
+            PillButton(label: tr('retry'), glass: true, onPressed: retry),
           ],
         ],
       ),

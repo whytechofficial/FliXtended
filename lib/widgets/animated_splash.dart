@@ -5,9 +5,10 @@ import 'package:flutter/material.dart';
 
 /// Animated launch splash built on the new vector F icon (charcoal + gold).
 ///
-/// Short (~1.8s) and skippable: the three bars slide in staggered from the
-/// left, a glass sheen sweeps across the F, the FLIXTENDED wordmark fades
-/// in, then the whole overlay fades away to reveal the home screen.
+/// Short (~1.8s) and skippable: the three bars fade in staggered at their
+/// final position (no slide — the static native splash F sits underneath,
+/// so there is no positional jump on handoff), the FLIXTENDED wordmark
+/// fades in, then the whole overlay fades away to reveal the home screen.
 /// Shows once per process launch. Tap anywhere to skip.
 /// Honors the OS "remove animations" accessibility setting by jumping
 /// straight to the fade-out.
@@ -159,7 +160,9 @@ Path _poly(List<Offset> points) {
 }
 
 /// Paints the new F icon (same 108-viewport geometry as the launcher icon)
-/// with staggered slide-in bars and a glass sweep.
+/// with staggered opacity fade-in bars at their final position. No slide,
+/// no white sheen: the static native splash F sits underneath, so the bars
+/// must appear exactly where it already is.
 class _FLogoPainter extends CustomPainter {
   _FLogoPainter({required this.t});
 
@@ -172,17 +175,11 @@ class _FLogoPainter extends CustomPainter {
     [Offset(20, 65.1), Offset(68, 41.1), Offset(68, 51.2), Offset(20, 75.2)],
     [Offset(20, 81.2), Offset(44, 69.2), Offset(44, 87.2), Offset(20, 99.2)],
   ];
-  static const _sheens = <List<Offset>>[
-    [Offset(22, 46.5), Offset(84, 15.5), Offset(84, 18), Offset(22, 49)],
-    [Offset(22, 66.6), Offset(66, 44.6), Offset(66, 47.1), Offset(22, 69.1)],
-    [Offset(22, 82.7), Offset(42, 72.7), Offset(42, 75.2), Offset(22, 85.2)],
-  ];
   static const _golds = <Color>[
     Color(0xFFE8C15A),
     Color(0xFFD4AF37),
     Color(0xFFB08A2E),
   ];
-  static const _sheenAlphas = <double>[0.28, 0.18, 0.12];
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -191,48 +188,16 @@ class _FLogoPainter extends CustomPainter {
     final ox = (size.width - 66.0 * s) / 2 - 20.0 * s;
     final oy = (size.height - 87.2 * s) / 2 - 12.0 * s;
 
-    final union = Path();
+    // Opacity fade-in only: bars stay at their final position so the
+    // handoff from the static native splash F has no positional jump.
     for (var i = 0; i < 3; i++) {
       final p = _window(t, 0.04 + i * 0.10, 0.38 + i * 0.10);
       if (p <= 0) continue;
-      final dx = (1 - p) * -70.0;
       canvas.save();
-      canvas.translate(dx, 0);
       canvas.translate(ox, oy);
       canvas.scale(s, s);
       canvas.drawPath(
           _poly(_bars[i]), Paint()..color = _golds[i].withValues(alpha: p));
-      canvas.drawPath(
-          _poly(_sheens[i]),
-          Paint()
-            ..color =
-                Colors.white.withValues(alpha: _sheenAlphas[i] * p));
-      canvas.restore();
-
-      final moved = _poly(_bars[i]);
-      final m = Matrix4.identity()
-        ..translate(ox + dx, oy)
-        ..scale(s, s);
-      moved.transform(m.storage);
-      union.addPath(moved, Offset.zero);
-    }
-
-    // Glass sweep across the F once the bars have landed.
-    final sweep = _window(t, 0.45, 0.78);
-    if (sweep > 0 && sweep < 1) {
-      final bw = size.width * 0.38;
-      final bx = -bw + (size.width + bw) * sweep;
-      final alpha = 0.30 * math.sin(math.pi * sweep);
-      final band = Path()
-        ..moveTo(bx, -40)
-        ..lineTo(bx + bw, -40 - 0.5 * bw)
-        ..lineTo(bx + bw, size.height + 40 - 0.5 * bw)
-        ..lineTo(bx, size.height + 40)
-        ..close();
-      canvas.save();
-      canvas.clipPath(union);
-      canvas.drawPath(
-          band, Paint()..color = Colors.white.withValues(alpha: alpha));
       canvas.restore();
     }
   }

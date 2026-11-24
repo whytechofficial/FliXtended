@@ -122,21 +122,21 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
               placement: 'bookmarks',
             ),
             Expanded(
-              child: IndexedStack(
-                index: _selectedKind,
-                children: <Widget>[
-                  _SavedGrid(
-                    items: MyList.items(context, filter: HomeFilter.movies),
-                    loading: bookmarkProvider.isLoading,
-                    emptyMessage: tr('no_movies_bookmarked'),
-                  ),
-                  _SavedGrid(
-                    items: MyList.items(context, filter: HomeFilter.series),
-                    loading: bookmarkProvider.isLoading,
-                    emptyMessage: tr('no_tv_bookmarked'),
-                  ),
-                ],
-              ),
+              // Only the selected tab is built: an IndexedStack built both
+              // grids at once, so the hidden tab fired all of its poster
+              // image requests concurrently with the visible one and the
+              // visible grid's posters queued behind them (beta87).
+              child: _selectedKind == 0
+                  ? _SavedGrid(
+                      items: MyList.items(context, filter: HomeFilter.movies),
+                      loading: bookmarkProvider.isLoading,
+                      emptyMessage: tr('no_movies_bookmarked'),
+                    )
+                  : _SavedGrid(
+                      items: MyList.items(context, filter: HomeFilter.series),
+                      loading: bookmarkProvider.isLoading,
+                      emptyMessage: tr('no_tv_bookmarked'),
+                    ),
             )
           ],
         ),

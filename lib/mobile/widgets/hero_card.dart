@@ -476,8 +476,8 @@ class _HeroCarouselState extends State<HeroCarousel> {
   }
 }
 
-/// Where the carousel is: a short ink bar for the card showing, dots for the
-/// rest.
+/// Where the carousel is: a short gold bar for the card showing, dimmed
+/// dots for the rest.
 class _Dots extends StatelessWidget {
   const _Dots({required this.count, required this.index});
 
@@ -487,6 +487,7 @@ class _Dots extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
+    final accent = Theme.of(context).colorScheme.primary;
     return ExcludeSemantics(
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -500,7 +501,7 @@ class _Dots extends StatelessWidget {
               height: 5,
               decoration: BoxDecoration(
                 color: i == index
-                    ? palette.foreground
+                    ? accent
                     : palette.mutedText.withValues(alpha: .45),
                 borderRadius: BorderRadius.circular(3),
               ),

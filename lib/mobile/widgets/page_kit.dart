@@ -22,6 +22,7 @@ class PageAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.actions,
     this.bottom,
     this.contentWidth,
+    this.leading,
     super.key,
   });
 
@@ -29,6 +30,10 @@ class PageAppBar extends StatelessWidget implements PreferredSizeWidget {
   final String? kicker;
   final List<Widget>? actions;
   final PreferredSizeWidget? bottom;
+
+  /// A custom leading widget, such as a glass round back button; null keeps
+  /// the AppBar's automatic back button.
+  final Widget? leading;
 
   /// The width of the page's centred column, when it has one. On a tablet
   /// the bar keeps to it too, so the back button and title sit over the
@@ -48,6 +53,7 @@ class PageAppBar extends StatelessWidget implements PreferredSizeWidget {
       backgroundColor: palette.page,
       surfaceTintColor: Colors.transparent,
       foregroundColor: palette.foreground,
+      leading: leading,
       titleSpacing: 0,
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -219,7 +225,8 @@ class Segment<T> {
 }
 
 /// Two or three views of one page as one control, the chosen part filled
-/// with ink. The rail itself is liquid glass.
+/// with gold, its label and icon in dark ink on it. The rail itself is
+/// liquid glass.
 class SegmentSwitch<T> extends StatelessWidget {
   const SegmentSwitch({
     required this.segments,
@@ -263,15 +270,20 @@ class SegmentSwitch<T> extends StatelessWidget {
                       alignment: Alignment.center,
                       padding: const EdgeInsets.symmetric(horizontal: 6),
                       decoration: BoxDecoration(
+                        // Gold marks the chosen segment, with dark ink on
+                        // it: the accent fill, readable in either theme.
+                        // Selection never reads through gold text on a
+                        // chip (see GlassChip); here the fill itself is
+                        // gold, so the label goes dark with it.
                         color: segment.value == selected
-                            ? palette.focusFill
+                            ? LiquidGlass.gold
                             : const Color(0x00000000),
                         borderRadius: BorderRadius.circular(AppRadii.chip - 2),
                       ),
                       child: _SegmentLabel(
                         segment: segment,
                         color: segment.value == selected
-                            ? palette.onFocus
+                            ? const Color(0xFF141516)
                             : palette.secondaryText,
                       ),
                     ),

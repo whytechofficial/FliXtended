@@ -218,6 +218,7 @@ class _ContinueSheet extends StatelessWidget {
                   }),
                   builder: (context, busy, start) => PillButton(
                     primary: true,
+                    glass: true,
                     busy: busy,
                     icon: PhosphorIcons.play(PhosphorIconsStyle.fill),
                     label: continueAction(item),
@@ -232,6 +233,7 @@ class _ContinueSheet extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                 child: PillButton(
                   primary: true,
+                  glass: true,
                   icon: PhosphorIcons.info(),
                   label: tr('details'),
                   onPressed: () {

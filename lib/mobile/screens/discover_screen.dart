@@ -17,7 +17,6 @@ import '../../widgets/common_widgets.dart' show appStreamingServices;
 import '../../widgets/liquid_glass.dart';
 import '../app/mobile_tabs.dart';
 import '../widgets/page_kit.dart';
-import '../widgets/pill_button.dart';
 import 'collection_screen.dart';
 
 /// Browse with filters: FlixQuest's Discover for movies or series, laid out
@@ -863,6 +862,7 @@ class _SortGrid extends StatelessWidget {
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 14),
                           child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
                             children: <Widget>[
                               Icon(
                                 options[i].$2,
@@ -879,6 +879,11 @@ class _SortGrid extends StatelessWidget {
                                   overflow: TextOverflow.ellipsis,
                                   style: AppType.cardTitle.copyWith(
                                     color: palette.foreground,
+                                    // Figtree sits low in its line; even
+                                    // leading centres the glyphs on the
+                                    // icon's line instead of below it.
+                                    leadingDistribution:
+                                        TextLeadingDistribution.even,
                                   ),
                                 ),
                               ),
@@ -1079,6 +1084,9 @@ class _YearRail extends StatelessWidget {
 }
 
 /// The one action: show what the choices find, saying how much that is.
+/// A gold-tinted glass pill — the old white fill is gone. Built here
+/// rather than with [PillButton] because that button is a rounded rect,
+/// not a pill.
 class _ShowResultsBar extends StatelessWidget {
   const _ShowResultsBar({
     required this.counting,
@@ -1108,6 +1116,7 @@ class _ShowResultsBar extends StatelessWidget {
                   ).format(count),
                 },
               );
+    final enabled = !none;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: palette.page,
@@ -1117,13 +1126,64 @@ class _ShowResultsBar extends StatelessWidget {
         top: false,
         child: Padding(
           padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 12),
-          child: PillButton(
-            primary: true,
-            height: 50,
-            busy: counting,
-            icon: PhosphorIcons.arrowRight(),
-            label: label,
-            onPressed: none ? null : onShow,
+          child: AnimatedOpacity(
+            duration: const Duration(milliseconds: 160),
+            opacity: enabled ? 1 : .45,
+            child: LiquidGlass(
+              borderRadius: BorderRadius.circular(999),
+              blurSigma: 12,
+              tint: LiquidGlass.gold.withValues(alpha: 0.22),
+              borderColor: LiquidGlass.gold.withValues(alpha: 0.5),
+              child: Material(
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(999),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: enabled && !counting ? onShow : null,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 50),
+                    child: Padding(
+                      padding:
+                          const EdgeInsetsDirectional.fromSTEB(14, 6, 16, 6),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          if (counting)
+                            SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: palette.foreground,
+                              ),
+                            )
+                          else
+                            Icon(
+                              PhosphorIcons.arrowRight(),
+                              size: 20,
+                              color: palette.foreground,
+                            ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: AppType.semiBold,
+                                fontSize: 15,
+                                height: 1.2,
+                                color: palette.foreground,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ),

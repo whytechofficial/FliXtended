@@ -662,6 +662,33 @@ class _ChannelListState extends State<ChannelList> {
       backgroundColor: palette.page,
       appBar: PageAppBar(
         title: tr('live_tv'),
+        // A round glass back button, in place of the plain arrow; only
+        // when there is somewhere to go back to — otherwise the bar
+        // keeps its automatic behaviour (no button).
+        leading: Navigator.of(context).canPop()
+            ? Center(
+                child: SizedBox.square(
+                  dimension: 48,
+                  child: LiquidGlass(
+                    borderRadius: BorderRadius.circular(999),
+                    blurSigma: 12,
+                    child: Material(
+                      color: Colors.transparent,
+                      shape: const CircleBorder(),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () => Navigator.of(context).maybePop(),
+                        child: Icon(
+                          PhosphorIcons.arrowLeft(),
+                          size: 20,
+                          color: palette.foreground,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            : null,
         actions: <Widget>[
           // In the bar, so it stays to hand while a source loads or fails.
           if (_sourceKnown)
@@ -676,10 +703,24 @@ class _ChannelListState extends State<ChannelList> {
                 ),
               ),
             ),
-          IconButton(
-            tooltip: tr('refresh'),
-            onPressed: _loading ? null : () => _load(refresh: true),
-            icon: Icon(PhosphorIcons.arrowsClockwise()),
+          // Refresh in the same round glass as the back button.
+          SizedBox.square(
+            dimension: 48,
+            child: LiquidGlass(
+              borderRadius: BorderRadius.circular(999),
+              blurSigma: 12,
+              child: Material(
+                color: Colors.transparent,
+                shape: const CircleBorder(),
+                clipBehavior: Clip.antiAlias,
+                child: IconButton(
+                  tooltip: tr('refresh'),
+                  padding: EdgeInsets.zero,
+                  onPressed: _loading ? null : () => _load(refresh: true),
+                  icon: Icon(PhosphorIcons.arrowsClockwise(), size: 20),
+                ),
+              ),
+            ),
           ),
         ],
         // A source without a schedule has only its channels to show.
@@ -807,45 +848,49 @@ class _ChannelListState extends State<ChannelList> {
       ];
     }
     final gutter = AppSpace.gutter(context);
-    final scale = MediaQuery.textScalerOf(context);
 
-    Widget grid(List<Channel> channels) => SliverPadding(
-          padding: EdgeInsets.fromLTRB(gutter, AppSpace.xs, gutter, 0),
-          sliver: SliverGrid.builder(
-            itemCount: channels.length,
-            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 520,
-              // The row's two lines of text, grown with the text size.
-              mainAxisExtent: math.max(68, scale.scale(39) + 30),
-              crossAxisSpacing: AppSpace.md,
-              mainAxisSpacing: AppSpace.sm,
+    // One grouped card per slice of the list: the rows of a slice share a
+    // single glass panel with hairline dividers between them (the
+    // settings-list look), and stay a lazy list. The in-list banners sit
+    // between slices, so each slice is its own card rather than the whole
+    // list being one card with the banners pushed below it.
+    Widget groupedList(List<Channel> channels) => SliverReadableWidth(
+          maxWidth: 900,
+          slivers: <Widget>[
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(gutter, AppSpace.xs, gutter, 0),
+              sliver: SliverList.builder(
+                itemCount: channels.length,
+                itemBuilder: (_, index) {
+                  final channel = channels[index];
+                  final linked = channel.id == _highlightedId;
+                  return _ChannelRow(
+                    key: linked ? _linkedChannelKey : null,
+                    channel: channel,
+                    first: index == 0,
+                    last: index == channels.length - 1,
+                    highlighted: linked,
+                    favorite: _favoriteIds.contains(channel.id),
+                    resolving: _resolvingId == channel.id,
+                    onFavorite: () => _toggleFavorite(channel),
+                    onShare: MediaLink.liveChannelUrl(channel.id) == null
+                        ? null
+                        : () => _shareChannel(channel),
+                    onPlay: () => _play(channel),
+                  );
+                },
+              ),
             ),
-            itemBuilder: (_, index) {
-              final channel = channels[index];
-              final linked = channel.id == _highlightedId;
-              return _ChannelCard(
-                key: linked ? _linkedChannelKey : null,
-                channel: channel,
-                highlighted: linked,
-                favorite: _favoriteIds.contains(channel.id),
-                resolving: _resolvingId == channel.id,
-                onFavorite: () => _toggleFavorite(channel),
-                onShare: MediaLink.liveChannelUrl(channel.id) == null
-                    ? null
-                    : () => _shareChannel(channel),
-                onPlay: () => _play(channel),
-              );
-            },
-          ),
+          ],
         );
 
     // The header banner sits above; these three break the list up.
     final chunks = _chunk(visible, _listPlacements.length + 1);
     return <Widget>[
-      grid(chunks[0]),
+      groupedList(chunks[0]),
       for (var i = 0; i < _listPlacements.length; i++) ...<Widget>[
         _bannerSliver(_listPlacements[i]),
-        grid(chunks[i + 1]),
+        groupedList(chunks[i + 1]),
       ],
     ];
   }
@@ -1145,11 +1190,16 @@ class _SourcePickerSheet extends StatelessWidget {
   }
 }
 
-/// A channel: its initial, its name and what's on, tapped to watch. Share
-/// and favourite sit at the end.
-class _ChannelCard extends StatelessWidget {
-  const _ChannelCard({
+/// One row of a grouped channel list: a slice of the slice's shared glass
+/// panel, with the panel's rounded corners on the first and last rows and a
+/// hairline divider under every row but the last — the settings-list look.
+/// A linked channel keeps its stronger edge. Share and favourite sit at
+/// the end.
+class _ChannelRow extends StatelessWidget {
+  const _ChannelRow({
     required this.channel,
+    required this.first,
+    required this.last,
     required this.highlighted,
     required this.favorite,
     required this.resolving,
@@ -1160,6 +1210,12 @@ class _ChannelCard extends StatelessWidget {
   });
 
   final Channel channel;
+
+  /// The first row of its slice: carries the panel's top corners.
+  final bool first;
+
+  /// The last row of its slice: carries the panel's bottom corners.
+  final bool last;
 
   /// Set for the channel a link pointed at, so it can be found in the list.
   final bool highlighted;
@@ -1178,19 +1234,43 @@ class _ChannelCard extends StatelessWidget {
         (channel.categories.isEmpty
             ? tr('channel_number', namedArgs: {'id': channel.id})
             : channel.categories.take(2).join(' · '));
-    return GlassCard(
-      borderRadius: BorderRadius.circular(AppRadii.card),
-      blur: false,
-      borderColor: highlighted ? palette.foreground : null,
-      borderWidth: highlighted ? 1.5 : 1,
+    // The panel's fill, without the blur: the same translucent fill the
+    // glass cards use, so the slice's rows read as one panel.
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    final fill = reduceMotion
+        ? const Color(0xFF17181A)
+        : const Color(0xFF1B1C1E).withValues(alpha: 0.62);
+    final edge = highlighted
+        ? palette.foreground
+        : LiquidGlass.gold.withValues(alpha: 0.28);
+    final edgeWidth = highlighted ? 1.5 : 1.0;
+    final radius = BorderRadius.vertical(
+      top: first ? const Radius.circular(16) : Radius.zero,
+      bottom: last ? const Radius.circular(16) : Radius.zero,
+    );
+    return Container(
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: radius,
+        border: Border(
+          left: BorderSide(color: edge, width: edgeWidth),
+          right: BorderSide(color: edge, width: edgeWidth),
+          top: first
+              ? BorderSide(color: edge, width: edgeWidth)
+              : BorderSide.none,
+          bottom: last
+              ? BorderSide(color: edge, width: edgeWidth)
+              : BorderSide(color: palette.hairline),
+        ),
+      ),
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(AppRadii.card),
+        borderRadius: radius,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: resolving ? null : onPlay,
           child: Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 4, 0),
+            padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 4, 10),
             child: Row(
               children: <Widget>[
                 _ChannelAvatar(channel: channel, resolving: resolving),

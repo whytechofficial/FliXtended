@@ -33,6 +33,7 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:better_player_plus/better_player_plus.dart';
 import '../../functions/function.dart';
+import '../../widgets/liquid_glass.dart';
 import '../../provider/settings_provider.dart';
 import '../../provider/offline_download_provider.dart';
 import '../../provider/app_dependency_provider.dart';
@@ -488,7 +489,11 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
             : () => unawaited(_playNextEpisodeFromControls()),
         backgroundColor: Colors.black,
         progressBarBackgroundColor: Colors.white24,
-        progressBarHandleColor: widget.colors.first,
+        // The timeline is always the gold accent, never the theme's
+        // primary: with a dynamic (Material You) theme that primary can
+        // come out light blue, which reads as a system control, not the
+        // brand's timeline.
+        progressBarHandleColor: LiquidGlass.gold,
         controlBarColor: Colors.black.withValues(alpha: 0.48),
         muteIcon: PhosphorIcons.speakerSimpleSlash(),
         unMuteIcon: PhosphorIcons.speakerHigh(),
@@ -509,7 +514,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
                   onExit: _exitPlayer,
                 )
             : null,
-        // Only the timeline's played part carries the brand colour.
+        // Only the timeline's played part carries the gold accent.
         loadingColor: Colors.white,
         iconsColor: Colors.white,
         backwardSkipTimeInMilliseconds:
@@ -518,7 +523,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
         forwardSkipTimeInMilliseconds:
             Duration(seconds: widget.settings.defaultSeekDuration)
                 .inMilliseconds,
-        progressBarPlayedColor: widget.colors.first,
+        progressBarPlayedColor: LiquidGlass.gold,
         progressBarBufferedColor: Colors.white38,
         skipForwardIcon: PhosphorIcons.arrowClockwise(),
         skipBackIcon: PhosphorIcons.arrowCounterClockwise(),

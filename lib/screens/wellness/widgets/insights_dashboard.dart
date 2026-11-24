@@ -118,8 +118,8 @@ class InsightsSnapshot extends StatelessWidget {
 }
 
 /// The viewing streak: the current run, the best run, the last seven days,
-/// and the next milestone. Lavender leads, gold marks today and milestones —
-/// the FliXtended brand pair.
+/// and the next milestone. Gold leads throughout — the accent — with a
+/// gold ring around today.
 class InsightsStreakCard extends StatelessWidget {
   const InsightsStreakCard({required this.streak, super.key});
 
@@ -145,13 +145,13 @@ class InsightsStreakCard extends StatelessWidget {
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: _streakLavender.withValues(alpha: .16),
+                  color: _streakGold.withValues(alpha: .16),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
                   PhosphorIcons.flame(),
                   size: 26,
-                  color: _streakLavender,
+                  color: _streakGold,
                 ),
               ),
               const SizedBox(width: 14),
@@ -266,7 +266,7 @@ class InsightsStreakCard extends StatelessWidget {
               value: current / next,
               minHeight: 5,
               borderRadius: BorderRadius.circular(99),
-              color: _streakLavender,
+              color: _streakGold,
               backgroundColor: palette.idleFill,
             ),
           ],
@@ -276,7 +276,7 @@ class InsightsStreakCard extends StatelessWidget {
   }
 }
 
-/// One day of the streak strip: a filled lavender dot with the weekday
+/// One day of the streak strip: a filled gold dot with the weekday
 /// letter when anything was watched, a gold ring around today.
 class _StreakDayDot extends StatelessWidget {
   const _StreakDayDot({
@@ -305,7 +305,7 @@ class _StreakDayDot extends StatelessWidget {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: active ? _streakLavender : palette.idleFill,
+            color: active ? _streakGold : palette.idleFill,
             border: isToday
                 ? Border.all(color: _streakGold, width: 2)
                 : null,
@@ -313,7 +313,11 @@ class _StreakDayDot extends StatelessWidget {
           child: Text(
             letter,
             style: TextStyle(
-              color: active ? Colors.white : palette.mutedText,
+              // Dark ink on the gold dot; the ring around today is the
+              // same gold, so the dot itself stays solid.
+              color: active
+                  ? const Color(0xFF141516)
+                  : palette.mutedText,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -331,9 +335,7 @@ class _StreakDayDot extends StatelessWidget {
   }
 }
 
-/// FliXtended brand: lavender primary, gold secondary (see
-/// AppColor.flixtendedDefault).
-const _streakLavender = Color(0xFFA78BFA);
+/// The streak accent: the FliXtended gold.
 const _streakGold = Color(0xFFC5A577);
 
 class InsightsDiscoveryPanel extends StatelessWidget {

@@ -26,6 +26,7 @@ import '../../widgets/app_logo.dart';
 import '../../widgets/common_widgets.dart'
     show AppStreamingService, appStreamingServices;
 import '../../widgets/hosted_ads_banner.dart';
+import '../../widgets/liquid_glass.dart';
 import '../app/mobile_tabs.dart';
 import '../collections.dart';
 import '../my_list.dart';
@@ -682,11 +683,38 @@ class _HomeHeader extends StatelessWidget {
                     ),
                   ),
                   const Spacer(),
-                  IconButton(
-                    tooltip: tr('downloads'),
-                    color: palette.foreground,
-                    onPressed: onDownloads,
-                    icon: Icon(PhosphorIcons.downloadSimple(), size: 24),
+                  // A round glass button, so the icon reads over the
+                  // hero wash behind the bar. The glass is 40 dp; the
+                  // button stays 48, the tap target the guideline wants.
+                  SizedBox.square(
+                    dimension: 48,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: <Widget>[
+                        SizedBox.square(
+                          dimension: 40,
+                          child: LiquidGlass(
+                            borderRadius: BorderRadius.circular(999),
+                            blurSigma: 12,
+                            child: const SizedBox.expand(),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: tr('downloads'),
+                          color: palette.foreground,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints.tightFor(
+                            width: 48,
+                            height: 48,
+                          ),
+                          onPressed: onDownloads,
+                          icon: Icon(
+                            PhosphorIcons.downloadSimple(),
+                            size: 22,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),

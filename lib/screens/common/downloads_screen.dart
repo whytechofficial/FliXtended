@@ -19,6 +19,7 @@ import '../../provider/settings_provider.dart';
 import '../../services/analytics_service.dart';
 import '../../services/offline_download_service.dart';
 import '../../ui_components/app_ui_components.dart';
+import '../../widgets/liquid_glass.dart';
 import 'offline_player_screen.dart';
 import '../../widgets/hosted_ads_banner.dart';
 import '../../widgets/playback_action.dart';
@@ -263,6 +264,8 @@ class _DownloadCard extends StatelessWidget {
                                   : null,
                       minHeight: 5,
                       borderRadius: BorderRadius.circular(10),
+                      color: LiquidGlass.gold,
+                      backgroundColor: palette.idleFill,
                     ),
                     const SizedBox(height: 5),
                     Row(
@@ -519,6 +522,8 @@ class _EpisodeGroupCardState extends State<_EpisodeGroupCard> {
                             value: progress.startedCount / group.count,
                             minHeight: 5,
                             borderRadius: BorderRadius.circular(10),
+                            color: LiquidGlass.gold,
+                            backgroundColor: palette.idleFill,
                           ),
                           const SizedBox(height: 5),
                           Text(

@@ -8,6 +8,7 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../../catalog/details_controller.dart';
 import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
+import '../../widgets/liquid_glass.dart';
 import 'pill_button.dart';
 
 /// The top of a details page (a title, a season, an episode): 16:9 artwork
@@ -189,8 +190,9 @@ class DetailsBackdrop extends StatelessWidget {
   }
 }
 
-/// A round button over the artwork: translucent black with a white icon,
-/// then the page's own ink once the artwork has scrolled away.
+/// A round button over the artwork: liquid glass with a white icon, so it
+/// reads over bright artwork; then the page's own ink once the artwork has
+/// scrolled away, where the old transparent fill already reads.
 class DetailsRoundButton extends StatelessWidget {
   const DetailsRoundButton({
     required this.icon,
@@ -213,17 +215,15 @@ class DetailsRoundButton extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: <Widget>[
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: onArtwork
-                  ? const Color(0x61000000)
-                  : palette.page.withValues(alpha: 0),
-              shape: BoxShape.circle,
+          if (onArtwork)
+            SizedBox.square(
+              dimension: 40,
+              child: LiquidGlass(
+                borderRadius: BorderRadius.circular(999),
+                blurSigma: 12,
+                child: const SizedBox.expand(),
+              ),
             ),
-          ),
           IconButton(
             tooltip: tooltip,
             padding: EdgeInsets.zero,

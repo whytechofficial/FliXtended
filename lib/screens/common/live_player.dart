@@ -11,6 +11,7 @@ import 'package:provider/provider.dart';
 
 import '../../constants/app_constants.dart';
 import '../../design/app_tokens.dart';
+import '../../widgets/liquid_glass.dart';
 import '../../functions/function.dart';
 import '../../functions/language_names.dart';
 import '../../functions/live_playback_policy.dart';
@@ -497,7 +498,13 @@ class _LivePlayerState extends State<LivePlayer> {
           Duration(seconds: seekDuration).inMilliseconds,
       forwardSkipTimeInMilliseconds:
           Duration(seconds: seekDuration).inMilliseconds,
-      progressBarPlayedColor: widget.colors.first,
+      // The timeline is always the gold accent, never the theme's
+      // primary: with a dynamic (Material You) theme that primary can
+      // come out light blue, which reads as a system control, not the
+      // brand's timeline. A live stream has no timeline, but the same
+      // configuration is reused, so it stays gold here too.
+      progressBarPlayedColor: LiquidGlass.gold,
+      progressBarHandleColor: LiquidGlass.gold,
       progressBarBufferedColor: Colors.white38,
       skipForwardIcon: PhosphorIcons.arrowClockwise(),
       skipBackIcon: PhosphorIcons.arrowCounterClockwise(),
@@ -1150,6 +1157,26 @@ class _LivePlayerState extends State<LivePlayer> {
             'Unknown player error';
         _trackPlayerEvent('error', error: error);
         _beginPlaybackRecovery(error);
+        break;
+      case BetterPlayerEventType.noPlayableVideoTrack:
+        // The native track mapping proved no video track can render for
+        // this source (Sony Pal: MPEG-2 video, support=1, nothing
+        // selected) — no frame can ever arrive, so waiting out the
+        // no-frame verdict windows just spins. End it now with the same
+        // terminal state the verdict loop would reach: "Channel
+        // unavailable" with Retry. Only when no frame has ever shown: a
+        // channel that played and then reports this keeps the normal
+        // recovery path, and an already-terminal failure stays as-is.
+        if (!_hasPlayedFrame) {
+          final failure = _playbackFailure.value;
+          if (failure == null || failure.retrying) {
+            _trackPlayerEvent('no_playable_video_track');
+            _beginPlaybackRecovery(
+              tr('player_channel_temporarily_unavailable'),
+            );
+            _showTerminalPlaybackError(_recoveryGeneration);
+          }
+        }
         break;
       case BetterPlayerEventType.finished:
         _beginPlaybackRecovery(tr('player_live_stopped'));

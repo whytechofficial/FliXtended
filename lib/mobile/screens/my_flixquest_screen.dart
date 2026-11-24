@@ -37,7 +37,6 @@ import '../../services/flixquest_auth_service.dart';
 import '../widgets/list_cards.dart';
 import '../widgets/media_rows.dart';
 import '../widgets/page_kit.dart';
-import '../widgets/pill_button.dart';
 import '../widgets/section_header.dart';
 
 /// The phone library and account tab. Local media is useful immediately and
@@ -511,7 +510,7 @@ class _ProfileHeaderContent extends StatelessWidget {
             const SizedBox(width: AppSpace.md),
             ConstrainedBox(
               constraints: BoxConstraints(maxWidth: maxPill),
-              child: PillButton(
+              child: _GlassPillButton(
                 label: actionLabel,
                 icon: actionIcon,
                 busy: busy,
@@ -521,6 +520,77 @@ class _ProfileHeaderContent extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// The profile action (Profile / Log in & sign up) as a glass pill: the
+/// frosted glass panel in the stadium shape, with the icon and label
+/// centred in it. Built here rather than with [PillButton] because that
+/// button is a rounded rect, not a pill.
+class _GlassPillButton extends StatelessWidget {
+  const _GlassPillButton({
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+    this.busy = false,
+  });
+
+  final String label;
+  final IconData icon;
+  final VoidCallback onPressed;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return LiquidGlass(
+      borderRadius: BorderRadius.circular(999),
+      blurSigma: 12,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(999),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: busy ? null : onPressed,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(14, 6, 16, 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  if (busy)
+                    SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: palette.foreground,
+                      ),
+                    )
+                  else
+                    Icon(icon, size: 20, color: palette.foreground),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: AppType.semiBold,
+                        fontSize: 15,
+                        height: 1.2,
+                        color: palette.foreground,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

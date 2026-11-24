@@ -74,15 +74,17 @@ class DetailsAction extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: onPressed != null,
+      // A pill, not a square tile: the stadium radius matches the
+      // buttons above it.
       child: GlassCard(
-        borderRadius: BorderRadius.circular(AppRadii.button),
+        borderRadius: BorderRadius.circular(999),
         child: Material(
           color: Colors.transparent,
-          borderRadius: BorderRadius.circular(AppRadii.button),
+          borderRadius: BorderRadius.circular(999),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onPressed,
-            borderRadius: BorderRadius.circular(AppRadii.button),
+            borderRadius: BorderRadius.circular(999),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minWidth: 64, minHeight: 56),
               child: Padding(

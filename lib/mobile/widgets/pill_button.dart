@@ -6,13 +6,15 @@ import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
 import '../../widgets/liquid_glass.dart';
 
-/// A touch button in the TV's language: the main action solid ink (Play),
-/// others a soft fill (My List). Never the accent.
+/// A touch button in the TV's language: the main action in gold (Play),
+/// others a soft fill (My List).
 ///
 /// With [glass] the button is liquid glass instead: a gold-tinted glass
 /// for the main action, plain glass for the rest — the hero buttons on
 /// artwork and on the details page, where the glass reads against the
-/// picture or the page behind.
+/// picture or the page behind. The white fill the hero's Resume button
+/// used to carry is gone: the main action on artwork is the same gold
+/// tint, stronger, with a black label.
 class PillButton extends StatelessWidget {
   const PillButton({
     required this.label,
@@ -81,7 +83,9 @@ class PillButton extends StatelessWidget {
         opacity: onPressed == null ? .45 : 1,
         child: Material(
           color: background,
-          borderRadius: BorderRadius.circular(AppRadii.button),
+          // A stadium pill, not a rounded rectangle: the button's radius
+          // is half its height at any height, so it stays a pill.
+          borderRadius: BorderRadius.circular(999),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onPressed == null || busy
@@ -92,42 +96,45 @@ class PillButton extends StatelessWidget {
                   },
             splashColor: foreground.withValues(alpha: .12),
             highlightColor: foreground.withValues(alpha: .06),
-            child: ConstrainedBox(
+            // The label sits in the middle of the button: a plain
+            // Padding leaves the slack below the row when the button is
+            // taller than its content, so the container centres the row
+            // in the button's full height instead.
+            child: Container(
               constraints: BoxConstraints(minHeight: height),
-              child: Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(14, 6, 16, 6),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    if (busy)
-                      SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: foreground,
-                        ),
-                      )
-                    else if (icon != null)
-                      PlaybackIcon.keeps(icon)
-                          ? PlaybackIcon(icon, size: 20, color: foreground)
-                          : Icon(icon, size: 20, color: foreground),
-                    if (busy || icon != null) const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: AppType.semiBold,
-                          fontSize: 15,
-                          height: 1.2,
-                          color: foreground,
-                        ),
+              alignment: Alignment.center,
+              padding: const EdgeInsetsDirectional.fromSTEB(14, 6, 16, 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  if (busy)
+                    SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: foreground,
+                      ),
+                    )
+                  else if (icon != null)
+                    PlaybackIcon.keeps(icon)
+                        ? PlaybackIcon(icon, size: 20, color: foreground)
+                        : Icon(icon, size: 20, color: foreground),
+                  if (busy || icon != null) const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: AppType.semiBold,
+                        fontSize: 15,
+                        height: 1.2,
+                        color: foreground,
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -135,20 +142,19 @@ class PillButton extends StatelessWidget {
       ),
     );
     if (!glass) return button;
-    // The glass skin around the transparent button: a white wash over
-    // the dark glass for the main action on artwork (the old white
-    // button, blurred), a gold tint for the main action on the page,
-    // plain glass for the rest.
+    // The glass skin around the transparent button: a gold tint for the
+    // main action — strong on artwork, lighter on the page — plain glass
+    // for the rest. No white wash: white fills are gone.
     return LiquidGlass(
-      borderRadius: BorderRadius.circular(AppRadii.button),
+      borderRadius: BorderRadius.circular(999),
       blurSigma: 12,
       tint: primary
           ? (onArtwork
-              ? Colors.white.withValues(alpha: 0.55)
+              ? LiquidGlass.gold.withValues(alpha: 0.55)
               : LiquidGlass.gold.withValues(alpha: 0.22))
           : null,
-      borderColor: primary && !onArtwork
-          ? LiquidGlass.gold.withValues(alpha: 0.5)
+      borderColor: primary
+          ? LiquidGlass.gold.withValues(alpha: onArtwork ? 0.6 : 0.5)
           : null,
       child: button,
     );
