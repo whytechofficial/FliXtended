@@ -159,7 +159,9 @@ Future<DevicePresentation> appInitialize({
   await EasyLocalization.ensureInitialized();
   // Seed the shared version with the installed build so any synchronous reader
   // matches the binary instead of a hardcoded string that drifts.
-  currentAppVersion = (await PackageInfo.fromPlatform()).version;
+  final packageInfo = await PackageInfo.fromPlatform();
+  currentAppVersion = packageInfo.version;
+  currentAppBuildNumber = packageInfo.buildNumber;
   sharedPrefsSingleton = await SharedPreferencesSingleton.getInstance();
   await settingsProvider.getCurrentAppMode();
   DevicePresentationService.instance.isTelevision =

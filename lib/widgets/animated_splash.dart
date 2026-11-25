@@ -43,14 +43,22 @@ class _SplashGateState extends State<SplashGate> {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        widget.child,
-        if (!_done)
-          AnimatedSplash(onDone: () {
-            if (mounted) setState(() => _done = true);
-          }),
-      ],
+    // The gate sits above the MaterialApp (see main.dart), so it has no
+    // Directionality ancestor of its own: the Stack's default
+    // AlignmentDirectional.topStart would throw on its first layout
+    // (beta98 log: `switch (direction!)` on a null direction). LTR is the
+    // neutral choice here — the splash is position-based, not text.
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Stack(
+        children: [
+          widget.child,
+          if (!_done)
+            AnimatedSplash(onDone: () {
+              if (mounted) setState(() => _done = true);
+            }),
+        ],
+      ),
     );
   }
 }

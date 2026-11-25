@@ -278,4 +278,67 @@ void main() {
       expect(dlhdBridgeScript, isNot(contains('flutter_inappwebview')));
     });
   });
+
+  group('warm-up journey logging', () {
+    test('logs ticket captured on a solved warm-up', () async {
+      final future = DateTime.now()
+              .add(const Duration(hours: 1))
+              .millisecondsSinceEpoch ~/
+          1000;
+      final browser = _FakeBrowser(
+        ticketToReturn: _ticketWithEpoch(future),
+      );
+      final session = _session(browser);
+      final prints = await _capturePrints(() async {
+        expect(await session.warmUp('https://embed.test/a'), isTrue);
+      });
+      session.dispose();
+      expect(
+        prints,
+        contains('[LiveTV] browser warm-up: ticket captured'),
+      );
+    });
+
+    test('logs no ticket when the challenge never solves', () async {
+      final browser = _FakeBrowser(ticketToReturn: null);
+      final session = _session(
+        browser,
+        warmUpTimeout: const Duration(milliseconds: 100),
+      );
+      final prints = await _capturePrints(() async {
+        expect(await session.warmUp('https://embed.test/a'), isFalse);
+      });
+      session.dispose();
+      expect(
+        prints,
+        contains('[LiveTV] browser warm-up: no ticket (timed out)'),
+      );
+    });
+
+    test('logs no browser attached with no engine', () async {
+      final session = DlhdBrowserSession(
+        warmUpTimeout: const Duration(milliseconds: 100),
+      );
+      final prints = await _capturePrints(() async {
+        expect(await session.warmUp('https://embed.test/a'), isFalse);
+      });
+      session.dispose();
+      expect(
+        prints,
+        contains('[LiveTV] browser warm-up: no browser attached'),
+      );
+    });
+  });
+}
+
+/// Runs [body] with `print` captured, so journey-log lines can be asserted.
+Future<List<String>> _capturePrints(Future<void> Function() body) async {
+  final prints = <String>[];
+  await runZoned(
+    body,
+    zoneSpecification: ZoneSpecification(
+      print: (self, parent, zone, line) => prints.add(line),
+    ),
+  );
+  return prints;
 }

@@ -47,6 +47,10 @@ const kTableLeftStyle =
 /// [PackageInfo] directly when it needs a guaranteed value.
 String currentAppVersion = '';
 
+/// The installed build number (versionCode), resolved alongside
+/// [currentAppVersion] during startup. Empty until then.
+String currentAppBuildNumber = '';
+
 final client = HttpClient();
 const retryOptions = RetryOptions(
     maxDelay: Duration(milliseconds: 300),

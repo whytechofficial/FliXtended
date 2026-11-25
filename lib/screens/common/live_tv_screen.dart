@@ -20,6 +20,7 @@ import '../../provider/app_dependency_provider.dart';
 import '../../provider/settings_provider.dart';
 import '../../services/daddylive_service.dart';
 import '../../services/dlhd_browser_session.dart';
+import '../../services/live_tv_journey_log.dart';
 import '../../services/live_tv_source.dart';
 import '../../services/media_link.dart';
 import '../../services/adsterra_playback_ads_service.dart';
@@ -115,6 +116,11 @@ class _ChannelListState extends State<ChannelList> {
       _analytics.trackLiveTVScreenOpened(
         surface: _analyticsSurface,
         provider: source.analyticsName,
+      );
+      // Journey log: the app version proves which build is installed.
+      logLiveTvJourney(
+        'screen opened: source=${source.analyticsName} '
+        'app=${liveTvAppVersion()}',
       );
       _load().then((_) => _showInitialChannel()).then((_) => _askSports());
     });
@@ -276,6 +282,11 @@ class _ChannelListState extends State<ChannelList> {
         _loading = false;
       });
       _warmUpBrowser(channels);
+      logLiveTvJourney(
+        'catalog loaded: source=${source.analyticsName} '
+        'channels=${channels.length} cacheHit=$cacheHit '
+        '${stopwatch.elapsedMilliseconds}ms',
+      );
       _analytics.trackLiveTVCatalogLoad(
         surface: _analyticsSurface,
         provider: source.analyticsName,
@@ -310,6 +321,10 @@ class _ChannelListState extends State<ChannelList> {
         channelCount: cached.length,
         epgDayCount: cachedEpg?.days.length ?? 0,
         error: error.toString(),
+      );
+      logLiveTvJourney(
+        'catalog failed: source=${source.analyticsName} '
+        'error=${liveTvErrorSummary(error)} fallbackCache=${cached.length}',
       );
     }
   }
@@ -482,6 +497,10 @@ class _ChannelListState extends State<ChannelList> {
     setState(() => _resolvingId = channel.id);
     // The source this channel came from, should the viewer switch meanwhile.
     final source = _source;
+    logLiveTvJourney(
+      'channel tapped: id=${channel.id} name=${channel.name} '
+      'source=${source.analyticsName}',
+    );
     final service = _api();
     final database = _database;
     _adPreload =
@@ -615,6 +634,7 @@ class _ChannelListState extends State<ChannelList> {
       action: 'source_changed',
       value: source.id,
     );
+    logLiveTvJourney('source changed: ${source.analyticsName}');
     _load();
   }
 

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import 'live_tv_journey_log.dart';
+
 /// Navigates the headless browser to [url]. Injected so tests can stand in
 /// a fake browser; the Live TV screens wire it to their WebView.
 typedef DlhdBrowserLoad = Future<void> Function(String url);
@@ -203,10 +205,16 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
   Future<bool> _solve(String embedUrl) async {
     final load = _load;
     final readTicket = _readTicket;
-    if (_disposed || load == null || readTicket == null) return false;
+    if (_disposed || load == null || readTicket == null) {
+      // No browser attached (Live TV never built its WebView, or the
+      // session was torn down): every resolve falls back to the HTTP walk.
+      logLiveTvJourney('browser warm-up: no browser attached');
+      return false;
+    }
     try {
       await load(embedUrl);
     } catch (_) {
+      logLiveTvJourney('browser warm-up: embed load failed');
       return false;
     }
     final deadline = _now().add(warmUpTimeout);
@@ -225,11 +233,13 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
           _lastActivity = _now();
           _startIdleTimer();
           notifyListeners();
+          logLiveTvJourney('browser warm-up: ticket captured');
           return true;
         }
       }
       await Future.delayed(pollInterval);
     }
+    logLiveTvJourney('browser warm-up: no ticket (timed out)');
     return false;
   }
 
