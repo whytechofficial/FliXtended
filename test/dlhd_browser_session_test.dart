@@ -8,13 +8,13 @@ import 'package:flutter_test/flutter_test.dart';
 String _ticketWithEpoch(int epochSeconds) => '$epochSeconds-abcdef-ticket';
 
 class _FakeBrowser {
-  _FakeBrowser({this.ticketToReturn, this.htmlToReturn});
+  _FakeBrowser({this.ticketToReturn, this.configJsonToReturn});
 
   final List<String> loads = <String>[];
   String? ticketToReturn;
-  String? htmlToReturn;
+  String? configJsonToReturn;
   var failLoad = false;
-  var htmlReads = 0;
+  var configReads = 0;
 
   Future<void> load(String url) async {
     loads.add(url);
@@ -23,25 +23,25 @@ class _FakeBrowser {
 
   Future<String?> readTicket() async => ticketToReturn;
 
-  Future<String?> readHtml() async {
-    htmlReads++;
-    return htmlToReturn;
+  Future<String?> readLoaderConfig() async {
+    configReads++;
+    return configJsonToReturn;
   }
 }
 
 DlhdBrowserSession _session(
   _FakeBrowser browser, {
   Duration warmUpTimeout = const Duration(seconds: 2),
-  Duration embedHtmlTimeout = const Duration(seconds: 2),
+  Duration embedConfigTimeout = const Duration(seconds: 2),
 }) =>
     DlhdBrowserSession(
       load: browser.load,
       readTicket: browser.readTicket,
-      readHtml: browser.readHtml,
+      readLoaderConfig: browser.readLoaderConfig,
       warmUpTimeout: warmUpTimeout,
       pollInterval: const Duration(milliseconds: 20),
-      embedHtmlTimeout: embedHtmlTimeout,
-      embedHtmlPollInterval: const Duration(milliseconds: 20),
+      embedConfigTimeout: embedConfigTimeout,
+      embedConfigPollInterval: const Duration(milliseconds: 20),
     );
 
 void main() {
@@ -340,131 +340,192 @@ void main() {
       );
     });
 
-    test('readEmbedHtml returns real-page HTML once the constants are there',
+    test('readLoaderConfig returns the constants once the page has them',
         () async {
-      // Beta102: the fixture is the live embed page's shape — loader
-      // constants only, no LiveLoader div anywhere, no playlist-token
-      // literal. That is what the real page carries, and it must resolve.
-      const html = _realEmbedHtml;
+      // Beta103: the fixture is what the bridge returns — the three
+      // constants as a ~150-byte JSON. No outerHTML anywhere: the page's
+      // ~658 KB document is never read, so the constants' position at
+      // its very tail cannot cut them off.
       final browser = _FakeBrowser(
         ticketToReturn: _ticketWithEpoch(
           DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
               1000,
         ),
-        htmlToReturn: html,
+        configJsonToReturn: _realLoaderConfigJson,
       );
       final session = _session(browser);
       addTearDown(session.dispose);
 
       expect(await session.warmUp('https://embed.test/a'), isTrue);
-      expect(await session.readEmbedHtml('https://embed.test/a'), html);
+      final read = await session.readLoaderConfig('https://embed.test/a');
+      expect(read.config, isNotNull);
+      expect(read.config!.source.toString(),
+          'https://edge.test/premium61/index.m3u8');
+      expect(read.config!.edge.toString(), 'https://edge.test');
+      expect(read.config!.channel, 'premium61');
+      expect(read.sawInvalidConfig, isFalse);
       // Already on this embed: no second page load.
       expect(browser.loads, ['https://embed.test/a']);
-      expect(browser.htmlReads, 1,
-          reason: 'the constants are in the static HTML, so the first '
-              'read after load already carries them');
+      expect(browser.configReads, 1,
+          reason: 'the constants are in the page\'s static script block, '
+              'so the first read after load already carries them');
     });
 
     test(
-        'readEmbedHtml loads the requested embed when the browser shows another channel',
+        'readLoaderConfig loads the requested embed when the browser shows another channel',
         () async {
-      const html = _realEmbedHtml;
       final browser = _FakeBrowser(
         ticketToReturn: _ticketWithEpoch(
           DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
               1000,
         ),
-        htmlToReturn: html,
+        configJsonToReturn: _realLoaderConfigJson,
       );
       final session = _session(browser);
       addTearDown(session.dispose);
 
       expect(await session.warmUp('https://embed.test/a'), isTrue);
       // A warm ticket does not reload the page, so the browser is still
-      // on channel a's embed — reading channel b's HTML must load b
+      // on channel a's embed — reading channel b's config must load b
       // first, or the loader constants would name the wrong channel.
-      expect(await session.readEmbedHtml('https://embed.test/b'), html);
+      final read = await session.readLoaderConfig('https://embed.test/b');
+      expect(read.config, isNotNull);
       expect(
         browser.loads,
         ['https://embed.test/a', 'https://embed.test/b'],
       );
     });
 
-    test('readEmbedHtml returns null when the HTML never carries constants',
+    test('readLoaderConfig returns null when the constants never appear',
         () async {
       final browser = _FakeBrowser(
         ticketToReturn: _ticketWithEpoch(
           DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
               1000,
         ),
-        // A page with no loader constants at all.
-        htmlToReturn: '<html><body>hello, nothing to load here</body></html>',
+        // The page has not run its script block yet: the bridge returns
+        // nothing on every read.
+        configJsonToReturn: null,
       );
       final session = _session(
         browser,
-        embedHtmlTimeout: const Duration(milliseconds: 100),
+        embedConfigTimeout: const Duration(milliseconds: 100),
       );
       addTearDown(session.dispose);
 
       expect(await session.warmUp('https://embed.test/a'), isTrue);
-      expect(await session.readEmbedHtml('https://embed.test/a'), isNull);
-      expect(browser.htmlReads, greaterThan(1),
-          reason: 'the live DOM is polled until the constants appear');
+      final prints = await _capturePrints(() async {
+        final read =
+            await session.readLoaderConfig('https://embed.test/a');
+        expect(read.config, isNull);
+        expect(read.sawInvalidConfig, isFalse);
+      });
+      expect(browser.configReads, greaterThan(1),
+          reason: 'the bridge is polled until the constants appear');
+      // Beta103 logging gap: the timeout line must say what the reads
+      // returned, so the next log distinguishes "read returns null"
+      // from "page gave bad constants" without inference. The exact
+      // read count depends on timer scheduling, so assert the shape —
+      // every read null, none unusable, last length 0 — not the count.
+      expect(
+        prints.any((line) =>
+            RegExp(
+              r'\[LiveTV\] embed config read timed out: (\d+) reads, '
+              r'\1 null, 0 non-empty but unusable, last length 0',
+            ).hasMatch(line)),
+        isTrue,
+      );
     });
 
-    test('readEmbedHtml returns null with no browser attached', () async {
+    test('readLoaderConfig returns null with no browser attached', () async {
       final session = DlhdBrowserSession();
       addTearDown(session.dispose);
-      expect(await session.readEmbedHtml('https://embed.test/a'), isNull);
+      final read = await session.readLoaderConfig('https://embed.test/a');
+      expect(read.config, isNull);
+      expect(read.sawInvalidConfig, isFalse);
     });
 
-    test('readEmbedHtml does not accept a loader div without constants',
+    test(
+        'readLoaderConfig flags constants that fail validation instead of timing out',
         () async {
-      // Regression: beta99–101 gated on a `.LiveLoader` div. The div is
-      // not the gate any more — without the loader constants the HTML
-      // must not resolve, however the div looks.
-      const html =
-          '<html><body><div class="LiveLoader"></div></body></html>';
+      // The bridge returned the constants, but the edge is on another
+      // origin — that is a property of the page, not a "not yet loaded"
+      // to keep polling on. It must return at once as invalid.
       final browser = _FakeBrowser(
         ticketToReturn: _ticketWithEpoch(
           DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
               1000,
         ),
-        htmlToReturn: html,
+        configJsonToReturn:
+            '{"src":"https://edge.test/premium61/index.m3u8",'
+            '"edge":"https://other.test","channel":"premium61"}',
       );
       final session = _session(
         browser,
-        embedHtmlTimeout: const Duration(milliseconds: 100),
+        embedConfigTimeout: const Duration(seconds: 2),
       );
       addTearDown(session.dispose);
 
       expect(await session.warmUp('https://embed.test/a'), isTrue);
-      expect(await session.readEmbedHtml('https://embed.test/a'), isNull);
+      final read = await session.readLoaderConfig('https://embed.test/a');
+      expect(read.config, isNull);
+      expect(read.sawInvalidConfig, isTrue);
+      expect(browser.configReads, 1,
+          reason: 'an invalid config is final — polling cannot fix it');
     });
 
-    test('readEmbedHtml resolves constants even with a loader div present',
-        () async {
-      // The div is irrelevant either way: constants decide, so a page
-      // carrying both still resolves.
-      const html = '''
-<html><body><div class="LiveLoader"></div>
-<script>
-const SRC = "https://edge.test/premium61/index.m3u8";
-const EDGE = "https://edge.test";
-const CHANNEL = "premium61";
-</script></body></html>''';
+    test('readLoaderConfig returns null on malformed bridge JSON', () async {
+      // Transport noise, not a page answer: keep polling, then time out
+      // as "nothing usable" rather than flagging invalid constants.
       final browser = _FakeBrowser(
         ticketToReturn: _ticketWithEpoch(
           DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
               1000,
         ),
-        htmlToReturn: html,
+        configJsonToReturn: 'not json at all',
       );
-      final session = _session(browser);
+      final session = _session(
+        browser,
+        embedConfigTimeout: const Duration(milliseconds: 100),
+      );
       addTearDown(session.dispose);
 
       expect(await session.warmUp('https://embed.test/a'), isTrue);
-      expect(await session.readEmbedHtml('https://embed.test/a'), html);
+      final read = await session.readLoaderConfig('https://embed.test/a');
+      expect(read.config, isNull);
+      expect(read.sawInvalidConfig, isFalse);
+      expect(browser.configReads, greaterThan(1));
+    });
+
+    test('readLoaderConfig polls until the constants appear', () async {
+      // The page's script block runs a beat after the navigation: the
+      // first reads return nothing, then the constants land.
+      var reads = 0;
+      final browser = _FakeBrowser(
+        ticketToReturn: _ticketWithEpoch(
+          DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
+              1000,
+        ),
+      );
+      final session = DlhdBrowserSession(
+        load: browser.load,
+        readTicket: browser.readTicket,
+        readLoaderConfig: () async {
+          reads++;
+          return reads < 3 ? null : _realLoaderConfigJson;
+        },
+        warmUpTimeout: const Duration(seconds: 2),
+        pollInterval: const Duration(milliseconds: 20),
+        embedConfigTimeout: const Duration(seconds: 2),
+        embedConfigPollInterval: const Duration(milliseconds: 20),
+      );
+      addTearDown(session.dispose);
+
+      expect(await session.warmUp('https://embed.test/a'), isTrue);
+      final read = await session.readLoaderConfig('https://embed.test/a');
+      expect(read.config, isNotNull);
+      expect(read.config!.channel, 'premium61');
+      expect(reads, 3);
     });
   });
 
@@ -562,6 +623,66 @@ const CHANNEL = "premium61";
       );
     });
   });
+  group('parseDlhdLoaderConfigJson', () {
+    test('accepts the bridge JSON for the live page values', () {
+      final config = parseDlhdLoaderConfigJson(_realLoaderConfigJson);
+      expect(config, isNotNull);
+      expect(config!.source.toString(),
+          'https://edge.test/premium61/index.m3u8');
+      expect(config.edge.toString(), 'https://edge.test');
+      expect(config.channel, 'premium61');
+    });
+
+    test('rejects malformed JSON and non-object JSON', () {
+      expect(parseDlhdLoaderConfigJson('not json'), isNull);
+      expect(parseDlhdLoaderConfigJson(''), isNull);
+      expect(parseDlhdLoaderConfigJson('["a","b"]'), isNull);
+      expect(parseDlhdLoaderConfigJson('"just a string"'), isNull);
+    });
+
+    test('rejects a missing or non-string field', () {
+      expect(
+        parseDlhdLoaderConfigJson(
+          '{"edge":"https://edge.test","channel":"premium61"}',
+        ),
+        isNull,
+      );
+      expect(
+        parseDlhdLoaderConfigJson(
+          '{"src":"https://edge.test/premium61/index.m3u8",'
+          '"edge":"https://edge.test","channel":61}',
+        ),
+        isNull,
+      );
+    });
+
+    test('rejects values that fail the shared validation', () {
+      // Foreign-origin edge.
+      expect(
+        parseDlhdLoaderConfigJson(
+          '{"src":"https://edge.test/premium61/index.m3u8",'
+          '"edge":"https://other.test","channel":"premium61"}',
+        ),
+        isNull,
+      );
+      // Non-HTTP source.
+      expect(
+        parseDlhdLoaderConfigJson(
+          '{"src":"ftp://edge.test/premium61/index.m3u8",'
+          '"edge":"https://edge.test","channel":"premium61"}',
+        ),
+        isNull,
+      );
+      // Empty channel.
+      expect(
+        parseDlhdLoaderConfigJson(
+          '{"src":"https://edge.test/premium61/index.m3u8",'
+          '"edge":"https://edge.test","channel":""}',
+        ),
+        isNull,
+      );
+    });
+  });
 }
 
 /// The live embed page's shape, as fetched from the sandbox during the
@@ -578,6 +699,12 @@ const CHANNEL = "premium61";
 </script>
 </body></html>
 ''';
+
+/// What the bridge returns for the same page (beta103): the three
+/// constants as a ~150-byte JSON — the page's whole HTML is never read.
+const String _realLoaderConfigJson =
+    '{"src":"https://edge.test/premium61/index.m3u8",'
+    '"edge":"https://edge.test","channel":"premium61"}';
 
 /// Runs [body] with `print` captured, so journey-log lines can be asserted.
 Future<List<String>> _capturePrints(Future<void> Function() body) async {

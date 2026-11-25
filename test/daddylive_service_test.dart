@@ -612,16 +612,16 @@ void main() {
         () async {
       final requests = <http.Request>[];
       final ticketSource = _FakeTicketSource()
-        // Beta102: the fast path reads the embed HTML from the browser's
-        // live DOM and gates on the loader constants alone — the real
-        // embed page carries the constants and nothing else (no
+        // Beta103: the fast path reads the loader constants from the
+        // browser as a small JSON and validates them in the session —
+        // the real embed page carries the constants and nothing else (no
         // LiveLoader div, no playlist-token literal), and that must
         // resolve.
-        ..embedHtml = '''
+        ..loaderConfig = parseDlhdLoaderConfig('''
                 const SRC = "https://edge.test/premium267/index.m3u8";
                 const EDGE = "https://edge.test";
                 const CHANNEL = "premium267";
-              ''';
+              ''');
       final service = DaddyLiveService(
         baseUrl: 'https://metadata.example',
         client: MockClient((request) async {
@@ -695,8 +695,8 @@ void main() {
       expect(
         requests.any((request) => request.url.host == 'embed.test'),
         isFalse,
-        reason: 'the fast path must read the embed HTML from the browser, '
-            'not over plain HTTP',
+        reason: 'the fast path must read the loader config from the '
+            'browser, not over plain HTTP',
       );
       expect(
         requests.any((request) =>
@@ -748,11 +748,12 @@ void main() {
     });
 
     test(
-        'falls back to the HTTP walk when the browser has no embed HTML',
+        'falls back to the HTTP walk when the browser yields no loader config',
         () async {
-      // Beta102: warm-up succeeds but the browser never yields loader
-      // constants, so readEmbedHtml is null and the walk runs unchanged.
-      final ticketSource = _FakeTicketSource()..embedHtml = null;
+      // Beta103: warm-up succeeds but the browser never yields loader
+      // constants, so readLoaderConfig is null and the walk runs
+      // unchanged.
+      final ticketSource = _FakeTicketSource()..loaderConfig = null;
       final service = DaddyLiveService(
         baseUrl: 'https://metadata.example',
         client: MockClient((request) async {
@@ -800,7 +801,7 @@ void main() {
       expect(stream.url, 'https://cdn.test/one.m3u8');
       expect(
         journey.any((line) =>
-            line.contains('browser fast path exited: embed-html-timeout')),
+            line.contains('browser fast path exited: embed-config-timeout')),
         isTrue,
         reason: 'the journey log must name the fast-path outcome',
       );
@@ -810,13 +811,12 @@ void main() {
       );
     });
 
-    test('names no-loader-config when the embed HTML has no constants',
+    test('names no-loader-config when the bridge returns bad constants',
         () async {
-      // Beta102: the browser returns HTML, but without SRC/EDGE/CHANNEL
-      // there is no loader to build — the fast path names that instead
-      // of collapsing it into a timeout, then the walk runs.
-      final ticketSource = _FakeTicketSource()
-        ..embedHtml = '<html><body><div class="LiveLoader"></div></body></html>';
+      // Beta103: the browser returns constants, but they fail
+      // validation — the fast path names that instead of collapsing it
+      // into a timeout, then the walk runs.
+      final ticketSource = _FakeTicketSource()..invalidConfig = true;
       final service = DaddyLiveService(
         baseUrl: 'https://metadata.example',
         client: MockClient((request) async {
@@ -867,7 +867,7 @@ void main() {
             line.contains('browser fast path exited: no-loader-config')),
         isTrue,
         reason: 'the journey log must distinguish missing constants '
-            'from a timed-out HTML read',
+            'from a timed-out config read',
       );
     });
 
@@ -878,11 +878,11 @@ void main() {
       // it and serve a loopback URL — the ciphertext is the page's own
       // WebCrypto output for `segment.ts` at sequence 0.
       final ticketSource = _FakeTicketSource()
-        ..embedHtml = '''
+        ..loaderConfig = parseDlhdLoaderConfig('''
                 const SRC = "https://edge.test/premium267/index.m3u8";
                 const EDGE = "https://edge.test";
                 const CHANNEL = "premium267";
-              ''';
+              ''');
       final service = DaddyLiveService(
         baseUrl: 'https://metadata.example',
         client: MockClient((request) async {
@@ -1027,7 +1027,11 @@ class _FakeTicketSource implements DlhdTicketSource {
   /// The embed page's live DOM HTML the fake browser returns. Null means
   /// the browser has no embed HTML and the fast path must fall through to
   /// the HTTP walk.
-  String? embedHtml;
+  DlhdLoaderConfig? loaderConfig;
+
+  /// When true, the fake reports constants that failed validation, so
+  /// the service names `no-loader-config` instead of a timeout.
+  var invalidConfig = false;
 
   @override
   Future<bool> warmUp(String embedUrl) async {
@@ -1042,6 +1046,7 @@ class _FakeTicketSource implements DlhdTicketSource {
   void invalidateTicket() {}
 
   @override
-  Future<String?> readEmbedHtml(String embedUrl) async => embedHtml;
+  Future<DlhdLoaderConfigRead> readLoaderConfig(String embedUrl) async =>
+      (config: loaderConfig, sawInvalidConfig: invalidConfig);
 }
 

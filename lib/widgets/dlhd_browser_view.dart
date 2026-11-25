@@ -50,7 +50,7 @@ class _DlhdBrowserViewState extends State<DlhdBrowserView> {
     widget.session.attachBrowser(
       load: (url) => _controller.loadRequest(Uri.parse(url)),
       readTicket: _readTicket,
-      readHtml: _readEmbedHtml,
+      readLoaderConfig: _readLoaderConfig,
     );
   }
 
@@ -77,26 +77,42 @@ class _DlhdBrowserViewState extends State<DlhdBrowserView> {
     }
   }
 
-  /// The loaded embed page's live DOM HTML. Read from the browser — not
-  /// fetched over plain HTTP — because only the live DOM holds the
-  /// solved-challenge context the playback proxy needs: the pre-JavaScript
-  /// HTML a plain fetch returns carries the loader constants but never
-  /// the page's runtime state.
-  Future<String?> _readEmbedHtml() async {
+  /// The loaded embed page's loader constants (SRC/EDGE/CHANNEL), read
+  /// as a ~150-byte JSON. The constants are top-level `const` bindings
+  /// in the page's own script block, so they are read as bare identifiers
+  /// — `const` at the top level does not create `window` properties, so
+  /// `window.SRC` would be undefined. `typeof` guards keep an
+  /// unloaded page from throwing: the session polls until the script has
+  /// run and all three are strings.
+  ///
+  /// Beta103: never `document.documentElement.outerHTML`. The constants
+  /// sit in the last ~1,050 bytes of a ~658 KB document, and the giant
+  /// outerHTML return never came back usable across the JS-evaluation
+  /// bridge (beta102: 5/5 `embed-html-timeout`). The ticket read on the
+  /// same controller returns ~30 characters and works — small values are
+  /// what the bridge is good at, and his bridge reads these same three
+  /// constants rather than the whole page.
+  Future<String?> _readLoaderConfig() async {
     try {
       final result = await _controller.runJavaScriptReturningResult(
-        'document.documentElement.outerHTML',
+        '(function(){try{'
+        'if(typeof SRC!=="string"||typeof EDGE!=="string"'
+        '||typeof CHANNEL!=="string")return "";'
+        'return JSON.stringify({src:SRC,edge:EDGE,channel:CHANNEL});'
+        '}catch(e){return "";}})()',
       );
       if (result is! String || result.isEmpty) return null;
+      var payload = result;
       // Current webview_flutter returns a JS string raw; tolerate a
       // JSON-quoted payload from older versions.
-      if (result.length >= 2 && result.startsWith('"')) {
+      if (payload.length >= 2 && payload.startsWith('"')) {
         try {
-          final decoded = jsonDecode(result);
-          if (decoded is String && decoded.isNotEmpty) return decoded;
+          final decoded = jsonDecode(payload);
+          if (decoded is String && decoded.isNotEmpty) payload = decoded;
         } catch (_) {}
       }
-      return result;
+      if (payload.isEmpty) return null;
+      return payload;
     } catch (_) {
       return null;
     }

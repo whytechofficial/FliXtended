@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
@@ -14,13 +15,33 @@ typedef DlhdBrowserLoad = Future<void> Function(String url);
 /// their WebView.
 typedef DlhdBrowserReadTicket = Future<String?> Function();
 
-/// Reads the loaded embed page's live DOM HTML (`outerHTML`) from the
-/// browser, or null when the browser is not on an embed page. The
-/// plain-HTTP fetch of the same URL returns pre-JavaScript HTML — it
-/// carries the loader constants but never the page's runtime state — so
-/// only the browser's DOM can feed `DlhdPlaybackProxy.fromEmbed` with
-/// the solved-challenge context. Injected like the ticket reader.
-typedef DlhdBrowserReadHtml = Future<String?> Function();
+/// Reads the DLHD embed page's loader constants (SRC/EDGE/CHANNEL) from
+/// the loaded embed page, as a small JSON object
+/// `{"src": ..., "edge": ..., "channel": ...}`, or null when the page has
+/// not loaded them yet. Injected so tests can stand in a fake browser;
+/// the Live TV screens wire it to their WebView.
+///
+/// Beta103: the read is a ~150-byte JSON, never the page's ~658 KB
+/// `outerHTML`. The constants sit in the last ~1,050 bytes of that
+/// document (offsets 99.8–99.9%), and the giant outerHTML return never
+/// came back usable across the JS-evaluation bridge — beta102 polled it
+/// for its full 10 s on every channel and the fast path died
+/// `embed-html-timeout` 5/5 without ever reaching the token step. His
+/// bridge reads the same three constants from the page (never a giant
+/// outerHTML read); this mirrors that.
+typedef DlhdBrowserReadLoaderConfig = Future<String?> Function();
+
+/// What [DlhdTicketSource.readLoaderConfig] found in the browser: the
+/// validated loader config, or null when the page never yielded one.
+/// [sawInvalidConfig] is true when the bridge did return the constants
+/// but they failed validation (wrong origin, non-HTTP source, empty
+/// channel) — the caller names that `no-loader-config` instead of a
+/// timeout, so the next log distinguishes "page gave bad constants"
+/// from "page gave nothing".
+typedef DlhdLoaderConfigRead = ({
+  DlhdLoaderConfig? config,
+  bool sawInvalidConfig,
+});
 
 /// The loader configuration the DLHD embed page carries in its own HTML:
 /// the playlist source, the edge origin, and the channel slug. The page's
@@ -44,16 +65,50 @@ class DlhdLoaderConfig {
 }
 
 /// Parses the loader configuration out of embed HTML, or null when the
-/// constants are absent or invalid. Shared by the browser session (which
-/// polls the live DOM until the constants are there) and the playback
-/// proxy (which builds the loader from them).
+/// constants are absent or invalid. Shared by the playback proxy (which
+/// builds the loader from HTML fetched over plain HTTP on the fallback
+/// path) and the tests.
 DlhdLoaderConfig? parseDlhdLoaderConfig(String html) {
   String? constant(String name) => RegExp(
         'const\\s+$name\\s*=\\s*[\'"]([^\'"]+)[\'"]',
       ).firstMatch(html)?.group(1);
-  final source = Uri.tryParse(constant('SRC') ?? '');
-  final edge = Uri.tryParse(constant('EDGE') ?? '');
-  final channel = constant('CHANNEL');
+  return _validateLoaderConfig(
+    constant('SRC'),
+    constant('EDGE'),
+    constant('CHANNEL'),
+  );
+}
+
+/// Parses the loader configuration out of the bridge's small JSON
+/// (`{"src": ..., "edge": ..., "channel": ...}`), or null when the JSON
+/// is malformed or the values fail the same validation as the HTML
+/// constants. Shared by the browser session (which polls the live page
+/// for the constants) and the tests.
+DlhdLoaderConfig? parseDlhdLoaderConfigJson(String json) {
+  try {
+    final decoded = jsonDecode(json);
+    if (decoded is! Map<String, dynamic>) return null;
+    final source = decoded['src'];
+    final edge = decoded['edge'];
+    final channel = decoded['channel'];
+    if (source is! String || edge is! String || channel is! String) {
+      return null;
+    }
+    return _validateLoaderConfig(source, edge, channel);
+  } catch (_) {
+    return null;
+  }
+}
+
+/// The shared loader-config rules: an http(s) source and edge on the
+/// same origin, and a non-empty channel slug.
+DlhdLoaderConfig? _validateLoaderConfig(
+  String? sourceValue,
+  String? edgeValue,
+  String? channel,
+) {
+  final source = Uri.tryParse(sourceValue ?? '');
+  final edge = Uri.tryParse(edgeValue ?? '');
   if (source == null ||
       !source.hasAuthority ||
       !const ['http', 'https'].contains(source.scheme) ||
@@ -157,23 +212,27 @@ abstract interface class DlhdTicketSource {
   /// one. The token 403 path calls this before retrying.
   void invalidateTicket();
 
-  /// The live DOM HTML of [embedUrl]'s embed page, read from the attached
-  /// browser. Null when no browser is attached, the page never yields
-  /// loader constants, or the read fails — the caller then falls back to
-  /// the HTTP watch-page walk. The embed page is loaded first when the
-  /// browser is showing another channel's embed (a warm ticket alone does
-  /// not reload it), so the returned HTML always belongs to [embedUrl].
-  Future<String?> readEmbedHtml(String embedUrl);
+  /// The embed page's loader constants (SRC/EDGE/CHANNEL), read from
+  /// the attached browser as a small JSON. The config is null when no
+  /// browser is attached, the page never yields usable constants, or
+  /// the read fails — the caller then falls back to the HTTP watch-page
+  /// walk. [DlhdLoaderConfigRead.sawInvalidConfig] is true when the
+  /// bridge did return constants but they failed validation, so the
+  /// caller can name that instead of a timeout. The embed page is
+  /// loaded first when the browser is showing another channel's embed
+  /// (a warm ticket alone does not reload it), so the returned config
+  /// always belongs to [embedUrl].
+  Future<DlhdLoaderConfigRead> readLoaderConfig(String embedUrl);
 }
 
 /// The headless-browser half of the DLHD resolve path.
 ///
 /// One browser session per Live TV visit: it loads an embed page once, lets
 /// the page solve its own challenge, and caches the resulting ticket for
-/// every channel after that. The ticket itself is the only thing the
-/// browser produces — the playlist token and the playlist are still
-/// fetched from Dart (see [DlhdPlaybackProxy]), on the same device IP the
-/// ticket was issued for.
+/// every channel after that. The ticket and the loader constants are the
+/// only things the browser produces — the playlist token and the playlist
+/// are still fetched from Dart (see [DlhdPlaybackProxy]), on the same
+/// device IP the ticket was issued for.
 ///
 /// The browser engine is injected ([DlhdBrowserLoad]/[DlhdBrowserReadTicket])
 /// so tests can stand in a fake browser; the Live TV screens attach their
@@ -187,16 +246,16 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
   DlhdBrowserSession({
     DlhdBrowserLoad? load,
     DlhdBrowserReadTicket? readTicket,
-    DlhdBrowserReadHtml? readHtml,
+    DlhdBrowserReadLoaderConfig? readLoaderConfig,
     bool Function()? isCancelled,
     this.warmUpTimeout = const Duration(seconds: 30),
     this.pollInterval = const Duration(seconds: 1),
-    this.embedHtmlTimeout = const Duration(seconds: 10),
-    this.embedHtmlPollInterval = const Duration(milliseconds: 500),
+    this.embedConfigTimeout = const Duration(seconds: 10),
+    this.embedConfigPollInterval = const Duration(milliseconds: 500),
     DateTime Function()? now,
   })  : _load = load,
         _readTicket = readTicket,
-        _readHtml = readHtml,
+        _readLoaderConfig = readLoaderConfig,
         _isCancelled = isCancelled,
         _now = now ?? DateTime.now;
 
@@ -206,18 +265,18 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
   final Duration warmUpTimeout;
   final Duration pollInterval;
 
-  /// How long [readEmbedHtml] waits for the embed page's loader constants
-  /// to appear in the live DOM, and how often it re-reads the DOM while
-  /// waiting. Bounded well inside the fast path's 30s cap.
-  final Duration embedHtmlTimeout;
-  final Duration embedHtmlPollInterval;
+  /// How long [readLoaderConfig] waits for the embed page's loader
+  /// constants to appear, and how often it re-reads them while waiting.
+  /// Bounded well inside the fast path's 30s cap.
+  final Duration embedConfigTimeout;
+  final Duration embedConfigPollInterval;
 
   /// The clock, injectable so tests can move time without waiting for it.
   final DateTime Function() _now;
 
   DlhdBrowserLoad? _load;
   DlhdBrowserReadTicket? _readTicket;
-  DlhdBrowserReadHtml? _readHtml;
+  DlhdBrowserReadLoaderConfig? _readLoaderConfig;
   final bool Function()? _isCancelled;
 
   DlhdTicket? _ticket;
@@ -231,7 +290,7 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
 
   /// The embed URL the browser last loaded. A warm ticket does not reload
   /// the page, so the browser can be showing another channel's embed —
-  /// [readEmbedHtml] loads the requested one first when this differs.
+  /// [readLoaderConfig] loads the requested one first when this differs.
   String? _loadedUrl;
   Future<bool>? _warmUpFlight;
   DateTime? _lastActivity;
@@ -246,11 +305,11 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
   void attachBrowser({
     required DlhdBrowserLoad load,
     required DlhdBrowserReadTicket readTicket,
-    DlhdBrowserReadHtml? readHtml,
+    DlhdBrowserReadLoaderConfig? readLoaderConfig,
   }) {
     _load = load;
     _readTicket = readTicket;
-    _readHtml = readHtml;
+    _readLoaderConfig = readLoaderConfig;
   }
 
   /// Records a ticket the page's own bridge reported (via the WebView's
@@ -356,11 +415,12 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
   }
 
   @override
-  Future<String?> readEmbedHtml(String embedUrl) async {
-    if (_disposed) return null;
+  Future<DlhdLoaderConfigRead> readLoaderConfig(String embedUrl) async {
+    const noConfig = (config: null, sawInvalidConfig: false);
+    if (_disposed) return noConfig;
     final load = _load;
-    final readHtml = _readHtml;
-    if (load == null || readHtml == null) return null;
+    final readConfig = _readLoaderConfig;
+    if (load == null || readConfig == null) return noConfig;
     if (_loadedUrl != embedUrl) {
       // A warm ticket does not reload the page, so the browser may still
       // be showing another channel's embed — its loader constants would
@@ -369,33 +429,76 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
       try {
         await load(embedUrl);
       } catch (_) {
-        return null;
+        return noConfig;
       }
     }
     // The loader constants are in the page's static HTML, so they are
-    // there as soon as the page has loaded — poll the live DOM until
-    // they appear, so a read straight after the navigation does not
-    // return pre-load HTML. Null when they never appear: the resolve
-    // falls back to the HTTP walk.
+    // there as soon as the page has loaded — poll the bridge's small
+    // JSON read until they appear, so a read straight after the
+    // navigation does not return pre-load emptiness. A config the bridge
+    // returned but validation rejected is final (the page's script block
+    // sets all three constants at once — they cannot become valid on a
+    // later read), so it returns at once as `sawInvalidConfig` instead
+    // of burning the whole timeout.
     //
-    // Beta102: the wait is for the constants (SRC/EDGE/CHANNEL), never
-    // for a `.LiveLoader` div. That name is the page's JavaScript
-    // playlist loader class, not a DOM element — beta99–101 polled the
-    // live DOM for a div the page never renders, so the fast path gave
-    // up on every channel.
-    final deadline = _now().add(embedHtmlTimeout);
+    // Beta103: the read is a ~150-byte JSON of the three constants,
+    // never `document.documentElement.outerHTML`. The constants sit in
+    // the last ~1,050 bytes of a ~658 KB document, and the giant
+    // outerHTML return never came back usable across the JS-evaluation
+    // bridge — beta102 polled it for its full 10 s on every channel.
+    final deadline = _now().add(embedConfigTimeout);
+    var reads = 0;
+    var nullReads = 0;
+    var badReads = 0;
+    var lastLength = 0;
     while (_now().isBefore(deadline)) {
-      if (_disposed || (_isCancelled?.call() ?? false)) return null;
-      String? html;
+      if (_disposed || (_isCancelled?.call() ?? false)) return noConfig;
+      String? raw;
       try {
-        html = await readHtml();
+        raw = await readConfig();
       } catch (_) {
-        html = null;
+        raw = null;
       }
-      if (html != null && dlhdEmbedHtmlHasLoaderConfig(html)) return html;
-      await Future.delayed(embedHtmlPollInterval);
+      reads++;
+      if (raw == null || raw.isEmpty) {
+        nullReads++;
+      } else {
+        lastLength = raw.length;
+        final config = parseDlhdLoaderConfigJson(raw);
+        if (config != null) {
+          return (config: config, sawInvalidConfig: false);
+        }
+        // The bridge only ever returns the three constants as strings
+        // (or nothing) — a decodable JSON object here means the page
+        // gave constants that fail validation. That is final, not a
+        // "not yet loaded" to keep polling on.
+        if (_looksLikeLoaderConfigJson(raw)) {
+          return (config: null, sawInvalidConfig: true);
+        }
+        badReads++;
+      }
+      await Future.delayed(embedConfigPollInterval);
     }
-    return null;
+    // Logging gap closed (beta103): the beta102 log could not say
+    // whether the read returned null, a truncated string, or HTML
+    // without constants. Record the shape of what came back — counts
+    // and the last length, never the content (it carries upstream URLs).
+    logLiveTvJourney(
+      'embed config read timed out: $reads reads, $nullReads null, '
+      '$badReads non-empty but unusable, last length $lastLength',
+    );
+    return noConfig;
+  }
+
+  /// True when [raw] decodes to a JSON object — i.e. the bridge returned
+  /// a loader-config-shaped answer (as opposed to transport noise), so a
+  /// validation failure in it is a property of the page, not of the read.
+  static bool _looksLikeLoaderConfigJson(String raw) {
+    try {
+      return jsonDecode(raw) is Map<String, dynamic>;
+    } catch (_) {
+      return false;
+    }
   }
 
   void _startIdleTimer() {

@@ -459,29 +459,34 @@ class DaddyLiveService implements LiveTvService {
     if (!await ticketSource.warmUp(embedUrl)) {
       return (stream: null, outcome: 'warmup-false', failure: null);
     }
-    // Beta102: the embed HTML comes from the attached WebView, whose live
-    // DOM holds the solved-challenge context. The gate is the loader
-    // configuration (SRC/EDGE/CHANNEL) in that HTML — the page's own
-    // loader reads exactly those constants plus the ticket. There is no
-    // `.LiveLoader` div to wait for: that name is the page's JavaScript
-    // playlist loader class, not a DOM element, and beta99–101 polled
-    // for a div the page never renders.
-    final html = await ticketSource.readEmbedHtml(embedUrl);
-    if (html == null) {
-      return (stream: null, outcome: 'embed-html-timeout', failure: null);
+    // Beta103: the embed page's loader constants come from the attached
+    // WebView as a small JSON (SRC/EDGE/CHANNEL read directly in JS) —
+    // never as the page's ~658 KB `outerHTML`, whose return never came
+    // back usable across the JS-evaluation bridge (beta102: 5/5
+    // `embed-html-timeout`). The gate is the loader configuration: the
+    // page's own loader reads exactly those constants plus the ticket.
+    // There is no `.LiveLoader` div to wait for: that name is the page's
+    // JavaScript playlist loader class, not a DOM element, and beta99–101
+    // polled for a div the page never renders.
+    final read = await ticketSource.readLoaderConfig(embedUrl);
+    final config = read.config;
+    if (config == null) {
+      return (
+        stream: null,
+        outcome: read.sawInvalidConfig
+            ? 'no-loader-config'
+            : 'embed-config-timeout',
+        failure: null,
+      );
     }
     if (_closed) return (stream: null, outcome: 'cancelled', failure: null);
     final headers = _headersForEmbed(embedUrl, const <String, String>{});
-    final loader = DlhdPlaybackProxy.fromEmbed(
-      html,
+    final loader = DlhdPlaybackProxy.fromConfig(
+      config,
       headers: headers,
       client: _client,
       ticketSource: ticketSource,
     );
-    if (loader == null) {
-      return (stream: null, outcome: 'no-loader-config', failure: null);
-    }
-    if (_closed) return (stream: null, outcome: 'cancelled', failure: null);
     final pending = _loaderUrlsByEmbed.putIfAbsent(embedUrl, () {
       _loaderProxies.add(loader);
       return loader.start();

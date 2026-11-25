@@ -104,8 +104,28 @@ class DlhdPlaybackProxy {
     // the page ticket — there is no `.LiveLoader` div in the DOM and no
     // `/api/playlist-token?slug=` literal in the HTML, so both beta100/101
     // gates could never match and the fast path gave up on every channel.
+    // This HTML entry point stays for the fallback path, which fetches the
+    // embed page over plain HTTP (a 658 KB body is no problem for Dart).
     final config = parseDlhdLoaderConfig(html);
     if (config == null) return null;
+    return fromConfig(
+      config,
+      headers: headers,
+      client: client,
+      ticketSource: ticketSource,
+    );
+  }
+
+  /// Builds the loader from an already-validated loader configuration —
+  /// the entry point for the browser fast path, whose bridge reads the
+  /// three constants as a small JSON instead of the page's whole HTML
+  /// (beta103: the ~658 KB `outerHTML` return never came back usable).
+  static DlhdPlaybackProxy fromConfig(
+    DlhdLoaderConfig config, {
+    required Map<String, String> headers,
+    required http.Client client,
+    DlhdTicketSource? ticketSource,
+  }) {
     return DlhdPlaybackProxy._(
       source: config.source,
       channel: config.channel,

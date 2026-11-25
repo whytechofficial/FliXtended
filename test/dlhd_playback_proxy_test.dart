@@ -394,6 +394,54 @@ const CHANNEL = "";
     });
   });
 
+  group('fromConfig loader config', () {
+    test('builds a loader from an already-validated config', () {
+      // Beta103: the browser fast path reads the three constants as a
+      // small JSON and validates them in the session — the proxy takes
+      // the validated config directly, with no HTML involved.
+      final config = parseDlhdLoaderConfigJson(
+        '{"src":"https://edge.test/premium110/index.m3u8",'
+        '"edge":"https://edge.test","channel":"premium110"}',
+      )!;
+      final client = http.Client();
+      addTearDown(client.close);
+      final proxy = DlhdPlaybackProxy.fromConfig(
+        config,
+        headers: {},
+        client: client,
+      );
+      addTearDown(proxy.close);
+      expect(proxy.source.toString(),
+          'https://edge.test/premium110/index.m3u8');
+      expect(proxy.channel, 'premium110');
+    });
+
+    test('fromEmbed and fromConfig build the same loader', () {
+      const html = '''
+const SRC = "https://edge.test/premium110/index.m3u8";
+const EDGE = "https://edge.test";
+const CHANNEL = "premium110";
+''';
+      final config = parseDlhdLoaderConfig(html)!;
+      final client = http.Client();
+      addTearDown(client.close);
+      final fromHtml = DlhdPlaybackProxy.fromEmbed(
+        html,
+        headers: {},
+        client: client,
+      )!;
+      addTearDown(fromHtml.close);
+      final fromJson = DlhdPlaybackProxy.fromConfig(
+        config,
+        headers: {},
+        client: client,
+      );
+      addTearDown(fromJson.close);
+      expect(fromJson.source, fromHtml.source);
+      expect(fromJson.channel, fromHtml.channel);
+    });
+  });
+
   group('sealed playlists', () {
     // Ciphertext generated with the page's own algorithm (WebCrypto
     // AES-CTR, counter = media sequence in the low 64 bits, length 64)
@@ -632,5 +680,6 @@ class _FakeTicketSource implements DlhdTicketSource {
   void invalidateTicket() {}
 
   @override
-  Future<String?> readEmbedHtml(String embedUrl) async => null;
+  Future<DlhdLoaderConfigRead> readLoaderConfig(String embedUrl) async =>
+      (config: null, sawInvalidConfig: false);
 }
