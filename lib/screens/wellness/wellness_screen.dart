@@ -962,7 +962,9 @@ class _RecapStyleChip extends StatelessWidget {
       borderRadius: BorderRadius.circular(8),
       blur: false,
       tint: selected ? LiquidGlass.accentOf(context).withValues(alpha: 0.22) : null,
-      borderColor: selected ? LiquidGlass.accentOf(context).withValues(alpha: 0.5) : null,
+      // Beta96: a selected chip is a soft tint capsule — the border
+      // stays the faint neutral hairline, never a stronger accent
+      // stroke.
       child: Material(
         color: Colors.transparent,
         borderRadius: BorderRadius.circular(8),

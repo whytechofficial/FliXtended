@@ -14,13 +14,20 @@ import '../provider/settings_provider.dart';
 /// Liquid glass: the redesign's chrome, everywhere on the phone.
 ///
 /// A dark translucent panel that blurs what scrolls behind it, with a
-/// soft glow hugging its border and a thin accent hairline — the
-/// look of the approved mockups (charcoal + gold). Beta85 put it only on
-/// the floating pill chrome (search bar, bottom nav) and bottom sheets;
-/// beta86 extends the same panel to chips, cards, buttons, dialogs and
-/// the profile avatar, so the whole mobile UI reads as one glass surface.
-/// Posters and artwork stay untouched: glass is the chrome around them,
-/// never a filter over the art itself.
+/// faint neutral hairline and a soft drop shadow — the look of the
+/// approved mockups (charcoal + gold), retuned in beta96 to the
+/// Instagram/Telegram model: the glass look comes 100% from the
+/// translucent fill + the backdrop blur of the content behind, never
+/// from a painted highlight. Beta95's soft border glow read on-device
+/// as a bright RING around every surface — Aadil: "it made everything
+/// worse" — so the glow is deleted entirely in beta96,
+/// and so is every earlier painted highlight: beta94's crisp top light
+/// (the line he circled in red), beta93's 2 dp strip inside the card,
+/// beta90/92's 18 dp wash. There is no glare, no reflection, no ring,
+/// no top light, no strip and no wash anywhere: the border is one plain
+/// uniform hairline on all four sides, and the edge is defined only by
+/// the fill difference, the faint hairline and the shadow. Selected
+/// states are soft translucent-fill capsules, never strokes.
 ///
 /// Phones that ask for less motion get a solid panel instead of a blur,
 /// the same rule the old bottom bar used. Dense scrolling lists use the
@@ -30,8 +37,8 @@ import '../provider/settings_provider.dart';
 /// Beta91 item 6: the blur is LIGHT by standard (see [lightBlurSigma] —
 /// anything stronger is clamped to it), and the user can turn the blur
 /// off entirely from Settings ("Glassmorphism", on by default). With the
-/// toggle off every glass surface keeps its exact shape, tint, border,
-/// gloss and shadow and renders as a solid panel instead — no
+/// toggle off every glass surface keeps its exact shape, tint, border
+/// and shadow and renders as a solid panel instead — no
 /// [BackdropFilter] anywhere, so no glass is left behind.
 class LiquidGlass extends StatelessWidget {
   const LiquidGlass({
@@ -39,7 +46,6 @@ class LiquidGlass extends StatelessWidget {
     this.borderRadius,
     this.blurSigma = 8,
     this.blur = true,
-    this.gloss = true,
     this.snowCap = false,
     this.tint,
     this.borderColor,
@@ -69,30 +75,16 @@ class LiquidGlass extends StatelessWidget {
   /// frames on scroll. The panel still reads as glass.
   final bool blur;
 
-  /// False drops the border glow: the glare is a SOFT reflection that
-  /// hugs the whole border (beta95) — a blurred sheen centred on the
-  /// border line, fading out with no hard edge, so it never resolves
-  /// into a line. It is the same on all four sides, so the top edge
-  /// looks exactly like the others: one uniform hairline border, the
-  /// glow on it, nothing brighter or different at the top. Beta94's
-  /// [TopBorderLightPainter] stroked a crisp 1 dp line along the top
-  /// edge — that IS the line Aadil circled in red, so it is deleted,
-  /// not moved. Before that, beta93's 2 dp strip sat inside the card
-  /// and beta90/92's 18 dp wash read as a band inside the card; all
-  /// three are gone. The glare is what makes the surface read as
-  /// glass; the line is what ruins it. No card opts out.
-  final bool gloss;
-
   /// True lets Christmas snow settle on this surface's top edge (beta93
-  /// item 4): a static wavy drift, drawn instead of the gloss highlight
-  /// while snow is active. Opt-in per surface — the nav pill, hero and
+  /// item 4): a static wavy drift, drawn on the top edge while snow is
+  /// active. Opt-in per surface — the nav pill, hero and
   /// details buttons, and large hero cards — never on chips, circles,
   /// dense list cards, sheets or dialogs. Gated on the seasonal snow
   /// state, not on the glass toggle, so caps still show on the solid
   /// panel with glass off; hidden under reduced motion like the overlay.
   final bool snowCap;
 
-  /// A wash over the fill, under the gloss: a gold tint marks a selected
+  /// A wash over the fill, under the content: a gold tint marks a selected
   /// chip or a primary button, a white wash a primary button on artwork.
   final Color? tint;
 
@@ -146,29 +138,24 @@ class LiquidGlass extends StatelessWidget {
     // Solid whenever there is no blur: reduced motion, or the toggle
     // off. The solid fill is the opaque panel (never translucent), so
     // an off-toggle surface reads as a solid card, not a see-through
-    // one — shapes, tint, border, gloss and shadow are untouched.
+    // one — shapes, tint, border and shadow are untouched.
     final solid = reduceMotion || !glassEnabled;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    // Beta95: the glare is a soft glow hugging the whole border. It is
-    // painted by [BorderGlowPainter]: a blurred stroke around the full
-    // rounded rect, centred on the border's centreline, so the top edge
-    // is identical to the other three — one uniform hairline border,
-    // the glow on it, nothing brighter at the top. The blur is the
-    // whole point: a crisp stroke, however placed, reads as a line
-    // (beta94's top light was exactly that, and Aadil circled it), so
-    // the glow's edge fades out smoothly and it never resolves into a
-    // line. When the gloss is off, under reduced motion, or replaced by
-    // a snow cap, there is no glow at all.
+    // Beta96: the hairline is faint and NEUTRAL — white at 0.14 in
+    // dark mode, onSurface at 0.14 in light mode — so the edge is
+    // defined only by the fill difference and the barely-visible line,
+    // exactly like Instagram's floating nav pill. It used to be the
+    // accent at 0.28 in dark mode (beta90 item 5, M3 monochrome); the
+    // accent now lives only in selected-state fills and text, never in
+    // the border. The solid panel gets a touch more (0.18) so the edge
+    // still reads on the opaque fill.
     final hairlineColor = borderColor ??
         (dark
-            ? accentOf(context).withValues(alpha: solid ? 0.35 : 0.28)
+            ? Colors.white.withValues(alpha: solid ? 0.18 : 0.14)
             : Theme.of(context)
                 .colorScheme
                 .onSurface
                 .withValues(alpha: 0.14));
-    final showBorderGlow = gloss && !reduceMotion && !showCap;
-    final borderGlowColor =
-        Colors.white.withValues(alpha: dark ? 0.35 : 0.42);
     final radius = borderRadius ?? BorderRadius.circular(999);
     final tint = this.tint;
     // The light-blur standard: anything above it is clamped, so the
@@ -191,15 +178,15 @@ class LiquidGlass extends StatelessWidget {
                 ? const Color(0xFF1B1C1E).withValues(alpha: 0.62)
                 : Colors.white.withValues(alpha: 0.55),
         border: Border.all(
-          // Beta90 item 5: the default dark hairline used to be the
-          // hardcoded brand gold, so with M3 monochrome on the
-          // non-selected category pills (All / Movies / Series / Live
-          // TV / Categories) still carried a gold glow/border while
-          // every dynamic-colour surface had moved on. The hairline
-          // now comes from [accentOf]: gold in the brand theme (the
-          // dark brand primary IS 0xFFC5A577, so the brand look is
-          // pixel-identical), the dynamic colour when monochrome is
-          // on. Only the colour changes — frost, blur and border stay.
+          // Beta96: the default hairline is faint and neutral (see
+          // [hairlineColor] above) — the Instagram model: the edge is
+          // defined by the fill difference and a barely-visible line,
+          // never by a bright or accent stroke. It used to be the
+          // accent at 0.28 in dark mode (beta90 item 5, M3
+          // monochrome); the accent now lives only in selected-state
+          // fills and text. Callers that pass [borderColor] keep
+          // their own edge — primary actions and semantic markers
+          // (today, active) only.
           color: hairlineColor,
           width: borderWidth,
         ),
@@ -214,7 +201,7 @@ class LiquidGlass extends StatelessWidget {
       child: Stack(
         children: <Widget>[
           // A selected chip's gold wash, or a primary button's tint:
-          // over the fill, under the gloss and the content.
+          // over the fill, under the content.
           if (tint != null)
             Positioned.fill(
               child: ClipRRect(
@@ -223,8 +210,9 @@ class LiquidGlass extends StatelessWidget {
               ),
             ),
           // Beta93 item 4: on a capped surface the snow drift sits on
-          // the same top edge while snow is active — it replaces the
-          // border glow, so the two never double up.
+          // the top edge while snow is active. With beta95's border
+          // glow deleted (beta96), the cap is the only painted
+          // top-edge decoration, and only while snow is active.
           if (showCap)
             Positioned(
               left: 0,
@@ -239,108 +227,51 @@ class LiquidGlass extends StatelessWidget {
               ),
             ),
           child,
-          // Beta95: the border glow, painted on top of the content's
-          // edge — a blurred stroke around the full rounded rect,
-          // centred on the border's centreline. It hugs the border and
-          // fades out with no hard edge, so the top reads exactly like
-          // the other sides and there is no line anywhere.
-          if (showBorderGlow)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: CustomPaint(
-                  painter: BorderGlowPainter(
-                    radius: radius.resolve(Directionality.of(context)),
-                    color: borderGlowColor,
-                    borderWidth: borderWidth,
-                  ),
-                ),
-              ),
-            ),
         ],
       ),
     );
     // No blur when reduced motion asks for it, when the caller opted
     // out (dense lists), or when the user turned glassmorphism off —
     // the solid panel above is the whole surface then.
-    if (reduceMotion || !blur || !glassEnabled) {
+    // Beta96: no stacked blurs — if an ancestor glass surface is
+    // already filtering the backdrop, this one renders its translucent
+    // fill only: the outer blur already covers what is behind it, so
+    // a second filter would only cost GPU for nothing (a dialog's
+    // glass card + its glass pill buttons used to stack three
+    // BackdropFilters). The scope is provided only by a surface that
+    // actually filters, so a blur:false container never suppresses an
+    // inner surface's own blur.
+    if (reduceMotion || !blur || !glassEnabled || _GlassBlurScope.of(context)) {
       return ClipRRect(borderRadius: radius, child: panel);
     }
     return ClipRRect(
       borderRadius: radius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-        child: panel,
+      child: _GlassBlurScope(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+          child: panel,
+        ),
       ),
     );
   }
 }
 
-/// The border glow (beta95): a soft reflection hugging a glass
-/// surface's whole border — a blurred stroke around the full rounded
-/// rect, centred on the border's centreline, fading out with no hard
-/// edge. Public so widget tests can read back its [color], [width]
-/// and [blurSigma]. It is the glare Aadil asked back (the glass look),
-/// and it is deliberately NOT a crisp stroke: beta94's
-/// [TopBorderLightPainter] stroked a 1 dp line along the top edge and
-/// that line is exactly what he circled in red, so the hard stroke is
-/// deleted and the glow takes its place. Because the glow runs around
-/// the full perimeter, the top edge looks exactly like the other three
-/// sides — one uniform hairline border, the glow on it, nothing
-/// brighter or different at the top. Flutter cannot paint a
-/// non-uniform [Border] with a [BorderRadius] (it throws at paint
-/// time), which is why the glow is a painter rather than a brighter
-/// border side.
-class BorderGlowPainter extends CustomPainter {
-  const BorderGlowPainter({
-    required this.radius,
-    required this.color,
-    required this.borderWidth,
-  });
+/// Whether an ancestor glass surface is already blurring the backdrop
+/// (beta96, performance): nested glass never stacks [BackdropFilter]s.
+/// The outer blur already covers the backdrop, so an inner surface
+/// renders its translucent fill only — exactly like Instagram's
+/// selected capsule inside the nav pill, which is a translucent fill
+/// with no extra blur. The scope is provided only by a surface that
+/// actually applies a filter (see [LiquidGlass.build]), never by a
+/// solid or blur:false surface.
+class _GlassBlurScope extends InheritedWidget {
+  const _GlassBlurScope({required super.child});
 
-  /// The surface's corner radius, already resolved to a [BorderRadius]
-  /// in the build (the painter has no context to resolve a directional
-  /// radius with).
-  final BorderRadius radius;
-  final Color color;
-
-  /// The decoration border's width: the glow stroke is centred on its
-  /// centreline, so half the stroke lies over the border and half over
-  /// the fill/outside edge — the sheen hugs the border, it is never a
-  /// wash inside the card.
-  final double borderWidth;
-
-  /// The glow stroke's width before the blur, in dp. Wide enough to
-  /// read as a sheen once blurred, narrow enough to stay on the border.
-  static const double width = 5;
-
-  /// The blur that makes the glow soft: a Gaussian falloff with no
-  /// hard edge anywhere, so the stroke can never resolve into a line.
-  static const double blurSigma = 2.5;
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_GlassBlurScope>() != null;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    // [radius] is already resolved in the build (the painter has no
-    // context to resolve a directional radius with).
-    final outer = radius.toRRect(Offset.zero & size);
-    // Centre the stroke on the border line: the decoration border
-    // occupies the outer [borderWidth] of the box, so deflating by half
-    // the width puts the stroke exactly over it.
-    final mid = outer.deflate(borderWidth / 2);
-    canvas.drawRRect(
-      mid,
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = width
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, blurSigma),
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant BorderGlowPainter oldDelegate) =>
-      oldDelegate.radius != radius ||
-      oldDelegate.color != color ||
-      oldDelegate.borderWidth != borderWidth;
+  bool updateShouldNotify(covariant _GlassBlurScope oldWidget) => false;
 }
 
 /// A static snow drift on a glass surface's top edge (beta93 item 4):
@@ -438,7 +369,6 @@ class GlassCard extends StatelessWidget {
     this.borderRadius,
     this.blurSigma = 6,
     this.blur = true,
-    this.gloss = true,
     this.snowCap = false,
     this.tint,
     this.borderColor,
@@ -456,11 +386,6 @@ class GlassCard extends StatelessWidget {
   final double blurSigma;
   final bool blur;
 
-  /// False drops the border glow (beta95): the soft reflection hugging
-  /// the whole border — never a line, never inside the card — so no
-  /// card needs to opt out.
-  final bool gloss;
-
   /// Beta93 item 4: Christmas snow settles on this card's top edge.
   /// Opt-in — large hero cards only, never dense list cards.
   final bool snowCap;
@@ -475,7 +400,6 @@ class GlassCard extends StatelessWidget {
         borderRadius: borderRadius ?? BorderRadius.circular(12),
         blurSigma: blurSigma,
         blur: blur,
-        gloss: gloss,
         snowCap: snowCap,
         tint: tint,
         borderColor: borderColor,
@@ -488,10 +412,12 @@ class GlassCard extends StatelessWidget {
 
 /// A glass chip: [LiquidGlass] in the pill shape at chip blur, for filter
 /// chips, toggle pills and other small pills. Selected stays clearly
-/// readable: an accent-tinted glass with a stronger accent edge, and the
-/// caller's text in the accent to match — the accent (beta90 item 5), so
-/// a non-selected chip's hairline and a selected chip's tint both follow
-/// M3 monochrome instead of staying gold.
+/// readable: an accent-tinted glass capsule — the tint fill only, never
+/// a stronger edge (beta96: selected states are soft translucent-fill
+/// capsules, never strokes, so the border stays the faint neutral
+/// hairline). The caller's text in the accent matches the tint — the
+/// accent (beta90 item 5), so a selected chip's fill and text both
+/// follow M3 monochrome instead of staying gold.
 class GlassChip extends StatelessWidget {
   const GlassChip({
     required this.child,
@@ -503,7 +429,7 @@ class GlassChip extends StatelessWidget {
 
   final Widget child;
 
-  /// A selected chip: accent-tinted glass, stronger accent edge.
+  /// A selected chip: an accent-tinted glass capsule, fill only.
   final bool selected;
   final double blurSigma;
   final bool blur;
@@ -514,9 +440,6 @@ class GlassChip extends StatelessWidget {
         blur: blur,
         tint: selected
             ? LiquidGlass.accentOf(context).withValues(alpha: 0.22)
-            : null,
-        borderColor: selected
-            ? LiquidGlass.accentOf(context).withValues(alpha: 0.6)
             : null,
         child: child,
       );

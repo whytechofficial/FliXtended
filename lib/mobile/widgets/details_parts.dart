@@ -246,9 +246,9 @@ class DetailsCircleAction extends StatelessWidget {
               borderRadius: BorderRadius.circular(999),
               blurSigma: 12,
               tint: active ? LiquidGlass.accentOf(context).withValues(alpha: 0.22) : null,
-              borderColor: active
-                  ? LiquidGlass.accentOf(context).withValues(alpha: 0.6)
-                  : null,
+              // Beta96: an active button is a soft tint capsule — the
+              // border stays the faint neutral hairline, never a
+              // stronger accent stroke.
               child: const SizedBox.expand(),
             ),
           ),

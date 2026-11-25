@@ -589,9 +589,15 @@ class _HomeHeaderDelegate extends SliverPersistentHeaderDelegate {
         if (solid > 0 && !reduceMotion)
           ClipRect(
             child: BackdropFilter(
+              // Beta96 (performance): the hero header blur used to peak
+              // at sigma 20 over the full header width, re-blurred on
+              // every scroll frame — the heaviest blur in the app.
+              // Capped at the light-blur standard (8): the scrim +
+              // border still carry the frosted look, and the blur stays
+              // cheap. The scroll-linked fade-in is unchanged.
               filter: ImageFilter.blur(
-                sigmaX: 20 * solid,
-                sigmaY: 20 * solid,
+                sigmaX: LiquidGlass.lightBlurSigma * solid,
+                sigmaY: LiquidGlass.lightBlurSigma * solid,
               ),
               child: background,
             ),

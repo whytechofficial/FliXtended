@@ -138,7 +138,8 @@ void main() {
           appColor: AppColorsList().appColors(mode != 'light').first,
         );
 
-    testWidgets('a glass card blurs, with the gold edge', (tester) async {
+    testWidgets('a glass card blurs, with a faint neutral hairline',
+        (tester) async {
       await tester.pumpWidget(
         Builder(
           builder: (context) => MaterialApp(
@@ -156,9 +157,12 @@ void main() {
           .whereType<BoxDecoration>()
           .firstWhere((decoration) => decoration.border is Border);
       expect(decoration.color, const Color(0xFF1B1C1E).withValues(alpha: 0.62));
+      // Beta96: the edge is a faint neutral hairline, not the gold
+      // accent — the Instagram model: fill difference + barely-visible
+      // line, never a bright or accent stroke.
       expect(
         (decoration.border! as Border).top.color,
-        LiquidGlass.gold.withValues(alpha: 0.28),
+        Colors.white.withValues(alpha: 0.14),
       );
     });
 
@@ -196,7 +200,7 @@ void main() {
           ),
         ),
       );
-      // The same translucent fill and gold edge, no per-frame blur cost.
+      // The same translucent fill and faint hairline, no per-frame blur cost.
       expect(find.byType(BackdropFilter), findsNothing);
       expect(find.byType(GlassCard), findsOneWidget);
     });
@@ -224,7 +228,8 @@ void main() {
       expect(decoration.color, const Color(0xFF17181A));
     });
 
-    testWidgets('a selected chip is gold-tinted glass', (tester) async {
+    testWidgets('a selected chip is a gold-tinted capsule, never a stroke',
+        (tester) async {
       await tester.pumpWidget(
         Builder(
           builder: (context) => MaterialApp(
@@ -245,6 +250,17 @@ void main() {
       );
       final chip = tester.widget<GlassChip>(find.byType(GlassChip));
       expect(chip.selected, isTrue);
+      // Beta96: the selection is the gold tint fill only.
+      final fills = tester.widgetList<ColoredBox>(
+        find.descendant(
+          of: find.byType(GlassChip),
+          matching: find.byType(ColoredBox),
+        ),
+      );
+      expect(fills, hasLength(1));
+      expect(fills.single.color, LiquidGlass.gold.withValues(alpha: 0.22));
+      // And the border stays the faint neutral hairline — no stronger
+      // gold edge on the selected chip.
       final decoration = tester
           .widgetList<Container>(find.byType(Container))
           .map((container) => container.decoration)
@@ -252,7 +268,7 @@ void main() {
           .firstWhere((decoration) => decoration.border is Border);
       expect(
         (decoration.border! as Border).top.color,
-        LiquidGlass.gold.withValues(alpha: 0.6),
+        Colors.white.withValues(alpha: 0.14),
       );
     });
 
