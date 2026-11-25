@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flixquest/services/daddylive_service.dart';
+import 'package:flixquest/services/dlhd_browser_session.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -605,6 +606,125 @@ void main() {
       expect(catalog.categories, isEmpty);
     });
   });
+
+  group('DaddyLiveService browser ticket path', () {
+    test('resolves through the browser ticket without walking the watch page',
+        () async {
+      final requests = <http.Request>[];
+      final ticketSource = _FakeTicketSource();
+      final service = DaddyLiveService(
+        baseUrl: 'https://metadata.example',
+        client: MockClient((request) async {
+          requests.add(request);
+          if (request.url.path.endsWith('/segment.ts')) {
+            return http.Response.bytes(_ts(), 200);
+          }
+          switch (request.url.toString()) {
+            case 'https://metadata.example/api/v2/dlhd/channels/267/embeds':
+              return _jsonResponse(<String, dynamic>{
+                'success': true,
+                'embeds': <Map<String, dynamic>>[
+                  <String, dynamic>{
+                    'embedUrl':
+                        'https://embed.test/premiumtv/daddy.php?id=267',
+                    'referer': 'https://dlhd.test/stream/stream-267.php',
+                  },
+                ],
+              });
+            case 'https://embed.test/premiumtv/daddy.php?id=267':
+              return http.Response('''
+                const SRC = "https://edge.test/premium267/index.m3u8";
+                const EDGE = "https://edge.test";
+                const CHANNEL = "premium267";
+                function fetchPlaylistToken() { fetch(EDGE + '/api/playlist-token?slug=' + CHANNEL); }
+                class LiveLoader {}
+              ''', 200);
+            default:
+              if (request.url.host == 'edge.test' &&
+                  request.url.path == '/api/playlist-token') {
+                expect(request.url.queryParameters['slug'], 'premium267');
+                expect(request.url.queryParameters['tk'], 'ticket-fake');
+                return _jsonResponse(<String, dynamic>{
+                  'token': 'tok-1',
+                  'ttl': 120,
+                });
+              }
+              if (request.url.host == 'edge.test' &&
+                  request.url.path == '/premium267/index.m3u8') {
+                return http.Response(
+                  '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\n'
+                  'variant.m3u8?quality=hd\n',
+                  200,
+                );
+              }
+              if (request.url.host == 'edge.test' &&
+                  request.url.path == '/premium267/variant.m3u8') {
+                return http.Response(
+                  '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\nsegment.ts',
+                  200,
+                );
+              }
+              return http.Response('not found', 404);
+          }
+        }),
+        ticketSource: ticketSource,
+      );
+      addTearDown(service.close);
+
+      final stream = await service.getStream('267');
+
+      expect(stream.url, startsWith('http://127.0.0.1:'));
+      expect(stream.mediaType, 'hls');
+      expect(ticketSource.warmUps,
+          ['https://embed.test/premiumtv/daddy.php?id=267']);
+      expect(
+        requests.any((request) => request.url.host == 'dlhd.st'),
+        isFalse,
+        reason: 'the browser path must not fetch the watch page',
+      );
+      expect(
+        requests.any((request) =>
+            request.url.path.endsWith('/channels/267/embeds')),
+        isTrue,
+      );
+    });
+
+    test('falls back to the HTTP walk when the browser path is cold',
+        () async {
+      final ticketSource = _FakeTicketSource()..warmUpResult = false;
+      final service = DaddyLiveService(
+        baseUrl: 'https://metadata.example',
+        client: MockClient((request) async {
+          if (request.url.path.endsWith('/segment.ts')) {
+            return http.Response.bytes(_ts(), 200);
+          }
+          switch (request.url.toString()) {
+            case 'https://metadata.example/api/v2/dlhd/channels/51/embeds':
+              return http.Response('not found', 404);
+            case 'https://dlhd.st/watch.php?id=51':
+              return http.Response('''
+                <button class="player-btn" data-url="https://p1.test/51" title="PLAYER 1"></button>
+              ''', 200);
+            case 'https://p1.test/51':
+              return http.Response(
+                  'const source = "https://cdn.test/one.m3u8";', 200);
+            case 'https://cdn.test/one.m3u8':
+              return http.Response('#EXTM3U\n#EXTINF:4,\nsegment.ts', 200);
+            default:
+              return http.Response('not found', 404);
+          }
+        }),
+        ticketSource: ticketSource,
+      );
+      addTearDown(service.close);
+
+      final stream = await service.getStream('51');
+
+      expect(stream.url, 'https://cdn.test/one.m3u8');
+      expect(ticketSource.warmUps, isNotEmpty,
+          reason: 'the browser path is attempted before the walk');
+    });
+  });
 }
 
 http.Response _threePlayers() => http.Response('''
@@ -629,3 +749,23 @@ http.Response _jsonResponse(Map<String, dynamic> value) => http.Response(
 
 Uint8List _ts() => Uint8List.fromList(
     List.generate(188 * 3, (i) => i % 188 == 0 ? 0x47 : i % 251));
+
+/// A ticket source that hands out one fixed ticket and records its
+/// warm-ups — the browser session's behaviour in miniature.
+class _FakeTicketSource implements DlhdTicketSource {
+  var warmUpResult = true;
+  final warmUps = <String>[];
+
+  @override
+  Future<bool> warmUp(String embedUrl) async {
+    warmUps.add(embedUrl);
+    return warmUpResult;
+  }
+
+  @override
+  Future<String?> ticket({bool refresh = false}) async => 'ticket-fake';
+
+  @override
+  void invalidateTicket() {}
+}
+

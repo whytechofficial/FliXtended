@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flixquest/services/daddylive_service.dart';
+import 'package:flixquest/services/dlhd_browser_session.dart';
 import 'package:flixquest/services/dlhd_playback_proxy.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -247,6 +248,70 @@ void main() {
         reason: 'ciphertext must reach the native AES loader unchanged');
   });
 
+  test('sends the browser ticket with the token, and refreshes it on 403',
+      () async {
+    final upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => upstream.close(force: true));
+    final origin = 'http://127.0.0.1:${upstream.port}';
+    final ticketValues = <String?>[];
+    var tokenRequests = 0;
+    var rejectFirstToken = false;
+    upstream.listen((request) async {
+      switch (request.uri.path) {
+        case '/api/playlist-token':
+          ticketValues.add(request.uri.queryParameters['tk']);
+          request.response.headers.contentType = ContentType.json;
+          request.response.write(jsonEncode({
+            'token': 'viewer-${++tokenRequests}',
+            'ttl': 120,
+          }));
+        case '/premium110/index.m3u8':
+        case '/premium110/variant.m3u8':
+          final token = request.uri.queryParameters['t'];
+          if (token == null || (rejectFirstToken && token == 'viewer-1')) {
+            request.response.statusCode = 403;
+          } else if (request.uri.path.endsWith('index.m3u8')) {
+            request.response.write('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\n'
+                'variant.m3u8?quality=hd\n');
+          } else {
+            request.response.write('#EXTM3U\n#EXT-X-TARGETDURATION:6\n'
+                '#EXTINF:6,\n../segment.png\n');
+          }
+        case '/segment.png':
+          request.response.add([
+            ...utf8.encode('TIKTIKTSGZ'),
+            ...gzip.encode(_ts()),
+          ]);
+        default:
+          request.response.statusCode = 501;
+      }
+      await request.response.close();
+    });
+    final client = http.Client();
+    addTearDown(client.close);
+    final ticketSource = _FakeTicketSource();
+    final proxy = DlhdPlaybackProxy.fromEmbed(
+      _embed(origin),
+      headers: {'Referer': '$origin/embed', 'Origin': origin},
+      client: client,
+      ticketSource: ticketSource,
+    )!;
+    addTearDown(proxy.close);
+    final local = Uri.parse(await proxy.start());
+    // The first token was issued against the first ticket.
+    expect(ticketValues, ['ticket-first']);
+    expect(tokenRequests, 1);
+
+    // A refused token re-solves the ticket before re-fetching: the second
+    // token request carries the fresh ticket, not the refused one.
+    rejectFirstToken = true;
+    final master = await client.get(local);
+    expect(master.statusCode, 200);
+    expect(ticketValues, ['ticket-first', 'ticket-second']);
+    expect(tokenRequests, 2);
+    expect(ticketSource.refreshes, 1);
+  });
+
   group('DLHD media wrappers', () {
     final ts = _ts();
     test('plain TS, raw marker, gzip marker and prefixed TS', () {
@@ -300,4 +365,26 @@ void main() {
           throwsFormatException);
     });
   });
+}
+
+/// A ticket source that hands out one ticket, then a fresh one after the
+/// first refresh — the browser session's behaviour in miniature.
+class _FakeTicketSource implements DlhdTicketSource {
+  var ticketValue = 'ticket-first';
+  var refreshes = 0;
+
+  @override
+  Future<bool> warmUp(String embedUrl) async => true;
+
+  @override
+  Future<String?> ticket({bool refresh = false}) async {
+    if (refresh) {
+      refreshes++;
+      ticketValue = 'ticket-second';
+    }
+    return ticketValue;
+  }
+
+  @override
+  void invalidateTicket() {}
 }

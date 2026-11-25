@@ -18,8 +18,10 @@ import '../../screens/common/live_player.dart';
 import '../../services/adsterra_playback_ads_service.dart';
 import '../../services/analytics_service.dart';
 import '../../services/daddylive_service.dart';
+import '../../services/dlhd_browser_session.dart';
 import '../../services/live_channel_focus.dart';
 import '../../services/live_tv_source.dart';
+import '../../widgets/dlhd_browser_view.dart';
 import '../../widgets/hosted_ads_banner.dart';
 import '../app/tv_design.dart';
 import '../focus/tv_focusable.dart';
@@ -57,6 +59,9 @@ class _TvLiveScreenState extends State<TvLiveScreen> {
   final _sportsDatabase = LiveTvSource.daddyLive.database();
   final _databases = <LiveTvSource, LiveTVDatabaseController>{};
   final _services = <LiveTvSource, LiveTvService>{};
+  // The headless browser behind the DLHD ticket session: one session per
+  // Live TV visit, warmed on open, torn down when the screen is left.
+  final _dlhdBrowserSession = DlhdBrowserSession();
   final GlobalKey<TvSearchKeyboardState> _keyboard =
       GlobalKey<TvSearchKeyboardState>();
   final _channelGrid = TvContentGridController();
@@ -229,6 +234,7 @@ class _TvLiveScreenState extends State<TvLiveScreen> {
     LiveChannelFocus.pending.removeListener(_onChannelFocusRequested);
     widget.focusController?.detach(this);
     _searchAnalyticsDebounce?.cancel();
+    _dlhdBrowserSession.dispose();
     for (final service in _services.values) {
       service.close();
     }
@@ -242,11 +248,24 @@ class _TvLiveScreenState extends State<TvLiveScreen> {
       provider.flixquestAPIURL,
       kaveriApiHost: () => provider.kaveriApiHost,
       kaveriEnabled: () => provider.kaveriEnabled,
+      dlhdTicketSource: _dlhdBrowserSession,
     );
   }
 
   LiveTVDatabaseController get _database =>
       _databases[_source] ??= _source.database();
+
+  /// Warms the DLHD ticket session once the catalog is in, so the first
+  /// channel tap already has a ticket. Only for Awash; the other sources
+  /// never touch the browser. Best-effort — a cold session resolves
+  /// through the HTTP walk.
+  void _warmUpBrowser(List<Channel> channels) {
+    if (_source != LiveTvSource.daddyLive || channels.isEmpty) return;
+    final service = _api();
+    if (service is DaddyLiveService) {
+      unawaited(service.warmUpBrowser(channels.first.id));
+    }
+  }
 
   AnalyticsService get _analytics => context.read<SettingsProvider>().analytics;
 
@@ -291,6 +310,7 @@ class _TvLiveScreenState extends State<TvLiveScreen> {
         _loading = false;
         _loadedOnce = true;
       });
+      _warmUpBrowser(channels);
       _analytics.trackLiveTVCatalogLoad(
         surface: _analyticsSurface,
         provider: source.analyticsName,
@@ -758,8 +778,16 @@ class _TvLiveScreenState extends State<TvLiveScreen> {
       return TvLiveSkeleton(metrics: widget.metrics);
     }
     final isSchedule = _view == _TvLiveMode.schedule;
-    return FocusTraversalGroup(
-      policy: ReadingOrderTraversalPolicy(),
+    return Stack(
+      children: [
+        // The headless browser behind the screen: full-size so the embed
+        // page's challenge runs for a real viewport, invisible because
+        // the content below is opaque. Torn down with the screen.
+        Positioned.fill(
+          child: DlhdBrowserView(session: _dlhdBrowserSession),
+        ),
+        FocusTraversalGroup(
+          policy: ReadingOrderTraversalPolicy(),
       child: Padding(
         padding: EdgeInsets.fromLTRB(
           widget.metrics.contentPadding,
@@ -796,6 +824,8 @@ class _TvLiveScreenState extends State<TvLiveScreen> {
           ],
         ),
       ),
+        ),
+      ],
     );
   }
 

@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:image/image.dart' as image;
 
+import 'dlhd_browser_session.dart';
 import 'live_hls_probe.dart';
 
 /// Adapts DLHD's browser-only loader to the native HLS player. All upstream
@@ -17,12 +18,14 @@ class DlhdPlaybackProxy {
     required this.channel,
     required this.headers,
     required http.Client client,
+    this.ticketSource,
   }) : _client = client;
 
   static DlhdPlaybackProxy? fromEmbed(
     String html, {
     required Map<String, String> headers,
     required http.Client client,
+    DlhdTicketSource? ticketSource,
   }) {
     // Ordinary HLS providers must keep using their existing direct URL path.
     if (!html.contains('/api/playlist-token?slug=') ||
@@ -51,12 +54,18 @@ class DlhdPlaybackProxy {
       channel: channel,
       headers: Map.unmodifiable(headers),
       client: client,
+      ticketSource: ticketSource,
     );
   }
 
   final Uri source;
   final String channel;
   final Map<String, String> headers;
+
+  /// Where the page ticket comes from, when the browser session is warm.
+  /// Null keeps the previous behaviour: the token is fetched without one.
+  final DlhdTicketSource? ticketSource;
+
   final http.Client _client;
   HttpServer? _server;
   bool _closed = false;
@@ -100,8 +109,25 @@ class DlhdPlaybackProxy {
       return Future.value(_token);
     }
     final future = () async {
+      // The ticket is what the edge checks the token against: without it
+      // the token is refused for some channels, with it the token is
+      // issued for the device the page solved the challenge on. A session
+      // that is not warm simply yields no ticket, and the request goes
+      // out exactly as it did before the browser path existed.
+      String? ticket;
+      final ticketSource = this.ticketSource;
+      if (ticketSource != null) {
+        try {
+          ticket = await ticketSource.ticket(refresh: refresh);
+        } catch (_) {
+          ticket = null;
+        }
+      }
       final uri = source.resolve('/api/playlist-token').replace(
-        queryParameters: {'slug': channel},
+        queryParameters: {
+          'slug': channel,
+          if (ticket != null && ticket.isNotEmpty) 'tk': ticket,
+        },
       );
       final response = await _client.get(uri, headers: {
         ...headers,

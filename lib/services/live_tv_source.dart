@@ -2,6 +2,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../controllers/live_tv_database_controller.dart';
 import 'daddylive_service.dart';
+import 'dlhd_browser_session.dart';
 import 'ganga_service.dart';
 import 'kaveri_service.dart';
 import 'ntv_service.dart';
@@ -86,9 +87,13 @@ enum LiveTvSource {
     String baseUrl, {
     required String Function() kaveriApiHost,
     required bool Function() kaveriEnabled,
+    DlhdTicketSource? dlhdTicketSource,
   }) =>
       switch (this) {
-        daddyLive => DaddyLiveService(baseUrl: baseUrl),
+        daddyLive => DaddyLiveService(
+              baseUrl: baseUrl,
+              ticketSource: dlhdTicketSource,
+            ),
         ntv => NtvService(baseUrl: baseUrl),
         // Ganga needs no server at all: its catalog is bundled with the app.
         ganga => GangaService(),

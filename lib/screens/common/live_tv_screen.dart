@@ -19,11 +19,13 @@ import '../../models/live_tv.dart';
 import '../../provider/app_dependency_provider.dart';
 import '../../provider/settings_provider.dart';
 import '../../services/daddylive_service.dart';
+import '../../services/dlhd_browser_session.dart';
 import '../../services/live_tv_source.dart';
 import '../../services/media_link.dart';
 import '../../services/adsterra_playback_ads_service.dart';
 import '../../services/analytics_service.dart';
 import '../../mobile/widgets/filter_chips.dart';
+import '../../widgets/dlhd_browser_view.dart';
 import '../../widgets/liquid_glass.dart';
 import '../../mobile/widgets/page_kit.dart';
 import '../../mobile/widgets/pill_button.dart';
@@ -53,6 +55,9 @@ class _ChannelListState extends State<ChannelList> {
   final _sportsDatabase = LiveTvSource.daddyLive.database();
   final _databases = <LiveTvSource, LiveTVDatabaseController>{};
   final _services = <LiveTvSource, LiveTvService>{};
+  // The headless browser behind the DLHD ticket session: one session per
+  // Live TV visit, warmed on open, torn down when the screen is left.
+  final _dlhdBrowserSession = DlhdBrowserSession();
   final _searchController = TextEditingController();
   final _scrollController = ScrollController();
   // Marks the linked channel's card so it can be scrolled to once it is built.
@@ -207,6 +212,7 @@ class _ChannelListState extends State<ChannelList> {
     _highlightTimer?.cancel();
     _scrollController.dispose();
     _searchAnalyticsDebounce?.cancel();
+    _dlhdBrowserSession.dispose();
     for (final service in _services.values) {
       service.close();
     }
@@ -220,6 +226,7 @@ class _ChannelListState extends State<ChannelList> {
       provider.flixquestAPIURL,
       kaveriApiHost: () => provider.kaveriApiHost,
       kaveriEnabled: () => provider.kaveriEnabled,
+      dlhdTicketSource: _dlhdBrowserSession,
     );
   }
 
@@ -268,6 +275,7 @@ class _ChannelListState extends State<ChannelList> {
         _preferredSports = preferredSports ?? <String>{};
         _loading = false;
       });
+      _warmUpBrowser(channels);
       _analytics.trackLiveTVCatalogLoad(
         surface: _analyticsSurface,
         provider: source.analyticsName,
@@ -303,6 +311,18 @@ class _ChannelListState extends State<ChannelList> {
         epgDayCount: cachedEpg?.days.length ?? 0,
         error: error.toString(),
       );
+    }
+  }
+
+  /// Warms the DLHD ticket session once the catalog is in, so the first
+  /// channel tap already has a ticket. Only for Awash; the other sources
+  /// never touch the browser. Best-effort — a cold session resolves
+  /// through the HTTP walk.
+  void _warmUpBrowser(List<Channel> channels) {
+    if (_source != LiveTvSource.daddyLive || channels.isEmpty) return;
+    final service = _api();
+    if (service is DaddyLiveService) {
+      unawaited(service.warmUpBrowser(channels.first.id));
     }
   }
 
@@ -672,8 +692,16 @@ class _ChannelListState extends State<ChannelList> {
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     final gutter = AppSpace.gutter(context);
-    return Scaffold(
-      backgroundColor: palette.page,
+    return Stack(
+      children: [
+        // The headless browser behind the screen: full-size so the embed
+        // page's challenge runs for a real viewport, invisible because
+        // the Scaffold below is opaque. Torn down with the screen.
+        Positioned.fill(
+          child: DlhdBrowserView(session: _dlhdBrowserSession),
+        ),
+        Scaffold(
+          backgroundColor: palette.page,
       appBar: PageAppBar(
         title: tr('live_tv'),
         // A round glass back button, in place of the plain arrow; only
@@ -768,6 +796,8 @@ class _ChannelListState extends State<ChannelList> {
         skeleton: _LiveTvSkeleton(schedule: _view == _LiveTvMode.schedule),
         child: _buildBody(),
       ),
+        ),
+      ],
     );
   }
 

@@ -1,0 +1,281 @@
+import 'dart:async';
+
+import 'package:fake_async/fake_async.dart';
+import 'package:flixquest/services/dlhd_browser_session.dart';
+import 'package:flixquest/widgets/dlhd_browser_view.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+String _ticketWithEpoch(int epochSeconds) => '$epochSeconds-abcdef-ticket';
+
+class _FakeBrowser {
+  _FakeBrowser({this.ticketToReturn});
+
+  final List<String> loads = <String>[];
+  String? ticketToReturn;
+  var failLoad = false;
+
+  Future<void> load(String url) async {
+    loads.add(url);
+    if (failLoad) throw StateError('load failed');
+  }
+
+  Future<String?> readTicket() async => ticketToReturn;
+}
+
+DlhdBrowserSession _session(
+  _FakeBrowser browser, {
+  Duration warmUpTimeout = const Duration(seconds: 2),
+}) =>
+    DlhdBrowserSession(
+      load: browser.load,
+      readTicket: browser.readTicket,
+      warmUpTimeout: warmUpTimeout,
+      pollInterval: const Duration(milliseconds: 20),
+    );
+
+void main() {
+  group('DlhdTicket', () {
+    test('is valid while its leading epoch is more than 120s out', () {
+      final future = DateTime.now()
+              .add(const Duration(hours: 1))
+              .millisecondsSinceEpoch ~/
+          1000;
+      final ticket = DlhdTicket.tryParse(_ticketWithEpoch(future))!;
+      expect(ticket.isValid, isTrue);
+      expect(ticket.needsRefresh, isFalse);
+    });
+
+    test('is invalid once its leading epoch is within 120s', () {
+      final soon = DateTime.now()
+              .add(const Duration(seconds: 60))
+              .millisecondsSinceEpoch ~/
+          1000;
+      final ticket = DlhdTicket.tryParse(_ticketWithEpoch(soon))!;
+      expect(ticket.isValid, isFalse);
+    });
+
+    test('is invalid once its leading epoch has passed', () {
+      final past = DateTime.now()
+              .subtract(const Duration(hours: 1))
+              .millisecondsSinceEpoch ~/
+          1000;
+      final ticket = DlhdTicket.tryParse(_ticketWithEpoch(past))!;
+      expect(ticket.isValid, isFalse);
+    });
+
+    test('trusts a ticket with no leading epoch for 120s from capture', () {
+      final ticket = DlhdTicket.tryParse('some-ticket-without-epoch')!;
+      expect(ticket.expiresAt, isNull);
+      expect(ticket.isValid, isTrue);
+      expect(ticket.needsRefresh, isFalse);
+    });
+
+    test('rejects empty and blank tickets', () {
+      expect(DlhdTicket.tryParse(''), isNull);
+      expect(DlhdTicket.tryParse('   '), isNull);
+    });
+  });
+
+  group('DlhdBrowserSession', () {
+    test('warms once and reuses the ticket across channels', () async {
+      final browser = _FakeBrowser(
+        ticketToReturn: _ticketWithEpoch(
+          DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
+              1000,
+        ),
+      );
+      final session = _session(browser);
+      addTearDown(session.dispose);
+
+      expect(await session.warmUp('https://embed.test/a'), isTrue);
+      expect(browser.loads, ['https://embed.test/a']);
+      expect(await session.ticket(), isNotNull);
+      // A second channel reuses the session ticket: no second page load.
+      expect(await session.warmUp('https://embed.test/b'), isTrue);
+      expect(await session.ticket(), isNotNull);
+      expect(browser.loads, ['https://embed.test/a']);
+    });
+
+    test('ticket() returns null when nothing was ever warmed', () async {
+      final browser = _FakeBrowser();
+      final session = _session(browser);
+      addTearDown(session.dispose);
+
+      expect(await session.ticket(), isNull);
+      expect(browser.loads, isEmpty);
+    });
+
+    test('warmUp returns false when the browser cannot load', () async {
+      final browser = _FakeBrowser()..failLoad = true;
+      final session = _session(browser);
+      addTearDown(session.dispose);
+
+      expect(await session.warmUp('https://embed.test/a'), isFalse);
+      expect(await session.ticket(), isNull);
+    });
+
+    test('warmUp returns false when the challenge never solves', () async {
+      final browser = _FakeBrowser(ticketToReturn: null);
+      final session = _session(
+        browser,
+        warmUpTimeout: const Duration(milliseconds: 100),
+      );
+      addTearDown(session.dispose);
+
+      expect(await session.warmUp('https://embed.test/a'), isFalse);
+      expect(session.hasWarmTicket, isFalse);
+    });
+
+    test('refresh drops the cached ticket and solves a fresh one', () async {
+      final future = DateTime.now()
+              .add(const Duration(hours: 1))
+              .millisecondsSinceEpoch ~/
+          1000;
+      final browser = _FakeBrowser(ticketToReturn: _ticketWithEpoch(future));
+      final session = _session(browser);
+      addTearDown(session.dispose);
+
+      expect(await session.warmUp('https://embed.test/a'), isTrue);
+      final first = await session.ticket();
+      browser.ticketToReturn = _ticketWithEpoch(future + 3600);
+      final refreshed = await session.ticket(refresh: true);
+      expect(refreshed, isNot(first));
+      expect(browser.loads.length, 2);
+    });
+
+    test('invalidateTicket drops the cache', () async {
+      final future = DateTime.now()
+              .add(const Duration(hours: 1))
+              .millisecondsSinceEpoch ~/
+          1000;
+      final browser = _FakeBrowser(ticketToReturn: _ticketWithEpoch(future));
+      final session = _session(browser);
+      addTearDown(session.dispose);
+
+      expect(await session.warmUp('https://embed.test/a'), isTrue);
+      expect(session.hasWarmTicket, isTrue);
+      session.invalidateTicket();
+      expect(session.hasWarmTicket, isFalse);
+      expect(session.currentTicket, isNull);
+      // The next ticket() call re-solves on demand from the known page.
+      expect(await session.ticket(), _ticketWithEpoch(future));
+      expect(browser.loads.length, 2);
+    });
+
+    test('reportTicket caches a ticket the page bridge pushed', () async {
+      final session = _session(_FakeBrowser());
+      addTearDown(session.dispose);
+
+      final future = DateTime.now()
+              .add(const Duration(hours: 1))
+              .millisecondsSinceEpoch ~/
+          1000;
+      session.reportTicket(_ticketWithEpoch(future));
+      expect(session.hasWarmTicket, isTrue);
+      expect(await session.ticket(), _ticketWithEpoch(future));
+    });
+
+    test('reportTicket ignores blank and expired tickets', () async {
+      final session = _session(_FakeBrowser());
+      addTearDown(session.dispose);
+
+      session.reportTicket('   ');
+      expect(session.hasWarmTicket, isFalse);
+      final past = DateTime.now()
+              .subtract(const Duration(hours: 1))
+              .millisecondsSinceEpoch ~/
+          1000;
+      session.reportTicket(_ticketWithEpoch(past));
+      expect(session.hasWarmTicket, isFalse);
+    });
+
+    test('without a browser attached, warmUp and ticket are no-ops', () async {
+      final session = DlhdBrowserSession(
+        warmUpTimeout: const Duration(milliseconds: 100),
+        pollInterval: const Duration(milliseconds: 20),
+      );
+      addTearDown(session.dispose);
+
+      expect(session.hasBrowser, isFalse);
+      expect(await session.warmUp('https://embed.test/a'), isFalse);
+      expect(await session.ticket(), isNull);
+    });
+
+    test('dispose ends the session: no ticket, no warm-up, no timer', () {
+      fakeAsync((async) {
+        final future = DateTime.now()
+                .add(const Duration(hours: 1))
+                .millisecondsSinceEpoch ~/
+            1000;
+        final browser = _FakeBrowser(ticketToReturn: _ticketWithEpoch(future));
+        final session = _session(browser);
+        // Warm synchronously inside fake time so the idle timer exists.
+        var warmed = false;
+        unawaited(
+          session.warmUp('https://embed.test/a').then((value) => warmed = value),
+        );
+        async.elapse(const Duration(seconds: 1));
+        expect(warmed, isTrue);
+        expect(session.hasWarmTicket, isTrue);
+
+        session.dispose();
+        expect(session.hasWarmTicket, isFalse);
+        // Elapsing past the idle interval must not touch the browser again.
+        async.elapse(const Duration(minutes: 10));
+        expect(browser.loads, ['https://embed.test/a']);
+      });
+    });
+
+    test('idle timer re-warms a stale ticket only while idle', () {
+      fakeAsync((async) {
+        // The session's clock is injected: fake time moves it, and the
+        // fake timer moves the schedule, so both advance together.
+        var now = DateTime.utc(2026, 11, 25, 12, 0);
+        final browser = _FakeBrowser(ticketToReturn: 'no-epoch-ticket');
+        final session = DlhdBrowserSession(
+          load: browser.load,
+          readTicket: browser.readTicket,
+          now: () => now,
+          warmUpTimeout: const Duration(seconds: 2),
+          pollInterval: const Duration(milliseconds: 20),
+        );
+        var warmed = false;
+        unawaited(
+          session.warmUp('https://embed.test/a').then((value) => warmed = value),
+        );
+        async.elapse(const Duration(seconds: 1));
+        expect(warmed, isTrue);
+        expect(browser.loads, ['https://embed.test/a']);
+
+        // No idle tick before 180s: still one load.
+        now = now.add(const Duration(minutes: 2));
+        async.elapse(const Duration(minutes: 2));
+        expect(browser.loads, ['https://embed.test/a']);
+
+        // The 180s tick finds the viewer idle and the ticket stale: it
+        // re-warms in the background.
+        now = now.add(const Duration(minutes: 1));
+        async.elapse(const Duration(minutes: 1));
+        async.flushMicrotasks();
+        expect(browser.loads.length, 2);
+        session.dispose();
+      });
+    });
+  });
+
+  group('dlhdBridgeScript', () {
+    test('reports the page ticket to Dart and quiets the page players', () {
+      expect(dlhdBridgeScript, contains('DlhdTicket.postMessage'));
+      expect(dlhdBridgeScript, contains('window.TICKET'));
+      expect(dlhdBridgeScript, contains('fetchPageTicket'));
+      expect(dlhdBridgeScript, contains('window.Hls'));
+      expect(dlhdBridgeScript, contains('jwplayer'));
+      expect(dlhdBridgeScript, contains('pause()'));
+    });
+
+    test('uses our own handler names, not another app’s', () {
+      expect(dlhdBridgeScript, isNot(contains('FqHls')));
+      expect(dlhdBridgeScript, isNot(contains('flutter_inappwebview')));
+    });
+  });
+}

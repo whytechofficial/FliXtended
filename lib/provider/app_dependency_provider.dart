@@ -21,6 +21,33 @@ class AppDependencyProvider extends ChangeNotifier {
   List<String> get flixquestAPIInstances =>
       List<String>.unmodifiable(_flixquestApiInstances);
 
+  /// The instance this launch settled on, and the list it was picked from.
+  /// One launch uses one host end to end: picking per access could straddle
+  /// two hosts inside a single session (and land some launches on a dead
+  /// fallback). A new list re-picks on the next access.
+  String? _pickedFlixquestApiInstance;
+  List<String> _pickedFromInstances = const <String>[];
+
+  void _resetPickedFlixquestApiInstance() {
+    _pickedFlixquestApiInstance = null;
+    _pickedFromInstances = const <String>[];
+  }
+
+  String _pickFlixquestApiInstance() {
+    final instances = _flixquestApiInstances;
+    if (instances.length == 1) return instances.first;
+    final picked = _pickedFlixquestApiInstance;
+    if (picked != null &&
+        listEquals(_pickedFromInstances, instances) &&
+        instances.contains(picked)) {
+      return picked;
+    }
+    final chosen = instances[_random.nextInt(instances.length)];
+    _pickedFlixquestApiInstance = chosen;
+    _pickedFromInstances = List<String>.unmodifiable(instances);
+    return chosen;
+  }
+
   String _flixquestAPIUrl = flixquestApiUrl;
   String get configuredFlixquestAPIURL => _flixquestAPIUrl.trim().isNotEmpty
       ? _flixquestAPIUrl.trim()
@@ -29,11 +56,7 @@ class AppDependencyProvider extends ChangeNotifier {
 
   String get flixquestAPIURL {
     if (_flixquestApiInstances.isNotEmpty) {
-      if (_flixquestApiInstances.length == 1) {
-        return _flixquestApiInstances.first;
-      }
-      return _flixquestApiInstances[
-          _random.nextInt(_flixquestApiInstances.length)];
+      return _pickFlixquestApiInstance();
     }
     return _flixquestAPIUrl.trim().isNotEmpty
         ? _flixquestAPIUrl.trim()
@@ -438,6 +461,7 @@ class AppDependencyProvider extends ChangeNotifier {
         .map((e) => e.trim())
         .where((e) => e.isNotEmpty)
         .toList(growable: false);
+    _resetPickedFlixquestApiInstance();
     _flixquestAPIUrl = url.trim().isNotEmpty ? url.trim() : flixquestApiUrl;
     notifyListeners();
   }
@@ -457,6 +481,7 @@ class AppDependencyProvider extends ChangeNotifier {
         .toList(growable: false);
     if (listEquals(_flixquestApiInstances, normalized)) return;
     _flixquestApiInstances = normalized;
+    _resetPickedFlixquestApiInstance();
     _preferences.setFlixquestAPIInstances(normalized);
     notifyListeners();
   }
@@ -473,6 +498,7 @@ class AppDependencyProvider extends ChangeNotifier {
           .toList(growable: false);
       if (!listEquals(_flixquestApiInstances, normalizedInstances)) {
         _flixquestApiInstances = normalizedInstances;
+        _resetPickedFlixquestApiInstance();
         _preferences.setFlixquestAPIInstances(normalizedInstances);
         changed = true;
       }

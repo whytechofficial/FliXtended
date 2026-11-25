@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../models/live_tv.dart';
+import 'dlhd_browser_session.dart';
 import 'dlhd_playback_proxy.dart';
 import 'live_hls_probe.dart';
 
@@ -103,19 +104,31 @@ abstract interface class LiveTvService {
 }
 
 class DaddyLiveService implements LiveTvService {
-  DaddyLiveService({required String baseUrl, http.Client? client})
-      : _baseUrl = baseUrl.replaceFirst(RegExp(r'/+$'), ''),
-        _client = client ?? http.Client();
+  DaddyLiveService({
+    required String baseUrl,
+    http.Client? client,
+    DlhdTicketSource? ticketSource,
+  })  : _baseUrl = baseUrl.replaceFirst(RegExp(r'/+$'), ''),
+        _client = client ?? http.Client(),
+        _ticketSource = ticketSource;
 
   static const String _browserUserAgent =
       'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36';
   static const String _siteReferer = 'https://dlhd.st/';
   static const Duration _pageTimeout = Duration(seconds: 15);
+  static const Duration _browserResolveTimeout = Duration(seconds: 30);
+  static const Duration _embedLookupTimeout = Duration(seconds: 10);
   static const int _maxEmbedDepth = 3;
 
   final String _baseUrl;
   final http.Client _client;
+
+  /// The headless-browser ticket session, when the Live TV screen attached
+  /// one. Null in tests and on callers without a browser — every browser
+  /// step below is skipped then, and the HTTP walk runs as before.
+  final DlhdTicketSource? _ticketSource;
+
   final Map<String, String> _watchUrlsByChannel = <String, String>{};
   final _discoveries = <LiveStreamDiscovery>{};
   final _loaderUrlsByEmbed = <String, Future<String>>{};
@@ -243,15 +256,23 @@ class DaddyLiveService implements LiveTvService {
       'channel $channelId: extracting from $watchUrl'
       '${knownWatchUrl == null ? ' (default mirror, not in catalog)' : ''}',
     );
-    final watchPageStream = await _resolveFromWatchPage(watchUrl);
+    final watchPageStream = await _resolveViaBrowser(channelId, watchUrl);
     if (watchPageStream != null) {
+      _log(
+        'channel $channelId: OK via browser ticket in '
+        '${stopwatch.elapsedMilliseconds}ms',
+      );
+      return watchPageStream;
+    }
+    final httpStream = await _resolveFromWatchPage(watchUrl);
+    if (httpStream != null) {
       _log(
         'channel $channelId: OK via watch page in '
         '${stopwatch.elapsedMilliseconds}ms, '
-        '${watchPageStream.variants.length} variant(s) '
-        '[${watchPageStream.variants.map((v) => v.title).join(', ')}]',
+        '${httpStream.variants.length} variant(s) '
+        '[${httpStream.variants.map((v) => v.title).join(', ')}]',
       );
-      return watchPageStream;
+      return httpStream;
     }
     _log('channel $channelId: watch page failed, trying scraper fallback');
 
@@ -310,6 +331,131 @@ class DaddyLiveService implements LiveTvService {
       'no playable stream',
     );
     throw const DaddyLiveException('The channel returned no playable stream.');
+  }
+
+  /// Warms the browser ticket session for [channelId], in the background.
+  /// Called when the Live TV screen opens so the first channel tap already
+  /// has a ticket. Best-effort and silent: a cold session simply resolves
+  /// through the HTTP walk below.
+  Future<void> warmUpBrowser(String channelId) async {
+    final ticketSource = _ticketSource;
+    if (ticketSource == null || _closed) return;
+    try {
+      final watchUrl = _watchUrlsByChannel[channelId] ??
+          'https://dlhd.st/watch.php?id=${Uri.encodeQueryComponent(channelId)}';
+      final embedUrl = await _embedUrlForChannel(channelId, watchUrl);
+      if (embedUrl == null || _closed) return;
+      await ticketSource.warmUp(embedUrl);
+    } catch (_) {
+      // Warm-up is best-effort; a cold session resolves through the walk.
+    }
+  }
+
+  /// The browser fast path: with a warm ticket, the channel's embed page
+  /// resolves through the loopback relay without walking the watch page.
+  /// Bounded and best-effort — anything failing here (no browser, no
+  /// ticket, no loader) returns null and the HTTP walk below runs
+  /// unchanged. A timed-out attempt may leave its loader registered in
+  /// [_loaderProxies]; the service's [close] still tears it down.
+  Future<DaddyLiveStream?> _resolveViaBrowser(
+    String channelId,
+    String watchUrl,
+  ) async {
+    if (_ticketSource == null || _closed) return null;
+    try {
+      return await _resolveViaBrowserUnsafe(channelId, watchUrl)
+          .timeout(_browserResolveTimeout);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<DaddyLiveStream?> _resolveViaBrowserUnsafe(
+    String channelId,
+    String watchUrl,
+  ) async {
+    final ticketSource = _ticketSource;
+    if (ticketSource == null || _closed) return null;
+    final embedUrl = await _embedUrlForChannel(channelId, watchUrl);
+    if (embedUrl == null || _closed) return null;
+    // A valid cached ticket makes this return at once; the ticket is
+    // session-wide, not per channel, so no reload happens per tap.
+    if (!await ticketSource.warmUp(embedUrl)) return null;
+    final html = (await _getHtml(embedUrl, referer: watchUrl)).body;
+    if (_closed) return null;
+    final headers = _headersForEmbed(embedUrl, const <String, String>{});
+    final loader = DlhdPlaybackProxy.fromEmbed(
+      html,
+      headers: headers,
+      client: _client,
+      ticketSource: ticketSource,
+    );
+    if (loader == null || _closed) return null;
+    final pending = _loaderUrlsByEmbed.putIfAbsent(embedUrl, () {
+      _loaderProxies.add(loader);
+      return loader.start();
+    });
+    try {
+      final localUrl = await pending;
+      if (_closed) {
+        if (identical(_loaderUrlsByEmbed[embedUrl], pending)) {
+          _loaderUrlsByEmbed.remove(embedUrl);
+        }
+        loader.close();
+        return null;
+      }
+      _log('channel $channelId: signed DLHD loader ready via browser ticket');
+      return _streamFromResolvedPlayers(<_ResolvedDlhdPlayer>[
+        _ResolvedDlhdPlayer(
+          embedUrl: embedUrl,
+          variant: LiveStreamVariant(
+            url: localUrl,
+            headers: const {},
+            mediaType: 'hls',
+            title: 'Stream 1',
+          ),
+        ),
+      ]);
+    } catch (_) {
+      if (identical(_loaderUrlsByEmbed[embedUrl], pending)) {
+        _loaderUrlsByEmbed.remove(embedUrl);
+      }
+      loader.close();
+      return null;
+    }
+  }
+
+  /// The channel's embed page URL: the scraper lists it directly, so no
+  /// watch-page fetch is needed when the server answers. A slow or empty
+  /// answer falls back to the watch page's first player. Null when
+  /// neither answers — the caller then tries the full walk.
+  Future<String?> _embedUrlForChannel(String channelId, String watchUrl) async {
+    try {
+      final embeds = await _scraperEmbeds(channelId)
+          .timeout(_embedLookupTimeout);
+      final listed = embeds?.firstOrNull?.url;
+      if (listed != null && listed.isNotEmpty) return listed;
+    } catch (_) {
+      // The watch page below answers the same question locally.
+    }
+    return _firstWatchPageEmbed(watchUrl);
+  }
+
+  /// The first player (or iframe) the watch page offers — the embed page
+  /// the browser session loads. Null when the page has no players at all.
+  Future<String?> _firstWatchPageEmbed(String watchUrl) async {
+    try {
+      final response = await _getHtml(watchUrl, referer: _siteReferer);
+      final finalWatchUrl = _canonicalWatchUrl(
+        response.body,
+        response.request?.url.toString() ?? watchUrl,
+      );
+      final players = _extractPlayers(response.body, finalWatchUrl);
+      if (players.isNotEmpty) return players.first.url;
+      return _extractIframeUrls(response.body, finalWatchUrl).firstOrNull;
+    } catch (_) {
+      return null;
+    }
   }
 
   Map<String, String> _playbackHeaders(Map<String, String> headers) {
@@ -472,6 +618,7 @@ class DaddyLiveService implements LiveTvService {
           response.body,
           headers: headers,
           client: _client,
+          ticketSource: _ticketSource,
         );
         if (loader != null) {
           if (_closed) return null;

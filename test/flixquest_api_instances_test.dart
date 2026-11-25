@@ -114,7 +114,7 @@ void main() {
   });
 
   group('AppDependencyProvider multi-instance routing', () {
-    test('randomly selects across multiple configured instances', () {
+    test('picks one instance per launch and returns it on every access', () {
       final provider = AppDependencyProvider();
       final instances = [
         'https://instance-1.example.com',
@@ -124,20 +124,53 @@ void main() {
 
       expect(provider.flixquestAPIInstances, instances);
 
-      final counts = <String, int>{
-        'https://instance-1.example.com': 0,
-        'https://instance-2.example.com': 0,
-      };
-
+      final picked = provider.flixquestAPIURL;
+      expect(instances.contains(picked), isTrue);
       for (var i = 0; i < 100; i++) {
-        final selected = provider.flixquestAPIURL;
-        expect(instances.contains(selected), isTrue);
-        counts[selected] = (counts[selected] ?? 0) + 1;
+        expect(provider.flixquestAPIURL, picked);
       }
 
-      // Both instances should have received a share of requests
-      expect(counts['https://instance-1.example.com']!, greaterThan(0));
-      expect(counts['https://instance-2.example.com']!, greaterThan(0));
+      provider.dispose();
+    });
+
+    test('re-picks when the instance list changes', () {
+      final provider = AppDependencyProvider();
+      provider.flixquestAPIInstances = [
+        'https://instance-1.example.com',
+        'https://instance-2.example.com',
+      ];
+      final firstPick = provider.flixquestAPIURL;
+      expect(provider.flixquestAPIURL, firstPick);
+
+      provider.flixquestAPIInstances = [
+        'https://instance-3.example.com',
+        'https://instance-4.example.com',
+      ];
+      final secondPick = provider.flixquestAPIURL;
+      expect(
+        ['https://instance-3.example.com', 'https://instance-4.example.com']
+            .contains(secondPick),
+        isTrue,
+      );
+      for (var i = 0; i < 20; i++) {
+        expect(provider.flixquestAPIURL, secondPick);
+      }
+
+      provider.dispose();
+    });
+
+    test('keeps the pick when the same instance list is set again', () {
+      final provider = AppDependencyProvider();
+      provider.flixquestAPIInstances = [
+        'https://instance-1.example.com',
+        'https://instance-2.example.com',
+      ];
+      final picked = provider.flixquestAPIURL;
+      provider.flixquestAPIInstances = [
+        'https://instance-1.example.com',
+        'https://instance-2.example.com',
+      ];
+      expect(provider.flixquestAPIURL, picked);
 
       provider.dispose();
     });
