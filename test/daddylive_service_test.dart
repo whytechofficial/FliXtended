@@ -611,7 +611,18 @@ void main() {
     test('resolves through the browser ticket without walking the watch page',
         () async {
       final requests = <http.Request>[];
-      final ticketSource = _FakeTicketSource();
+      final ticketSource = _FakeTicketSource()
+        // Beta100: the fast path reads the embed HTML from the browser's
+        // live DOM (which holds the LiveLoader div), never over plain
+        // HTTP — the pre-JavaScript HTML a plain fetch returns can never
+        // build a loader.
+        ..embedHtml = '''
+                const SRC = "https://edge.test/premium267/index.m3u8";
+                const EDGE = "https://edge.test";
+                const CHANNEL = "premium267";
+                function fetchPlaylistToken() { fetch(EDGE + '/api/playlist-token?slug=' + CHANNEL); }
+                class LiveLoader {}
+              ''';
       final service = DaddyLiveService(
         baseUrl: 'https://metadata.example',
         client: MockClient((request) async {
@@ -631,14 +642,6 @@ void main() {
                   },
                 ],
               });
-            case 'https://embed.test/premiumtv/daddy.php?id=267':
-              return http.Response('''
-                const SRC = "https://edge.test/premium267/index.m3u8";
-                const EDGE = "https://edge.test";
-                const CHANNEL = "premium267";
-                function fetchPlaylistToken() { fetch(EDGE + '/api/playlist-token?slug=' + CHANNEL); }
-                class LiveLoader {}
-              ''', 200);
             default:
               if (request.url.host == 'edge.test' &&
                   request.url.path == '/api/playlist-token') {
@@ -671,7 +674,15 @@ void main() {
       );
       addTearDown(service.close);
 
-      final stream = await service.getStream('267');
+      final journey = <String>[];
+      final stream = await runZoned(
+        () => service.getStream('267'),
+        zoneSpecification: ZoneSpecification(
+          print: (self, parent, zone, line) {
+            if (line.startsWith('[LiveTV]')) journey.add(line);
+          },
+        ),
+      );
 
       expect(stream.url, startsWith('http://127.0.0.1:'));
       expect(stream.mediaType, 'hls');
@@ -683,9 +694,21 @@ void main() {
         reason: 'the browser path must not fetch the watch page',
       );
       expect(
+        requests.any((request) => request.url.host == 'embed.test'),
+        isFalse,
+        reason: 'the fast path must read the embed HTML from the browser, '
+            'not over plain HTTP',
+      );
+      expect(
         requests.any((request) =>
             request.url.path.endsWith('/channels/267/embeds')),
         isTrue,
+      );
+      expect(
+        journey.any((line) =>
+            line.contains('browser fast path exited: embed-found')),
+        isTrue,
+        reason: 'the journey log must name the fast-path outcome',
       );
     });
 
@@ -724,6 +747,69 @@ void main() {
       expect(ticketSource.warmUps, isNotEmpty,
           reason: 'the browser path is attempted before the walk');
     });
+
+    test(
+        'falls back to the HTTP walk when the browser has no embed HTML',
+        () async {
+      // Beta100: warm-up succeeds but the browser never renders the
+      // loader, so readEmbedHtml is null and the walk runs unchanged.
+      final ticketSource = _FakeTicketSource()..embedHtml = null;
+      final service = DaddyLiveService(
+        baseUrl: 'https://metadata.example',
+        client: MockClient((request) async {
+          if (request.url.path.endsWith('/segment.ts')) {
+            return http.Response.bytes(_ts(), 200);
+          }
+          switch (request.url.toString()) {
+            case 'https://metadata.example/api/v2/dlhd/channels/51/embeds':
+              return _jsonResponse(<String, dynamic>{
+                'success': true,
+                'embeds': <Map<String, dynamic>>[
+                  <String, dynamic>{
+                    'embedUrl': 'https://embed.test/premiumtv/daddy.php?id=51',
+                    'referer': 'https://dlhd.test/stream/stream-51.php',
+                  },
+                ],
+              });
+            case 'https://dlhd.st/watch.php?id=51':
+              return http.Response('''
+                <button class="player-btn" data-url="https://p1.test/51" title="PLAYER 1"></button>
+              ''', 200);
+            case 'https://p1.test/51':
+              return http.Response(
+                  'const source = "https://cdn.test/one.m3u8";', 200);
+            case 'https://cdn.test/one.m3u8':
+              return http.Response('#EXTM3U\n#EXTINF:4,\nsegment.ts', 200);
+            default:
+              return http.Response('not found', 404);
+          }
+        }),
+        ticketSource: ticketSource,
+      );
+      addTearDown(service.close);
+
+      final journey = <String>[];
+      final stream = await runZoned(
+        () => service.getStream('51'),
+        zoneSpecification: ZoneSpecification(
+          print: (self, parent, zone, line) {
+            if (line.startsWith('[LiveTV]')) journey.add(line);
+          },
+        ),
+      );
+
+      expect(stream.url, 'https://cdn.test/one.m3u8');
+      expect(
+        journey.any((line) =>
+            line.contains('browser fast path exited: embed-missing')),
+        isTrue,
+        reason: 'the journey log must name the fast-path outcome',
+      );
+      expect(
+        journey.any((line) => line.contains('ok via watch page')),
+        isTrue,
+      );
+    });
   });
 }
 
@@ -756,6 +842,11 @@ class _FakeTicketSource implements DlhdTicketSource {
   var warmUpResult = true;
   final warmUps = <String>[];
 
+  /// The embed page's live DOM HTML the fake browser returns. Null means
+  /// the browser has no embed HTML and the fast path must fall through to
+  /// the HTTP walk.
+  String? embedHtml;
+
   @override
   Future<bool> warmUp(String embedUrl) async {
     warmUps.add(embedUrl);
@@ -767,5 +858,8 @@ class _FakeTicketSource implements DlhdTicketSource {
 
   @override
   void invalidateTicket() {}
+
+  @override
+  Future<String?> readEmbedHtml(String embedUrl) async => embedHtml;
 }
 

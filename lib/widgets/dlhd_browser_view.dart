@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
@@ -48,6 +50,7 @@ class _DlhdBrowserViewState extends State<DlhdBrowserView> {
     widget.session.attachBrowser(
       load: (url) => _controller.loadRequest(Uri.parse(url)),
       readTicket: _readTicket,
+      readHtml: _readEmbedHtml,
     );
   }
 
@@ -69,6 +72,30 @@ class _DlhdBrowserViewState extends State<DlhdBrowserView> {
       );
       if (result is String && result.isNotEmpty) return result;
       return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The loaded embed page's live DOM HTML. Read from the browser — not
+  /// fetched over plain HTTP — because only the live DOM holds the
+  /// `LiveLoader` div the playback proxy needs: the pre-JavaScript HTML
+  /// a plain fetch returns never has it.
+  Future<String?> _readEmbedHtml() async {
+    try {
+      final result = await _controller.runJavaScriptReturningResult(
+        'document.documentElement.outerHTML',
+      );
+      if (result is! String || result.isEmpty) return null;
+      // Current webview_flutter returns a JS string raw; tolerate a
+      // JSON-quoted payload from older versions.
+      if (result.length >= 2 && result.startsWith('"')) {
+        try {
+          final decoded = jsonDecode(result);
+          if (decoded is String && decoded.isNotEmpty) return decoded;
+        } catch (_) {}
+      }
+      return result;
     } catch (_) {
       return null;
     }

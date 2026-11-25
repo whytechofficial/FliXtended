@@ -387,4 +387,7 @@ class _FakeTicketSource implements DlhdTicketSource {
 
   @override
   void invalidateTicket() {}
+
+  @override
+  Future<String?> readEmbedHtml(String embedUrl) async => null;
 }

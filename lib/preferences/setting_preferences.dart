@@ -75,6 +75,21 @@ class SettingsPreferences {
     return sharedPrefsSingleton.getBool(GLASSMORPHISM_ENABLED) ?? true;
   }
 
+  /// Beta100 item 1: the Firebase Analytics opt-out. True counts
+  /// anonymous usage (users and screens only — no watch history,
+  /// searches or titles); false turns collection fully off via
+  /// `setAnalyticsCollectionEnabled(false)`. Default true: counting is
+  /// how the app learns how many people use it at all.
+  static const FIREBASE_ANALYTICS_ENABLED = 'firebase_analytics_enabled';
+
+  setFirebaseAnalyticsEnabled(bool value) async {
+    sharedPrefsSingleton.setBool(FIREBASE_ANALYTICS_ENABLED, value);
+  }
+
+  Future<bool> getFirebaseAnalyticsEnabled() async {
+    return sharedPrefsSingleton.getBool(FIREBASE_ANALYTICS_ENABLED) ?? true;
+  }
+
   static const THEME_MODE_STATUS = 'themeStatusV2';
 
   setThemeMode(String value) async {

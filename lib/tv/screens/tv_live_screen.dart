@@ -17,6 +17,7 @@ import '../../provider/settings_provider.dart';
 import '../../screens/common/live_player.dart';
 import '../../services/adsterra_playback_ads_service.dart';
 import '../../services/analytics_service.dart';
+import '../../services/firebase_analytics_service.dart';
 import '../../services/daddylive_service.dart';
 import '../../services/dlhd_browser_session.dart';
 import '../../services/live_channel_focus.dart';
@@ -123,6 +124,9 @@ class _TvLiveScreenState extends State<TvLiveScreen> {
         surface: _analyticsSurface,
         provider: source.analyticsName,
       );
+      // Beta100 item 1: Firebase screen view (static name, no titles).
+      unawaited(FirebaseAnalyticsService.instance
+          .logScreenView('live_tv', screenClass: 'tv'));
       // Journey log: the app version proves which build is installed.
       logLiveTvJourney(
         'screen opened: source=${source.analyticsName} '

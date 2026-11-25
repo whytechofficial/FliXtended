@@ -10,6 +10,7 @@ import '../../design/app_tokens.dart';
 import '../../provider/settings_provider.dart';
 import '../../services/adsterra_playback_ads_service.dart';
 import '../../services/app_session_state_store.dart';
+import '../../services/firebase_analytics_service.dart';
 import '../screens/discover_screen.dart';
 import '../screens/home_screen.dart';
 import '../screens/my_flixquest_screen.dart';
@@ -78,6 +79,10 @@ class _MobileShellState extends State<MobileShell>
             surface: 'standard',
             source: 'restored',
           );
+      // Beta100 item 1: Firebase screen view for the restored tab
+      // (static tab id, never a title).
+      unawaited(
+          FirebaseAnalyticsService.instance.logScreenView(_tabs.current.id));
       // A player-exit popup owed by a session closed from the player.
       unawaited(AdsterraPlaybackAdsService.instance
           .showOwedPlayerExitOnLaunch(context));
@@ -105,6 +110,8 @@ class _MobileShellState extends State<MobileShell>
         .read<SettingsProvider>()
         .analytics
         .trackNavigation(destination: tab.id, surface: 'standard');
+    // Beta100 item 1: Firebase screen view for the selected tab.
+    unawaited(FirebaseAnalyticsService.instance.logScreenView(tab.id));
     unawaited(_session.rememberHandheldDestination(tab.id));
   }
 

@@ -26,6 +26,7 @@ class _Network {
   Completer<void>? holdDirect;
   Completer<void>? holdProxy;
   Completer<void>? proxyCheckStarted;
+  Completer<void>? holdTitle;
   String get base => 'http://127.0.0.1:${server.port}';
   String get proxy => '$base/proxy';
   String get title => '$base/direct/3/movie/1';
@@ -50,6 +51,9 @@ class _Network {
       }
       if (!proxied && check && holdDirect != null) {
         await holdDirect!.future;
+      }
+      if (!proxied && !check && holdTitle != null) {
+        await holdTitle!.future;
       }
       if (offline || (proxied && proxyDown)) {
         request.response.statusCode = 503;
@@ -355,5 +359,100 @@ void main() {
     expect(
         sharedPrefsSingleton.getBool(SettingsPreferences.USE_PROXY), isFalse);
     expect(network.proxyChecks, 0);
+  });
+
+  test(
+      'beta100: a request fires immediately while the startup check is in flight',
+      () async {
+    // The old gate parked every request behind the in-flight check; the
+    // home feed then waited up to 8s before its first request left.
+    // Now the request fires at once on the last-known route (direct) and
+    // only the retry waits for the check, when the direct attempt fails.
+    network.blocked = true;
+    network.holdDirect = Completer<void>();
+    final startup = connectivity.check(network.proxy);
+    final request = connectivity.get(network.title, network.proxy);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(network.directRequests, 1,
+        reason: 'the optimistic send must already have fired');
+    network.holdDirect!.complete();
+    await startup;
+    final response = await request;
+    expect(response.statusCode, 200);
+    expect(connectivity.proxyEnabled, isTrue);
+    expect(network.proxyChecks, 1);
+    expect(network.proxyRequests, 1);
+  });
+
+  test('beta100: a persisted proxy verdict seeds a fresh instance', () async {
+    network.blocked = true;
+    await connectivity.check(network.proxy);
+    expect(connectivity.proxyEnabled, isTrue);
+    final directChecks = network.directChecks;
+    final proxyChecks = network.proxyChecks;
+    final fresh = TmdbConnectivity(
+      hasNetwork: () async => hasNetwork,
+      probeUri: () => network.configuration,
+      now: () => now,
+      checkTimeout: const Duration(milliseconds: 150),
+      requestTimeout: const Duration(milliseconds: 200),
+    );
+    addTearDown(fresh.dispose);
+    final response = await fresh.get(network.title, network.proxy);
+    expect(response.statusCode, 200);
+    expect(fresh.proxyEnabled, isTrue);
+    expect(network.proxyRequests, 1);
+    expect(network.directChecks, directChecks,
+        reason: 'a fresh verdict must not re-probe within the window');
+    expect(network.proxyChecks, proxyChecks);
+  });
+
+  test('beta100: a stale persisted verdict is ignored', () async {
+    network.blocked = true;
+    await connectivity.check(network.proxy);
+    expect(connectivity.proxyEnabled, isTrue);
+    final directChecks = network.directChecks;
+    now = now.add(const Duration(minutes: 6));
+    network.blocked = false;
+    final fresh = TmdbConnectivity(
+      hasNetwork: () async => hasNetwork,
+      probeUri: () => network.configuration,
+      now: () => now,
+      checkTimeout: const Duration(milliseconds: 150),
+      requestTimeout: const Duration(milliseconds: 200),
+    );
+    addTearDown(fresh.dispose);
+    final response = await fresh.get(network.title, network.proxy);
+    expect(response.statusCode, 200);
+    expect(fresh.proxyEnabled, isFalse);
+    expect(network.directRequests, 1);
+    expect(network.proxyRequests, 0);
+    expect(network.directChecks, directChecks,
+        reason: 'no check runs when the direct attempt succeeds');
+  });
+
+  test(
+      'beta100: without a verdict the first attempt fails fast to the proxy',
+      () async {
+    // A hanging direct route must fail over on the check timeout (50ms
+    // here), not hang on the 2000ms request timeout.
+    final capped = TmdbConnectivity(
+      hasNetwork: () async => hasNetwork,
+      probeUri: () => network.configuration,
+      now: () => now,
+      checkTimeout: const Duration(milliseconds: 50),
+      requestTimeout: const Duration(milliseconds: 2000),
+    );
+    addTearDown(capped.dispose);
+    network.blocked = true;
+    network.holdTitle = Completer<void>();
+    final stopwatch = Stopwatch()..start();
+    final response = await capped.get(network.title, network.proxy);
+    network.holdTitle!.complete();
+    expect(response.statusCode, 200);
+    expect(capped.proxyEnabled, isTrue);
+    expect(network.proxyRequests, 1);
+    expect(stopwatch.elapsed, lessThan(const Duration(milliseconds: 1000)),
+        reason: 'failover must take ~the check timeout, not the request one');
   });
 }

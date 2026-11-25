@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../constants/api_constants.dart';
+import '../constants/app_constants.dart';
 import '../functions/tmdb_request.dart';
 
 /// Shared by both presentations and every TMDB entry point. A proxy route is
@@ -58,6 +59,69 @@ class TmdbConnectivity extends ChangeNotifier {
   bool _reachable = false;
   int _checkRevision = 0;
 
+  /// The last route a check concluded, persisted so a restart within the
+  /// 5-minute healthy window reuses it instead of re-probing. Beta100:
+  /// the in-memory cache died with the process, so every cold start
+  /// re-paid the probe sequence before the first content request left.
+  static const _persistedProxyKey = 'tmdb_last_route_proxy';
+  static const _persistedCheckedAtKey = 'tmdb_last_route_checked_at';
+  static const _persistedProxyUrlKey = 'tmdb_last_route_proxy_url';
+  static const _persistedVerdictLifetime = Duration(minutes: 5);
+  bool _seededFromPersistence = false;
+
+  /// Seeds [_proxyEnabled] (and the check cache) from the persisted
+  /// verdict, once. A stale verdict — older than the healthy window — is
+  /// ignored and the route is re-probed. Safe to call before
+  /// SharedPreferences is ready: no verdict then, and the request fires
+  /// immediately on the direct route.
+  void _seedFromPersistence() {
+    if (_seededFromPersistence) return;
+    _seededFromPersistence = true;
+    try {
+      final prefs = sharedPrefsSingleton;
+      final checkedAt = prefs.getInt(_persistedCheckedAtKey);
+      if (checkedAt == null) return;
+      final checked = DateTime.fromMillisecondsSinceEpoch(checkedAt);
+      if (_now().difference(checked) > _persistedVerdictLifetime) return;
+      final proxied = prefs.getBool(_persistedProxyKey) ?? false;
+      _checkedProxy = prefs.getString(_persistedProxyUrlKey);
+      _checkedProbe = _probeUri();
+      _lastCheck = checked;
+      _reachable = true;
+      _setProxy(proxied);
+    } catch (_) {
+      // No persisted verdict (or preferences not ready yet): the caller
+      // sends on the direct route and the check runs as before.
+    }
+  }
+
+  void _persistVerdict({required bool proxied, required String proxyUrl}) {
+    try {
+      final prefs = sharedPrefsSingleton;
+      unawaited(Future.wait(<Future<void>>[
+        prefs.setBool(_persistedProxyKey, proxied),
+        prefs.setInt(_persistedCheckedAtKey, _now().millisecondsSinceEpoch),
+        prefs.setString(_persistedProxyUrlKey, proxyUrl),
+      ]));
+    } catch (_) {}
+  }
+
+  void _clearPersistedVerdict() {
+    try {
+      final prefs = sharedPrefsSingleton;
+      unawaited(Future.wait(<Future<void>>[
+        prefs.remove(_persistedProxyKey),
+        prefs.remove(_persistedCheckedAtKey),
+        prefs.remove(_persistedProxyUrlKey),
+      ]));
+    } catch (_) {}
+  }
+
+  /// True once a route check has concluded — this launch, or a persisted
+  /// verdict seeded from the last one. The first attempt then runs on a
+  /// verified route with the full request timeout (see [get]).
+  bool get hasCachedVerdict => _lastCheck != null;
+
   /// Losing the network also invalidates a check already in flight, so its
   /// earlier proxy response cannot enable a route after disconnection.
   void updateNetworkAvailability(bool available) {
@@ -68,6 +132,9 @@ class TmdbConnectivity extends ChangeNotifier {
     if (!available) {
       _reachable = false;
       _setProxy(false);
+      // The persisted verdict was for the old network; a restart must
+      // re-probe instead of reusing it.
+      _clearPersistedVerdict();
     }
   }
 
@@ -85,6 +152,9 @@ class TmdbConnectivity extends ChangeNotifier {
     _disabledForSession = true;
     _generation++;
     _setProxy(false);
+    // The user turned the proxy off for this session; a restart must
+    // re-probe instead of seeding the old proxy-on verdict.
+    _clearPersistedVerdict();
   }
 
   void _setProxy(bool enabled) {
@@ -97,6 +167,7 @@ class TmdbConnectivity extends ChangeNotifier {
   /// checks cool down for 30 seconds; healthy routes are rechecked after 5 min.
   Future<void> check(String proxyUrl, {bool networkChanged = false}) async {
     if (_disposed || _disabledForSession) return;
+    _seedFromPersistence();
     proxyUrl = proxyUrlSource?.call() ?? proxyUrl;
     if (networkChanged) {
       _generation++;
@@ -164,6 +235,12 @@ class TmdbConnectivity extends ChangeNotifier {
     _checkedProbe = direct;
     _lastCheck = _now();
     _setProxy(useProxy);
+    if (reachable) {
+      _persistVerdict(proxied: useProxy, proxyUrl: proxyUrl);
+    } else {
+      // No route works: a restart must not seed this as a verdict.
+      _clearPersistedVerdict();
+    }
   }
 
   bool _validProxy(String url) {
@@ -202,18 +279,32 @@ class TmdbConnectivity extends ChangeNotifier {
   /// Automatically retry the interrupted request once after a route check.
   /// Never carry a caller's stale proxy flag across an automatic route change.
   Future<http.Response> get(String url, String proxyUrl,
-          {http.Client? client, Duration? timeout}) =>
-      route<http.Response>(
-        proxyUrl,
-        (proxied, proxyUrl) => _send(
+      {http.Client? client, Duration? timeout}) {
+    // The optimistic first attempt — no cached verdict yet — fails fast on
+    // the check timeout, so a dead worker falls over to the backup proxy
+    // in ~4s instead of hanging on the 12s request timeout. The retry, if
+    // any, runs on a verified route with the full timeout. An explicit
+    // caller timeout always wins.
+    var firstAttempt = true;
+    return route<http.Response>(
+      proxyUrl,
+      (proxied, proxyUrl) {
+        final attemptTimeout = timeout ??
+            (firstAttempt && !hasCachedVerdict
+                ? checkTimeout
+                : requestTimeout);
+        firstAttempt = false;
+        return _send(
             tmdbRequestUri(tmdbUrlWithAdultFlag(url), proxied, proxyUrl),
-            client: client, timeout: timeout ?? requestTimeout),
-        blocked: (response) => looksBlocked(response.statusCode, response.body),
-        routeFailure: (error) =>
-            error is IOException ||
-            error is TimeoutException ||
-            error is http.ClientException,
-      );
+            client: client, timeout: attemptTimeout);
+      },
+      blocked: (response) => looksBlocked(response.statusCode, response.body),
+      routeFailure: (error) =>
+          error is IOException ||
+          error is TimeoutException ||
+          error is http.ClientException,
+    );
+  }
 
   /// [get] for any transport: [send] makes the request on the route it is
   /// given. A [blocked] result or a [routeFailure] error checks the route and
@@ -224,12 +315,18 @@ class TmdbConnectivity extends ChangeNotifier {
     required bool Function(T result) blocked,
     required bool Function(Object error) routeFailure,
   }) async {
+    _seedFromPersistence();
     proxyUrl = proxyUrlSource?.call() ?? proxyUrl;
-    if (_proxyEnabled || _checking != null) await check(proxyUrl);
-    proxyUrl = proxyUrlSource?.call() ?? proxyUrl;
-    if (_lastCheck != null &&
-        (_checkedProxy != proxyUrl || _checkedProbe != _probeUri())) {
+    // Beta100: await the check before sending only when the proxy is
+    // already known-on. While the startup check is still in flight — or
+    // no verdict exists yet — the request fires immediately on the
+    // last-known route (default direct to the worker) instead of parking
+    // behind the probe sequence, and the failure path below re-checks and
+    // retries once when that route turns out wrong.
+    if (_proxyEnabled) {
       await check(proxyUrl);
+      // Config can arrive while the check runs; send on the fresh URL.
+      proxyUrl = proxyUrlSource?.call() ?? proxyUrl;
     }
     final proxied = _proxyEnabled;
     final checkRevision = _checkRevision;

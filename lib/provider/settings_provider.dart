@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../constants/app_theme_mode.dart';
 import '../functions/subtitle_style.dart';
@@ -5,6 +7,7 @@ import '../models/app_mode.dart';
 import '../models/default_home.dart';
 import '../preferences/setting_preferences.dart';
 import '../services/analytics_service.dart';
+import '../services/firebase_analytics_service.dart';
 import '../services/tmdb_connectivity.dart';
 import '../video_providers/names.dart';
 
@@ -620,6 +623,28 @@ class SettingsProvider with ChangeNotifier {
     _glassmorphismEnabled = value;
     _settingsPreferences.setGlassmorphismEnabled(value);
     _trackSetting('Glassmorphism', value);
+    notifyListeners();
+  }
+
+  /// Beta100 item 1: the Firebase Analytics opt-out (counts and screens
+  /// only). On by default. Turning it off calls
+  /// `setAnalyticsCollectionEnabled(false)`, which stops all Firebase
+  /// collection — including the automatic user counts — until it is
+  /// turned back on.
+  bool _firebaseAnalyticsEnabled = true;
+  bool get firebaseAnalyticsEnabled => _firebaseAnalyticsEnabled;
+
+  Future<void> getFirebaseAnalyticsEnabled() async {
+    firebaseAnalyticsEnabled =
+        await _settingsPreferences.getFirebaseAnalyticsEnabled();
+  }
+
+  set firebaseAnalyticsEnabled(bool value) {
+    if (_firebaseAnalyticsEnabled == value) return;
+    _firebaseAnalyticsEnabled = value;
+    _settingsPreferences.setFirebaseAnalyticsEnabled(value);
+    unawaited(FirebaseAnalyticsService.instance.setEnabled(value));
+    _trackSetting('Anonymous Usage Statistics', value);
     notifyListeners();
   }
 

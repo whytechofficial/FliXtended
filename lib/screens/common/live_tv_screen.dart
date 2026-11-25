@@ -25,6 +25,7 @@ import '../../services/live_tv_source.dart';
 import '../../services/media_link.dart';
 import '../../services/adsterra_playback_ads_service.dart';
 import '../../services/analytics_service.dart';
+import '../../services/firebase_analytics_service.dart';
 import '../../mobile/widgets/filter_chips.dart';
 import '../../widgets/dlhd_browser_view.dart';
 import '../../widgets/liquid_glass.dart';
@@ -117,6 +118,9 @@ class _ChannelListState extends State<ChannelList> {
         surface: _analyticsSurface,
         provider: source.analyticsName,
       );
+      // Beta100 item 1: Firebase screen view (static name, no titles).
+      unawaited(FirebaseAnalyticsService.instance
+          .logScreenView('live_tv', screenClass: 'mobile'));
       // Journey log: the app version proves which build is installed.
       logLiveTvJourney(
         'screen opened: source=${source.analyticsName} '
@@ -724,33 +728,11 @@ class _ChannelListState extends State<ChannelList> {
           backgroundColor: palette.page,
       appBar: PageAppBar(
         title: tr('live_tv'),
-        // A round glass back button, in place of the plain arrow; only
-        // when there is somewhere to go back to — otherwise the bar
-        // keeps its automatic behaviour (no button).
-        leading: Navigator.of(context).canPop()
-            ? Center(
-                child: SizedBox.square(
-                  dimension: 48,
-                  child: LiquidGlass(
-                    borderRadius: BorderRadius.circular(999),
-                    blurSigma: 12,
-                    child: Material(
-                      color: Colors.transparent,
-                      shape: const CircleBorder(),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: () => Navigator.of(context).maybePop(),
-                        child: Icon(
-                          PhosphorIcons.arrowLeft(),
-                          size: 20,
-                          color: palette.foreground,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              )
-            : null,
+        // Beta100: no explicit leading — PageAppBar's default is the
+        // standard 40px GlassBackButton, with its icon centred. The
+        // hand-rolled 48px circle this replaced left its arrow sitting
+        // up-left of the circle (its InkWell had no Center), which is
+        // the mispositioned back circle in the screenshot.
         actions: <Widget>[
           // In the bar, so it stays to hand while a source loads or fails.
           if (_sourceKnown)
@@ -765,33 +747,29 @@ class _ChannelListState extends State<ChannelList> {
                 ),
               ),
             ),
-          // Refresh in the same round glass as the back button.
-          SizedBox.square(
-            dimension: 48,
-            child: LiquidGlass(
-              borderRadius: BorderRadius.circular(999),
-              blurSigma: 12,
-              child: Material(
-                color: Colors.transparent,
-                shape: const CircleBorder(),
-                clipBehavior: Clip.antiAlias,
-                child: IconButton(
-                  tooltip: tr('refresh'),
-                  padding: EdgeInsets.zero,
-                  onPressed: _loading ? null : () => _load(refresh: true),
-                  icon: Icon(PhosphorIcons.arrowsClockwise(), size: 20),
-                ),
-              ),
-            ),
+          // Refresh in the same round glass as the back button: the
+          // standard 40px circle, so it is a true circle with a centred
+          // icon. The hand-rolled 48px circle sat flush against the
+          // source pill and the screen edge and read as stretched.
+          if (_sourceKnown) const SizedBox(width: AppSpace.sm),
+          GlassRoundButton(
+            icon: PhosphorIcons.arrowsClockwise(),
+            size: 40,
+            tooltip: tr('refresh'),
+            onPressed: _loading ? null : () => _load(refresh: true),
           ),
         ],
         // A source without a schedule has only its channels to show.
+        // Beta100: breathing room above the segmented bar (it sat flush
+        // under the header) and below it, before the search bar.
         bottom: !_source.hasSchedule
             ? null
             : PreferredSize(
-                preferredSize: const Size.fromHeight(SegmentSwitch.height + 12),
+                preferredSize: const Size.fromHeight(
+                    SegmentSwitch.height + AppSpace.sm + AppSpace.md),
                 child: Padding(
-                  padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 12),
+                  padding: EdgeInsets.fromLTRB(
+                      gutter, AppSpace.sm, gutter, AppSpace.md),
                   child: SegmentSwitch<_LiveTvMode>(
                     segments: <Segment<_LiveTvMode>>[
                       Segment(
@@ -1039,7 +1017,9 @@ class _ChannelListState extends State<ChannelList> {
     final selectedCategory = _selectedCategory;
     final epg = _epg;
     return Padding(
-      padding: const EdgeInsets.only(top: AppSpace.xs, bottom: AppSpace.md),
+      // Beta100: more room above the search bar (it sat tight under the
+      // segmented bar above it).
+      padding: const EdgeInsets.only(top: AppSpace.md, bottom: AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[

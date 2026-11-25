@@ -14,6 +14,13 @@ typedef DlhdBrowserLoad = Future<void> Function(String url);
 /// their WebView.
 typedef DlhdBrowserReadTicket = Future<String?> Function();
 
+/// Reads the loaded embed page's live DOM HTML (`outerHTML`) from the
+/// browser, or null when the browser is not on an embed page. The plain-HTTP
+/// fetch of the same URL returns pre-JavaScript HTML — it carries the loader
+/// constants but never the `LiveLoader` div — so only the browser's DOM can
+/// feed `DlhdPlaybackProxy.fromEmbed`. Injected like the ticket reader.
+typedef DlhdBrowserReadHtml = Future<String?> Function();
+
 /// A DLHD page ticket: the string the embed page's own challenge produces
 /// and the edge accepts alongside a playlist-token request.
 ///
@@ -98,6 +105,14 @@ abstract interface class DlhdTicketSource {
   /// Drops the cached ticket, so the next [ticket] call solves a fresh
   /// one. The token 403 path calls this before retrying.
   void invalidateTicket();
+
+  /// The live DOM HTML of [embedUrl]'s embed page, read from the attached
+  /// browser. Null when no browser is attached, the page never renders its
+  /// loader, or the read fails — the caller then falls back to the HTTP
+  /// watch-page walk. The embed page is loaded first when the browser is
+  /// showing another channel's embed (a warm ticket alone does not reload
+  /// it), so the returned HTML always belongs to [embedUrl].
+  Future<String?> readEmbedHtml(String embedUrl);
 }
 
 /// The headless-browser half of the DLHD resolve path.
@@ -121,12 +136,16 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
   DlhdBrowserSession({
     DlhdBrowserLoad? load,
     DlhdBrowserReadTicket? readTicket,
+    DlhdBrowserReadHtml? readHtml,
     bool Function()? isCancelled,
     this.warmUpTimeout = const Duration(seconds: 30),
     this.pollInterval = const Duration(seconds: 1),
+    this.embedHtmlTimeout = const Duration(seconds: 10),
+    this.embedHtmlPollInterval = const Duration(milliseconds: 500),
     DateTime Function()? now,
   })  : _load = load,
         _readTicket = readTicket,
+        _readHtml = readHtml,
         _isCancelled = isCancelled,
         _now = now ?? DateTime.now;
 
@@ -136,11 +155,18 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
   final Duration warmUpTimeout;
   final Duration pollInterval;
 
+  /// How long [readEmbedHtml] waits for the embed page's loader div to
+  /// render in the live DOM, and how often it re-reads the DOM while
+  /// waiting. Bounded well inside the fast path's 30s cap.
+  final Duration embedHtmlTimeout;
+  final Duration embedHtmlPollInterval;
+
   /// The clock, injectable so tests can move time without waiting for it.
   final DateTime Function() _now;
 
   DlhdBrowserLoad? _load;
   DlhdBrowserReadTicket? _readTicket;
+  DlhdBrowserReadHtml? _readHtml;
   final bool Function()? _isCancelled;
 
   DlhdTicket? _ticket;
@@ -151,6 +177,11 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
   bool get hasWarmTicket => _ticket?.isValidAt(_now()) ?? false;
 
   String? _embedUrl;
+
+  /// The embed URL the browser last loaded. A warm ticket does not reload
+  /// the page, so the browser can be showing another channel's embed —
+  /// [readEmbedHtml] loads the requested one first when this differs.
+  String? _loadedUrl;
   Future<bool>? _warmUpFlight;
   DateTime? _lastActivity;
   Timer? _idleTimer;
@@ -164,9 +195,11 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
   void attachBrowser({
     required DlhdBrowserLoad load,
     required DlhdBrowserReadTicket readTicket,
+    DlhdBrowserReadHtml? readHtml,
   }) {
     _load = load;
     _readTicket = readTicket;
+    _readHtml = readHtml;
   }
 
   /// Records a ticket the page's own bridge reported (via the WebView's
@@ -212,6 +245,7 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
       return false;
     }
     try {
+      _loadedUrl = embedUrl;
       await load(embedUrl);
     } catch (_) {
       logLiveTvJourney('browser warm-up: embed load failed');
@@ -268,6 +302,42 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
     if (_ticket == null) return;
     _ticket = null;
     notifyListeners();
+  }
+
+  @override
+  Future<String?> readEmbedHtml(String embedUrl) async {
+    if (_disposed) return null;
+    final load = _load;
+    final readHtml = _readHtml;
+    if (load == null || readHtml == null) return null;
+    if (_loadedUrl != embedUrl) {
+      // A warm ticket does not reload the page, so the browser may still
+      // be showing another channel's embed — its loader constants would
+      // name the wrong channel. Load this channel's embed first.
+      _loadedUrl = embedUrl;
+      try {
+        await load(embedUrl);
+      } catch (_) {
+        return null;
+      }
+    }
+    // The loader div renders after the page's own scripts run — poll the
+    // live DOM until it appears, so a ticket captured a moment ago does
+    // not return HTML from before the loader rendered. Null when it never
+    // appears: the resolve falls back to the HTTP walk.
+    final deadline = _now().add(embedHtmlTimeout);
+    while (_now().isBefore(deadline)) {
+      if (_disposed || (_isCancelled?.call() ?? false)) return null;
+      String? html;
+      try {
+        html = await readHtml();
+      } catch (_) {
+        html = null;
+      }
+      if (html != null && html.contains('class LiveLoader')) return html;
+      await Future.delayed(embedHtmlPollInterval);
+    }
+    return null;
   }
 
   void _startIdleTimer() {

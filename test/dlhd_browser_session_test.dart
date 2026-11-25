@@ -8,11 +8,13 @@ import 'package:flutter_test/flutter_test.dart';
 String _ticketWithEpoch(int epochSeconds) => '$epochSeconds-abcdef-ticket';
 
 class _FakeBrowser {
-  _FakeBrowser({this.ticketToReturn});
+  _FakeBrowser({this.ticketToReturn, this.htmlToReturn});
 
   final List<String> loads = <String>[];
   String? ticketToReturn;
+  String? htmlToReturn;
   var failLoad = false;
+  var htmlReads = 0;
 
   Future<void> load(String url) async {
     loads.add(url);
@@ -20,17 +22,26 @@ class _FakeBrowser {
   }
 
   Future<String?> readTicket() async => ticketToReturn;
+
+  Future<String?> readHtml() async {
+    htmlReads++;
+    return htmlToReturn;
+  }
 }
 
 DlhdBrowserSession _session(
   _FakeBrowser browser, {
   Duration warmUpTimeout = const Duration(seconds: 2),
+  Duration embedHtmlTimeout = const Duration(seconds: 2),
 }) =>
     DlhdBrowserSession(
       load: browser.load,
       readTicket: browser.readTicket,
+      readHtml: browser.readHtml,
       warmUpTimeout: warmUpTimeout,
       pollInterval: const Duration(milliseconds: 20),
+      embedHtmlTimeout: embedHtmlTimeout,
+      embedHtmlPollInterval: const Duration(milliseconds: 20),
     );
 
 void main() {
@@ -327,6 +338,79 @@ void main() {
         prints,
         contains('[LiveTV] browser warm-up: no browser attached'),
       );
+    });
+
+    test('readEmbedHtml returns the live DOM once the loader renders',
+        () async {
+      const html = '<html><body><div class LiveLoader></div></body></html>';
+      final browser = _FakeBrowser(
+        ticketToReturn: _ticketWithEpoch(
+          DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
+              1000,
+        ),
+        htmlToReturn: html,
+      );
+      final session = _session(browser);
+      addTearDown(session.dispose);
+
+      expect(await session.warmUp('https://embed.test/a'), isTrue);
+      expect(await session.readEmbedHtml('https://embed.test/a'), html);
+      // Already on this embed: no second page load.
+      expect(browser.loads, ['https://embed.test/a']);
+    });
+
+    test(
+        'readEmbedHtml loads the requested embed when the browser shows another channel',
+        () async {
+      const html = '<html><body><div class LiveLoader></div></body></html>';
+      final browser = _FakeBrowser(
+        ticketToReturn: _ticketWithEpoch(
+          DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
+              1000,
+        ),
+        htmlToReturn: html,
+      );
+      final session = _session(browser);
+      addTearDown(session.dispose);
+
+      expect(await session.warmUp('https://embed.test/a'), isTrue);
+      // A warm ticket does not reload the page, so the browser is still
+      // on channel a's embed — reading channel b's HTML must load b
+      // first, or the loader constants would name the wrong channel.
+      expect(await session.readEmbedHtml('https://embed.test/b'), html);
+      expect(
+        browser.loads,
+        ['https://embed.test/a', 'https://embed.test/b'],
+      );
+    });
+
+    test('readEmbedHtml returns null when the loader never renders',
+        () async {
+      final browser = _FakeBrowser(
+        ticketToReturn: _ticketWithEpoch(
+          DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
+              1000,
+        ),
+        // Pre-JavaScript HTML: loader constants present, no LiveLoader div.
+        htmlToReturn: '<html><body>const SRC = "https://edge.test/x";'
+            '</body></html>',
+      );
+      final session = _session(
+        browser,
+        embedHtmlTimeout: const Duration(milliseconds: 100),
+      );
+      addTearDown(session.dispose);
+
+      expect(await session.warmUp('https://embed.test/a'), isTrue);
+      expect(await session.readEmbedHtml('https://embed.test/a'), isNull);
+      expect(browser.htmlReads, greaterThan(1),
+          reason: 'the live DOM is polled until the loader appears');
+    });
+
+    test('readEmbedHtml returns null with no browser attached', () async {
+      final session = DlhdBrowserSession();
+      addTearDown(session.dispose);
+      expect(await session.readEmbedHtml('https://embed.test/a'), isNull);
     });
   });
 }

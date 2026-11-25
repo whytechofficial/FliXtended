@@ -6,6 +6,7 @@ import '../models/live_tv.dart';
 import 'dlhd_browser_session.dart';
 import 'dlhd_playback_proxy.dart';
 import 'live_hls_probe.dart';
+import 'live_tv_journey_log.dart';
 
 /// Traces DLHD stream extraction to the console so a failing channel shows
 /// which step broke. Disabled in release builds: the logged URLs carry
@@ -262,6 +263,10 @@ class DaddyLiveService implements LiveTvService {
         'channel $channelId: OK via browser ticket in '
         '${stopwatch.elapsedMilliseconds}ms',
       );
+      logLiveTvJourney(
+        'getStream $channelId: ok via browser fast path in '
+        '${stopwatch.elapsedMilliseconds}ms',
+      );
       return watchPageStream;
     }
     final httpStream = await _resolveFromWatchPage(watchUrl);
@@ -272,8 +277,17 @@ class DaddyLiveService implements LiveTvService {
         '${httpStream.variants.length} variant(s) '
         '[${httpStream.variants.map((v) => v.title).join(', ')}]',
       );
+      logLiveTvJourney(
+        'getStream $channelId: ok via watch page in '
+        '${stopwatch.elapsedMilliseconds}ms, '
+        '${httpStream.variants.length} variant(s)',
+      );
       return httpStream;
     }
+    logLiveTvJourney(
+      'getStream $channelId: stage watch-page failed in '
+      '${stopwatch.elapsedMilliseconds}ms',
+    );
     _log('channel $channelId: watch page failed, trying scraper fallback');
 
     // If DLHD moved mirrors or refused its heavy watch page, ask the configured
@@ -288,8 +302,16 @@ class DaddyLiveService implements LiveTvService {
           'channel $channelId: OK via scraper embeds in '
           '${stopwatch.elapsedMilliseconds}ms',
         );
+        logLiveTvJourney(
+          'getStream $channelId: ok via scraper embeds in '
+          '${stopwatch.elapsedMilliseconds}ms',
+        );
         return stream;
       }
+      logLiveTvJourney(
+        'getStream $channelId: stage scraper-embeds failed in '
+        '${stopwatch.elapsedMilliseconds}ms',
+      );
       _log('channel $channelId: no scraper embed played, trying /stream');
     }
 
@@ -318,17 +340,38 @@ class DaddyLiveService implements LiveTvService {
             'channel $channelId: OK via scraper embed in '
             '${stopwatch.elapsedMilliseconds}ms',
           );
+          logLiveTvJourney(
+            'getStream $channelId: ok via /stream in '
+            '${stopwatch.elapsedMilliseconds}ms',
+          );
           return _streamFromResolvedPlayers(<_ResolvedDlhdPlayer>[resolved]);
         }
+        logLiveTvJourney(
+          'getStream $channelId: stage /stream failed in '
+          '${stopwatch.elapsedMilliseconds}ms',
+        );
         _log('channel $channelId: scraper embed yielded no playable m3u8');
+      } else {
+        logLiveTvJourney(
+          'getStream $channelId: stage /stream failed in '
+          '${stopwatch.elapsedMilliseconds}ms',
+        );
       }
     } catch (error) {
       // The local page walk already failed. Surface one stable message below.
+      logLiveTvJourney(
+        'getStream $channelId: stage /stream failed in '
+        '${stopwatch.elapsedMilliseconds}ms',
+      );
       _log('channel $channelId: scraper fallback failed: $error');
     }
     _log(
       'channel $channelId: FAILED after ${stopwatch.elapsedMilliseconds}ms, '
       'no playable stream',
+    );
+    logLiveTvJourney(
+      'getStream $channelId: FAILED after '
+      '${stopwatch.elapsedMilliseconds}ms, no playable stream',
     );
     throw const DaddyLiveException('The channel returned no playable stream.');
   }
@@ -362,27 +405,56 @@ class DaddyLiveService implements LiveTvService {
     String watchUrl,
   ) async {
     if (_ticketSource == null || _closed) return null;
+    final stopwatch = Stopwatch()..start();
+    logLiveTvJourney('getStream $channelId: browser fast path entered');
+    String outcome;
+    DaddyLiveStream? stream;
     try {
-      return await _resolveViaBrowserUnsafe(channelId, watchUrl)
+      final result = await _resolveViaBrowserUnsafe(channelId, watchUrl)
           .timeout(_browserResolveTimeout);
+      stream = result.stream;
+      outcome = result.outcome;
     } catch (_) {
-      return null;
+      stream = null;
+      outcome = 'timeout';
     }
+    logLiveTvJourney(
+      'getStream $channelId: browser fast path exited: $outcome in '
+      '${stopwatch.elapsedMilliseconds}ms',
+    );
+    return stream;
   }
 
-  Future<DaddyLiveStream?> _resolveViaBrowserUnsafe(
+  Future<({DaddyLiveStream? stream, String outcome})>
+      _resolveViaBrowserUnsafe(
     String channelId,
     String watchUrl,
   ) async {
     final ticketSource = _ticketSource;
-    if (ticketSource == null || _closed) return null;
+    if (ticketSource == null || _closed) {
+      return (stream: null, outcome: 'cancelled');
+    }
     final embedUrl = await _embedUrlForChannel(channelId, watchUrl);
-    if (embedUrl == null || _closed) return null;
+    if (embedUrl == null) {
+      return (stream: null, outcome: 'embed-missing');
+    }
+    if (_closed) return (stream: null, outcome: 'cancelled');
     // A valid cached ticket makes this return at once; the ticket is
     // session-wide, not per channel, so no reload happens per tap.
-    if (!await ticketSource.warmUp(embedUrl)) return null;
-    final html = (await _getHtml(embedUrl, referer: watchUrl)).body;
-    if (_closed) return null;
+    if (!await ticketSource.warmUp(embedUrl)) {
+      return (stream: null, outcome: 'warmup-false');
+    }
+    // Beta100: the embed HTML comes from the attached WebView, whose live
+    // DOM holds the solved-challenge context (the LiveLoader div and the
+    // token API). The plain-HTTP fetch used before returns pre-JavaScript
+    // HTML — the loader constants are there but the LiveLoader div never
+    // is — so fromEmbed returned null on every channel and the fast path
+    // could never build a loader.
+    final html = await ticketSource.readEmbedHtml(embedUrl);
+    if (html == null) {
+      return (stream: null, outcome: 'embed-missing');
+    }
+    if (_closed) return (stream: null, outcome: 'cancelled');
     final headers = _headersForEmbed(embedUrl, const <String, String>{});
     final loader = DlhdPlaybackProxy.fromEmbed(
       html,
@@ -390,7 +462,10 @@ class DaddyLiveService implements LiveTvService {
       client: _client,
       ticketSource: ticketSource,
     );
-    if (loader == null || _closed) return null;
+    if (loader == null) {
+      return (stream: null, outcome: 'fromEmbed-null');
+    }
+    if (_closed) return (stream: null, outcome: 'cancelled');
     final pending = _loaderUrlsByEmbed.putIfAbsent(embedUrl, () {
       _loaderProxies.add(loader);
       return loader.start();
@@ -402,26 +477,29 @@ class DaddyLiveService implements LiveTvService {
           _loaderUrlsByEmbed.remove(embedUrl);
         }
         loader.close();
-        return null;
+        return (stream: null, outcome: 'cancelled');
       }
       _log('channel $channelId: signed DLHD loader ready via browser ticket');
-      return _streamFromResolvedPlayers(<_ResolvedDlhdPlayer>[
-        _ResolvedDlhdPlayer(
-          embedUrl: embedUrl,
-          variant: LiveStreamVariant(
-            url: localUrl,
-            headers: const {},
-            mediaType: 'hls',
-            title: 'Stream 1',
+      return (
+        stream: _streamFromResolvedPlayers(<_ResolvedDlhdPlayer>[
+          _ResolvedDlhdPlayer(
+            embedUrl: embedUrl,
+            variant: LiveStreamVariant(
+              url: localUrl,
+              headers: const {},
+              mediaType: 'hls',
+              title: 'Stream 1',
+            ),
           ),
-        ),
-      ]);
+        ]),
+        outcome: 'embed-found',
+      );
     } catch (_) {
       if (identical(_loaderUrlsByEmbed[embedUrl], pending)) {
         _loaderUrlsByEmbed.remove(embedUrl);
       }
       loader.close();
-      return null;
+      return (stream: null, outcome: 'loader-failed');
     }
   }
 

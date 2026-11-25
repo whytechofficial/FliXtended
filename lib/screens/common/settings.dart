@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flixquest/constants/app_theme_mode.dart';
 import 'package:flixquest/models/app_colors.dart';
 import 'package:flixquest/models/app_mode.dart';
 import 'package:flixquest/models/default_home.dart';
 import 'package:flixquest/services/globle_method.dart';
+import 'package:flixquest/services/firebase_analytics_service.dart';
 
 import '../../functions/function.dart';
 import '/screens/common/language_choose.dart';
@@ -57,6 +59,8 @@ class _SettingsState extends State<Settings> {
   void initState() {
     androidVersionCheck();
     super.initState();
+    // Beta100 item 1: Firebase screen view (static name, no titles).
+    unawaited(FirebaseAnalyticsService.instance.logScreenView('settings'));
   }
 
   Widget _paletteSwatch({
@@ -377,6 +381,31 @@ class _SettingsState extends State<Settings> {
                                       context);
                                 });
                               }),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                    // Beta100 item 1: Firebase Analytics opt-out. The
+                    // app has no privacy-policy document (checked: no
+                    // policy text in the app or on the website), so the
+                    // line saying the app counts anonymous usage lives
+                    // here, on the toggle itself. Labels are hardcoded
+                    // English like the beta91 glass toggle: do NOT add
+                    // keys to the JSON assets without running the
+                    // codegen regen — the translation catalog test fails
+                    // when assets and generated code drift.
+                    SettingsGroup(
+                      title: 'Privacy',
+                      children: [
+                        SwitchRow(
+                          value: settingsValues.firebaseAnalyticsEnabled,
+                          icon: PhosphorIcons.chartBar(),
+                          label: 'Anonymous usage statistics',
+                          subtitle:
+                              'The app counts anonymous usage — how many people use it and which screens they open. No watch history, searches or titles are ever collected. Turn off to stop all collection.',
+                          onChanged: (value) {
+                            settingsValues.firebaseAnalyticsEnabled = value;
+                          },
                         ),
                       ],
                     ),

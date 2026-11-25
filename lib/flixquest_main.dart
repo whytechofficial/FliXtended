@@ -23,6 +23,7 @@ import 'provider/named_lists_provider.dart';
 import 'provider/offline_download_provider.dart';
 import 'provider/wellness_provider.dart';
 import 'services/in_app_messaging_service.dart';
+import 'services/firebase_analytics_service.dart';
 import 'services/deep_link_dispatcher.dart';
 import 'services/home_widget_service.dart';
 import 'services/recently_watched_sync_service.dart';
@@ -358,6 +359,15 @@ class _FlixQuestState extends State<FlixQuest>
                 final app = MaterialApp(
                   restorationScopeId: 'flixquest',
                   navigatorKey: InAppMessagingService.navigatorKey,
+                  // Beta100 item 1: Firebase Analytics screen views for
+                  // named routes (the update gates). The shell tabs and
+                  // pushed full screens log their static names explicitly;
+                  // the observer is null when the SDK is unavailable.
+                  navigatorObservers: [
+                    if (FirebaseAnalyticsService.instance.observer
+                        case final observer?)
+                      observer,
+                  ],
                   localizationsDelegates: context.localizationDelegates,
                   supportedLocales: context.supportedLocales,
                   locale: context.locale,

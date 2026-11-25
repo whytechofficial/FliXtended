@@ -22,6 +22,7 @@ import 'provider/settings_provider.dart';
 import 'widgets/animated_splash.dart';
 import 'provider/wellness_provider.dart';
 import 'services/bookmark_sync_service.dart';
+import 'services/firebase_analytics_service.dart';
 import 'services/named_lists_sync_service.dart';
 import 'services/recently_watched_sync_service.dart';
 import 'services/media_link_navigation_service.dart';
@@ -218,7 +219,18 @@ Future<DevicePresentation> appInitialize({
   await settingsProvider.getStreamingDnd();
   await settingsProvider.getAutoLoadSources();
   await settingsProvider.getGlassmorphismEnabled();
+  await settingsProvider.getFirebaseAnalyticsEnabled();
   settingsProvider.completeHydration();
+  // Beta100 item 1: Firebase Analytics, counts and screens only. The
+  // service no-ops when Firebase is unavailable, so a failed init here
+  // never blocks startup; the timeout guards a hanging native call.
+  if (_firebaseReady) {
+    try {
+      await FirebaseAnalyticsService.instance
+          .init(enabled: settingsProvider.firebaseAnalyticsEnabled)
+          .timeout(const Duration(seconds: 10));
+    } catch (_) {}
+  }
   try {
     await recentProvider.fetchMovies().timeout(const Duration(seconds: 10));
   } catch (_) {}
