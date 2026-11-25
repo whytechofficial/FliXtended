@@ -92,11 +92,16 @@ class _ChannelListState extends State<ChannelList> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final provider = context.read<AppDependencyProvider>();
       // A link opens the source its channel belongs to.
       final linked = widget.initialChannelId;
-      final source = linked == null
+      var source = linked == null
           ? await LiveTvSource.lastUsed()
           : LiveTvSource.forChannel(linked);
+      // A remembered Kaveri source falls back while its kill-switch is off.
+      if (source == LiveTvSource.kaveri && !provider.kaveriEnabled) {
+        source = LiveTvSource.daddyLive;
+      }
       if (!mounted) return;
       setState(() {
         _source = source;
@@ -209,9 +214,14 @@ class _ChannelListState extends State<ChannelList> {
     super.dispose();
   }
 
-  LiveTvService _api() => _services[_source] ??= _source.createService(
-        context.read<AppDependencyProvider>().flixquestAPIURL,
-      );
+  LiveTvService _api() {
+    final provider = context.read<AppDependencyProvider>();
+    return _services[_source] ??= _source.createService(
+      provider.flixquestAPIURL,
+      kaveriApiHost: () => provider.kaveriApiHost,
+      kaveriEnabled: () => provider.kaveriEnabled,
+    );
+  }
 
   LiveTVDatabaseController get _database =>
       _databases[_source] ??= _source.database();
@@ -591,7 +601,11 @@ class _ChannelListState extends State<ChannelList> {
   Future<void> _pickSource() async {
     final source = await showAppSheet<LiveTvSource>(
       context,
-      builder: (_) => _SourcePickerSheet(selected: _source),
+      builder: (_) => _SourcePickerSheet(
+        selected: _source,
+        kaveriEnabled:
+            context.read<AppDependencyProvider>().kaveriEnabled,
+      ),
     );
     if (!mounted || source == null) return;
     _selectSource(source);
@@ -1134,19 +1148,24 @@ IconData _sourceIcon(LiveTvSource source) => switch (source) {
       LiveTvSource.daddyLive => PhosphorIcons.broadcast(),
       LiveTvSource.ntv => PhosphorIcons.globeHemisphereWest(),
       LiveTvSource.ganga => PhosphorIcons.waves(),
+      LiveTvSource.kaveri => PhosphorIcons.trophy(),
     };
 
 String _sourceHint(LiveTvSource source) => switch (source) {
       LiveTvSource.daddyLive => tr('live_source_daddylive_hint'),
       LiveTvSource.ntv => tr('live_source_ntv_hint'),
       LiveTvSource.ganga => tr('live_source_ganga_hint'),
+      LiveTvSource.kaveri => tr('live_source_kaveri_hint'),
     };
 
 /// The live TV sources, each with what it is good for.
 class _SourcePickerSheet extends StatelessWidget {
-  const _SourcePickerSheet({required this.selected});
+  const _SourcePickerSheet({required this.selected, required this.kaveriEnabled});
 
   final LiveTvSource selected;
+
+  /// Kaveri is offered only while its kill-switch is on.
+  final bool kaveriEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -1168,7 +1187,8 @@ class _SourcePickerSheet extends StatelessWidget {
               ),
             ),
           ),
-          for (final source in LiveTvSource.values)
+          for (final source
+              in LiveTvSource.available(kaveriEnabled: kaveriEnabled))
             ListRow(
               icon: _sourceIcon(source),
               label: source.label,

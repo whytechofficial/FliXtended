@@ -11,6 +11,7 @@ import '../preferences/app_dependency_preferences.dart';
 import '../models/banner_ads_config.dart';
 import '../models/adsterra_playback_ads_config.dart';
 import '../models/vast_preroll_config.dart';
+import '../services/kaveri_service.dart';
 
 class AppDependencyProvider extends ChangeNotifier {
   final AppDependencies _preferences = AppDependencies();
@@ -50,6 +51,15 @@ class AppDependencyProvider extends ChangeNotifier {
 
   bool _displayLiveTV = true;
   bool get displayLiveTV => _displayLiveTV;
+
+  /// Kaveri (Live TV sports): the operator host Remote Config points at,
+  /// and its kill-switch. Both are read live by the service, so flipping
+  /// the flag hides the provider without an app restart.
+  String _kaveriApiHost = KaveriService.defaultApiHost;
+  String get kaveriApiHost => _kaveriApiHost;
+
+  bool _kaveriEnabled = true;
+  bool get kaveriEnabled => _kaveriEnabled;
 
   Map<String, BannerDisplayConfig> _bannerConfigs = const {};
 
@@ -504,6 +514,19 @@ class AppDependencyProvider extends ChangeNotifier {
 
   set displayLiveTV(bool value) {
     _displayLiveTV = value;
+    notifyListeners();
+  }
+
+  set kaveriApiHost(String value) {
+    final normalized = value.trim();
+    if (normalized.isEmpty || _kaveriApiHost == normalized) return;
+    _kaveriApiHost = normalized;
+    notifyListeners();
+  }
+
+  set kaveriEnabled(bool value) {
+    if (_kaveriEnabled == value) return;
+    _kaveriEnabled = value;
     notifyListeners();
   }
 

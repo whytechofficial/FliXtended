@@ -101,11 +101,16 @@ class _TvLiveScreenState extends State<TvLiveScreen> {
     widget.focusController?.attach(this, _requestContentFocus);
     LiveChannelFocus.pending.addListener(_onChannelFocusRequested);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final provider = context.read<AppDependencyProvider>();
       // A link opens the source its channel belongs to.
       final linked = LiveChannelFocus.pending.value?.channelId;
-      final source = linked == null
+      var source = linked == null
           ? await LiveTvSource.lastUsed()
           : LiveTvSource.forChannel(linked);
+      // A remembered Kaveri source falls back while its kill-switch is off.
+      if (source == LiveTvSource.kaveri && !provider.kaveriEnabled) {
+        source = LiveTvSource.daddyLive;
+      }
       if (!mounted) return;
       setState(() => _source = source);
       _analytics.trackLiveTVScreenOpened(
@@ -231,9 +236,14 @@ class _TvLiveScreenState extends State<TvLiveScreen> {
     super.dispose();
   }
 
-  LiveTvService _api() => _services[_source] ??= _source.createService(
-        context.read<AppDependencyProvider>().flixquestAPIURL,
-      );
+  LiveTvService _api() {
+    final provider = context.read<AppDependencyProvider>();
+    return _services[_source] ??= _source.createService(
+      provider.flixquestAPIURL,
+      kaveriApiHost: () => provider.kaveriApiHost,
+      kaveriEnabled: () => provider.kaveriEnabled,
+    );
+  }
 
   LiveTVDatabaseController get _database =>
       _databases[_source] ??= _source.database();
@@ -1009,12 +1019,16 @@ class _TvLiveScreenState extends State<TvLiveScreen> {
         children: <Widget>[
           _TvSegmentedTrack(
             options: <_TvSegmentedOption>[
-              for (final source in LiveTvSource.values)
+              for (final source in LiveTvSource.available(
+                kaveriEnabled:
+                    context.read<AppDependencyProvider>().kaveriEnabled,
+              ))
                 _TvSegmentedOption(
                   icon: switch (source) {
                     LiveTvSource.daddyLive => PhosphorIcons.broadcast(),
                     LiveTvSource.ntv => PhosphorIcons.globeHemisphereWest(),
                     LiveTvSource.ganga => PhosphorIcons.waves(),
+                    LiveTvSource.kaveri => PhosphorIcons.trophy(),
                   },
                   label: source.label,
                   semanticLabel: '${tr('live_tv_source')}: ${source.label}',

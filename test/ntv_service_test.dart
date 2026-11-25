@@ -91,6 +91,8 @@ void main() {
       expect(LiveTvSource.forChannel('ntv:f-1'), LiveTvSource.ntv);
       expect(LiveTvSource.forChannel('ganga:DDNews.in@SD'),
           LiveTvSource.ganga);
+      expect(LiveTvSource.forChannel('kaveri:event:AAAA'),
+          LiveTvSource.kaveri);
     });
 
     test('remembers the source last browsed', () async {
@@ -102,7 +104,7 @@ void main() {
 
     test('shows viewers river names, not the upstream brands', () {
       expect(LiveTvSource.values.map((source) => source.label),
-          <String>['Awash', 'Abay', 'Ganga']);
+          <String>['Awash', 'Abay', 'Ganga', 'Kaveri']);
       for (final source in LiveTvSource.values) {
         expect(source.label,
             isNot(matches(RegExp('dlhd|daddy|ntv', caseSensitive: false))));
@@ -120,6 +122,7 @@ void main() {
       expect(LiveTvSource.daddyLive.hasSchedule, isTrue);
       expect(LiveTvSource.ntv.hasSchedule, isFalse);
       expect(LiveTvSource.ganga.hasSchedule, isFalse);
+      expect(LiveTvSource.kaveri.hasSchedule, isTrue);
     });
 
     test('keeps DaddyLive\'s existing store', () {
