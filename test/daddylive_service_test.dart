@@ -612,16 +612,15 @@ void main() {
         () async {
       final requests = <http.Request>[];
       final ticketSource = _FakeTicketSource()
-        // Beta100: the fast path reads the embed HTML from the browser's
-        // live DOM (which holds the LiveLoader div), never over plain
-        // HTTP — the pre-JavaScript HTML a plain fetch returns can never
-        // build a loader.
+        // Beta102: the fast path reads the embed HTML from the browser's
+        // live DOM and gates on the loader constants alone — the real
+        // embed page carries the constants and nothing else (no
+        // LiveLoader div, no playlist-token literal), and that must
+        // resolve.
         ..embedHtml = '''
                 const SRC = "https://edge.test/premium267/index.m3u8";
                 const EDGE = "https://edge.test";
                 const CHANNEL = "premium267";
-                function fetchPlaylistToken() { fetch(EDGE + '/api/playlist-token?slug=' + CHANNEL); }
-                <div class="LiveLoader"></div>
               ''';
       final service = DaddyLiveService(
         baseUrl: 'https://metadata.example',
@@ -751,8 +750,8 @@ void main() {
     test(
         'falls back to the HTTP walk when the browser has no embed HTML',
         () async {
-      // Beta100: warm-up succeeds but the browser never renders the
-      // loader, so readEmbedHtml is null and the walk runs unchanged.
+      // Beta102: warm-up succeeds but the browser never yields loader
+      // constants, so readEmbedHtml is null and the walk runs unchanged.
       final ticketSource = _FakeTicketSource()..embedHtml = null;
       final service = DaddyLiveService(
         baseUrl: 'https://metadata.example',
@@ -801,7 +800,7 @@ void main() {
       expect(stream.url, 'https://cdn.test/one.m3u8');
       expect(
         journey.any((line) =>
-            line.contains('browser fast path exited: embed-dom-timeout')),
+            line.contains('browser fast path exited: embed-html-timeout')),
         isTrue,
         reason: 'the journey log must name the fast-path outcome',
       );
@@ -809,6 +808,145 @@ void main() {
         journey.any((line) => line.contains('ok via watch page')),
         isTrue,
       );
+    });
+
+    test('names no-loader-config when the embed HTML has no constants',
+        () async {
+      // Beta102: the browser returns HTML, but without SRC/EDGE/CHANNEL
+      // there is no loader to build — the fast path names that instead
+      // of collapsing it into a timeout, then the walk runs.
+      final ticketSource = _FakeTicketSource()
+        ..embedHtml = '<html><body><div class="LiveLoader"></div></body></html>';
+      final service = DaddyLiveService(
+        baseUrl: 'https://metadata.example',
+        client: MockClient((request) async {
+          if (request.url.path.endsWith('/segment.ts')) {
+            return http.Response.bytes(_ts(), 200);
+          }
+          switch (request.url.toString()) {
+            case 'https://metadata.example/api/v2/dlhd/channels/51/embeds':
+              return _jsonResponse(<String, dynamic>{
+                'success': true,
+                'embeds': <Map<String, dynamic>>[
+                  <String, dynamic>{
+                    'embedUrl': 'https://embed.test/premiumtv/daddy.php?id=51',
+                    'referer': 'https://dlhd.test/stream/stream-51.php',
+                  },
+                ],
+              });
+            case 'https://dlhd.st/watch.php?id=51':
+              return http.Response('''
+                <button class="player-btn" data-url="https://p1.test/51" title="PLAYER 1"></button>
+              ''', 200);
+            case 'https://p1.test/51':
+              return http.Response(
+                  'const source = "https://cdn.test/one.m3u8";', 200);
+            case 'https://cdn.test/one.m3u8':
+              return http.Response('#EXTM3U\n#EXTINF:4,\nsegment.ts', 200);
+            default:
+              return http.Response('not found', 404);
+          }
+        }),
+        ticketSource: ticketSource,
+      );
+      addTearDown(service.close);
+
+      final journey = <String>[];
+      final stream = await runZoned(
+        () => service.getStream('51'),
+        zoneSpecification: ZoneSpecification(
+          print: (self, parent, zone, line) {
+            if (line.startsWith('[LiveTV]')) journey.add(line);
+          },
+        ),
+      );
+
+      expect(stream.url, 'https://cdn.test/one.m3u8');
+      expect(
+        journey.any((line) =>
+            line.contains('browser fast path exited: no-loader-config')),
+        isTrue,
+        reason: 'the journey log must distinguish missing constants '
+            'from a timed-out HTML read',
+      );
+    });
+
+    test('fast path decrypts a sealed playlist from the token play key',
+        () async {
+      // Beta102: the token answer carries `k` and the playlist is sealed
+      // (ciphertext lines, no absolute URL). The fast path must decrypt
+      // it and serve a loopback URL — the ciphertext is the page's own
+      // WebCrypto output for `segment.ts` at sequence 0.
+      final ticketSource = _FakeTicketSource()
+        ..embedHtml = '''
+                const SRC = "https://edge.test/premium267/index.m3u8";
+                const EDGE = "https://edge.test";
+                const CHANNEL = "premium267";
+              ''';
+      final service = DaddyLiveService(
+        baseUrl: 'https://metadata.example',
+        client: MockClient((request) async {
+          if (request.url.path.endsWith('/segment.ts')) {
+            return http.Response.bytes(_ts(), 200);
+          }
+          switch (request.url.toString()) {
+            case 'https://metadata.example/api/v2/dlhd/channels/267/embeds':
+              return _jsonResponse(<String, dynamic>{
+                'success': true,
+                'embeds': <Map<String, dynamic>>[
+                  <String, dynamic>{
+                    'embedUrl':
+                        'https://embed.test/premiumtv/daddy.php?id=267',
+                    'referer': 'https://dlhd.test/stream/stream-267.php',
+                  },
+                ],
+              });
+            default:
+              if (request.url.host == 'edge.test' &&
+                  request.url.path == '/api/playlist-token') {
+                return _jsonResponse(<String, dynamic>{
+                  'token': 'tok-sealed',
+                  'ttl': 120,
+                  'k': 'ABEiM0RVZneImaq7zN3u_w',
+                });
+              }
+              if (request.url.host == 'edge.test' &&
+                  request.url.path == '/premium267/index.m3u8') {
+                return http.Response(
+                  '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\n'
+                  'joGcwy9nlA6bhA\n',
+                  200,
+                );
+              }
+              return http.Response('not found', 404);
+          }
+        }),
+        ticketSource: ticketSource,
+      );
+      addTearDown(service.close);
+
+      final journey = <String>[];
+      final stream = await runZoned(
+        () => service.getStream('267'),
+        zoneSpecification: ZoneSpecification(
+          print: (self, parent, zone, line) {
+            if (line.startsWith('[LiveTV]')) journey.add(line);
+          },
+        ),
+      );
+
+      expect(stream.url, startsWith('http://127.0.0.1:'));
+      expect(
+        journey.any((line) =>
+            line.contains('browser fast path exited: embed-found')),
+        isTrue,
+      );
+      final client = http.Client();
+      addTearDown(client.close);
+      final playlist = await client.get(Uri.parse(stream.url));
+      expect(playlist.statusCode, 200);
+      expect(playlist.body, contains('/media/'));
+      expect(playlist.body, isNot(contains('joGcwy9nlA6bhA')));
     });
 
     test('names embed-url-missing when no embed URL exists at all',

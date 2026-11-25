@@ -25,10 +25,12 @@ String liveTvAppVersion() {
 
 /// One-line error summary for a catalog failure: the type plus a short,
 /// single-line message. Kept short so a long exception (or one carrying a
-/// URL) cannot flood the log.
+/// URL) cannot flood the log. URLs are scrubbed: they can carry signed
+/// tokens, and a journey line must never print one.
 String liveTvErrorSummary(Object error) {
   final text = error.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
+  final scrubbed = text.replaceAll(RegExp(r'https?://\S+'), '<url>');
   const maxLength = 200;
-  if (text.length <= maxLength) return text;
-  return '${text.substring(0, maxLength)}…';
+  if (scrubbed.length <= maxLength) return scrubbed;
+  return '${scrubbed.substring(0, maxLength)}…';
 }

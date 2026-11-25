@@ -4,11 +4,82 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:encrypt/encrypt.dart' as encrypt;
 import 'package:http/http.dart' as http;
 import 'package:image/image.dart' as image;
 
 import 'dlhd_browser_session.dart';
 import 'live_hls_probe.dart';
+
+/// The playlist-token request failed (network, non-2xx, or a bad token
+/// answer). The fast path names this stage `token-failed`.
+class DlhdTokenException implements Exception {
+  const DlhdTokenException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// The playlist fetch or its sealed-playlist decryption failed after the
+/// token was issued. The fast path names this stage `playlist-failed`.
+class DlhdPlaylistException implements Exception {
+  const DlhdPlaylistException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// Base64url decoding the way the embed page does it (`b64urlBytes`):
+/// the `-`/`_` alphabet, with `=` padding added when missing.
+Uint8List dlhdB64UrlDecode(String value) {
+  var normalized = value.replaceAll('-', '+').replaceAll('_', '/');
+  while (normalized.length % 4 != 0) {
+    normalized += '=';
+  }
+  return base64Decode(normalized);
+}
+
+/// Decrypts a sealed DLHD playlist the way the embed page's own loader
+/// does (`openPlaylist` in the page's script): every non-directive line
+/// is a base64url AES-CTR ciphertext, keyed by the per-token play key,
+/// with the counter starting at the playlist's media sequence number.
+/// Directive lines (`#...`) pass through unchanged. The counter is a
+/// 16-byte block whose low 64 bits hold the sequence number, big-endian;
+/// the sequence starts at `#EXT-X-MEDIA-SEQUENCE` (or 0) and increments
+/// once per decrypted line.
+String decryptDlhdPlaylist(String body, Uint8List key) {
+  final encrypter = encrypt.Encrypter(
+    encrypt.AES(encrypt.Key(key), mode: encrypt.AESMode.ctr, padding: null),
+  );
+  final lines = <String>[];
+  var sequence = 0;
+  for (final line in const LineSplitter().convert(body)) {
+    final trimmed = line.trim();
+    if (trimmed.isEmpty) continue;
+    if (trimmed.startsWith('#')) {
+      final match =
+          RegExp(r'^#EXT-X-MEDIA-SEQUENCE:\s*(\d+)').firstMatch(trimmed);
+      if (match != null) sequence = int.parse(match.group(1)!);
+      lines.add(trimmed);
+      continue;
+    }
+    final counter = ByteData(16)
+      ..setUint32(8, sequence ~/ 0x100000000)
+      ..setUint32(12, sequence & 0xffffffff);
+    final cipherBytes = dlhdB64UrlDecode(trimmed);
+    final plainBytes = encrypter.decryptBytes(
+      encrypt.Encrypted(cipherBytes),
+      iv: encrypt.IV(counter.buffer.asUint8List()),
+    );
+    lines.add(utf8.decode(plainBytes));
+    sequence++;
+  }
+  return '${lines.join('\n')}\n';
+}
 
 /// Adapts DLHD's browser-only loader to the native HLS player. All upstream
 /// requests, including viewer-bound token requests, originate on this device.
@@ -28,33 +99,16 @@ class DlhdPlaybackProxy {
     DlhdTicketSource? ticketSource,
   }) {
     // Ordinary HLS providers must keep using their existing direct URL path.
-    // Beta101: the loader is matched against real browser serialization —
-    // the quoted class attribute (`class="LiveLoader"`) — never the bare
-    // `class LiveLoader` string, which serialized HTML cannot contain.
-    if (!html.contains('/api/playlist-token?slug=') ||
-        !dlhdEmbedHtmlHasLoader(html)) {
-      return null;
-    }
-    String? constant(String name) => RegExp(
-          'const\\s+$name\\s*=\\s*[\'"]([^\'"]+)[\'"]',
-        ).firstMatch(html)?.group(1);
-    final source = Uri.tryParse(constant('SRC') ?? '');
-    final edge = Uri.tryParse(constant('EDGE') ?? '');
-    final channel = constant('CHANNEL');
-    if (source == null ||
-        !source.hasAuthority ||
-        !const ['http', 'https'].contains(source.scheme) ||
-        edge == null ||
-        !edge.hasAuthority ||
-        !const ['http', 'https'].contains(edge.scheme) ||
-        edge.origin != source.origin ||
-        channel == null ||
-        channel.isEmpty) {
-      throw const FormatException('Invalid DLHD loader configuration');
-    }
+    // Beta102: the gate is the loader configuration alone (SRC/EDGE/CHANNEL
+    // constants). The page's own loader reads exactly these constants plus
+    // the page ticket — there is no `.LiveLoader` div in the DOM and no
+    // `/api/playlist-token?slug=` literal in the HTML, so both beta100/101
+    // gates could never match and the fast path gave up on every channel.
+    final config = parseDlhdLoaderConfig(html);
+    if (config == null) return null;
     return DlhdPlaybackProxy._(
-      source: source,
-      channel: channel,
+      source: config.source,
+      channel: config.channel,
       headers: Map.unmodifiable(headers),
       client: client,
       ticketSource: ticketSource,
@@ -72,9 +126,15 @@ class DlhdPlaybackProxy {
   final http.Client _client;
   HttpServer? _server;
   bool _closed = false;
-  String? _token;
+
+  /// The playlist token and the per-token play key the edge delivered
+  /// with it, when it did. The key decrypts a sealed playlist (see
+  /// [decryptDlhdPlaylist]); a token without a key means the playlist
+  /// is plain. Both are set together by [_playlistToken] and renewed
+  /// together on refresh.
+  ({String token, Uint8List? playKey})? _playlistTokenValue;
   DateTime? _renewAt;
-  Future<String>? _tokenFlight;
+  Future<({String token, Uint8List? playKey})>? _tokenFlight;
   final _resources = <String, _Resource>{};
   final _pathsByResource = <String, String>{};
   int _nextResource = 0;
@@ -102,14 +162,16 @@ class DlhdPlaybackProxy {
     return 'http://127.0.0.1:${server.port}/index.m3u8';
   }
 
-  Future<String> _playlistToken({bool refresh = false}) {
+  Future<({String token, Uint8List? playKey})> _playlistToken(
+      {bool refresh = false}) {
     final pending = _tokenFlight;
     if (pending != null) return pending;
+    final cached = _playlistTokenValue;
     if (!refresh &&
-        _token != null &&
+        cached != null &&
         _renewAt != null &&
         DateTime.now().isBefore(_renewAt!)) {
-      return Future.value(_token);
+      return Future.value(cached);
     }
     final future = () async {
       // The ticket is what the edge checks the token against: without it
@@ -132,24 +194,54 @@ class DlhdPlaybackProxy {
           if (ticket != null && ticket.isNotEmpty) 'tk': ticket,
         },
       );
-      final response = await _client.get(uri, headers: {
-        ...headers,
-        'Cache-Control': 'no-cache',
-      }).timeout(const Duration(seconds: 10));
-      _requireSuccess(response);
-      final json = jsonDecode(response.body) as Map<String, dynamic>;
-      final token = json['token'];
-      if (token is! String || token.isEmpty) {
-        throw const FormatException('DLHD returned no playlist token');
+      try {
+        final response = await _client.get(uri, headers: {
+          ...headers,
+          'Cache-Control': 'no-cache',
+        }).timeout(const Duration(seconds: 10));
+        _requireSuccess(response);
+        final json = jsonDecode(response.body) as Map<String, dynamic>;
+        final token = json['token'];
+        if (token is! String || token.isEmpty) {
+          throw const DlhdTokenException('DLHD returned no playlist token');
+        }
+        final ttl = (json['ttl'] as num?)?.toInt() ?? 120;
+        if (ttl <= 0) {
+          throw const DlhdTokenException('Invalid DLHD token lifetime');
+        }
+        final value = (token: token, playKey: _playKeyFromJson(json['k']));
+        _playlistTokenValue = value;
+        _renewAt = DateTime.now().add(Duration(milliseconds: ttl * 500));
+        return value;
+      } on DlhdTokenException {
+        rethrow;
+      } catch (error) {
+        throw DlhdTokenException('DLHD playlist token failed: $error');
       }
-      final ttl = (json['ttl'] as num?)?.toInt() ?? 120;
-      if (ttl <= 0) throw const FormatException('Invalid DLHD token lifetime');
-      _token = token;
-      _renewAt = DateTime.now().add(Duration(milliseconds: ttl * 500));
-      return token;
     }();
     _tokenFlight = future;
     return future.whenComplete(() => _tokenFlight = null);
+  }
+
+  /// The per-token play key (`k` in the token answer), base64url bytes
+  /// for AES-CTR. Null when the edge sent none — the playlist is plain
+  /// then. A present but unreadable key is a token-stage failure: the
+  /// edge said the playlist is sealed, so there is no plain fallback.
+  static Uint8List? _playKeyFromJson(Object? value) {
+    if (value == null) return null;
+    if (value is! String || value.isEmpty) {
+      throw const DlhdTokenException('DLHD token carried an invalid play key');
+    }
+    try {
+      final key = dlhdB64UrlDecode(value);
+      if (key.length != 16 && key.length != 24 && key.length != 32) {
+        throw const DlhdTokenException(
+            'DLHD token carried an invalid play key');
+      }
+      return key;
+    } on FormatException {
+      throw const DlhdTokenException('DLHD token carried an invalid play key');
+    }
   }
 
   Future<http.Response> _playlist(Uri uri) async {
@@ -157,18 +249,49 @@ class DlhdPlaybackProxy {
       final token = await _playlistToken(refresh: attempt > 0);
       final signed = uri.replace(queryParameters: {
         ...uri.queryParameters,
-        't': token,
+        't': token.token,
         '_': DateTime.now().millisecondsSinceEpoch.toString(),
       });
-      final response = await _client.get(signed, headers: {
-        ...headers,
-        'Cache-Control': 'no-cache',
-      }).timeout(const Duration(seconds: 30));
+      http.Response response;
+      try {
+        response = await _client.get(signed, headers: {
+          ...headers,
+          'Cache-Control': 'no-cache',
+        }).timeout(const Duration(seconds: 30));
+      } catch (error) {
+        throw DlhdPlaylistException('DLHD playlist request failed: $error');
+      }
       if (response.statusCode == 403 && attempt == 0) continue;
-      _requireSuccess(response);
+      try {
+        _requireSuccess(response);
+      } on HttpException catch (error) {
+        throw DlhdPlaylistException('DLHD playlist fetch failed: $error');
+      }
+      // A sealed playlist carries no absolute URLs at all — its segment
+      // lines are ciphertext, not URLs — and the token answer carried the
+      // play key for it. That is the page's own `playlistSealed` rule:
+      // decrypt only when both hold, never on a plain playlist.
+      final playKey = token.playKey;
+      if (playKey != null) {
+        final body = utf8.decode(response.bodyBytes);
+        if (!body.contains('://')) {
+          try {
+            final decrypted = decryptDlhdPlaylist(body, playKey);
+            return http.Response(
+              decrypted,
+              response.statusCode,
+              headers: response.headers,
+              request: response.request,
+            );
+          } on FormatException catch (error) {
+            throw DlhdPlaylistException(
+                'DLHD playlist decryption failed: $error');
+          }
+        }
+      }
       return response;
     }
-    throw StateError('DLHD playlist authorization failed');
+    throw const DlhdPlaylistException('DLHD playlist authorization failed');
   }
 
   static void _requireSuccess(http.Response response) {

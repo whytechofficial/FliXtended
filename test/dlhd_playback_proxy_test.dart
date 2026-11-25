@@ -12,12 +12,15 @@ import 'package:image/image.dart' as image;
 Uint8List _ts() => Uint8List.fromList(
     List.generate(188 * 3, (i) => i % 188 == 0 ? 0x47 : (i % 251)));
 
+/// The live embed page's shape, as fetched from the sandbox during the
+/// beta102 build: loader constants only — no LiveLoader div anywhere
+/// (that name is the page's JavaScript playlist loader class, not a DOM
+/// element) and no playlist-token literal (the page's scripts are
+/// external files, so their text is not in the HTML).
 String _embed(String origin) => '''
 const SRC = "$origin/premium110/index.m3u8";
 const EDGE = "$origin";
 const CHANNEL = "premium110";
-function fetchPlaylistToken() { fetch(EDGE + '/api/playlist-token?slug=' + CHANNEL); }
-<div class="LiveLoader"></div>
 ''';
 
 void main() {
@@ -312,13 +315,12 @@ void main() {
     expect(ticketSource.refreshes, 1);
   });
 
-  group('fromEmbed loader marker', () {
-    String loaderHtml(String loaderMarkup) => '''
+  group('fromEmbed loader config', () {
+    String loaderHtml(String extra) => '''
 const SRC = "https://edge.test/premium110/index.m3u8";
 const EDGE = "https://edge.test";
 const CHANNEL = "premium110";
-function fetchPlaylistToken() { fetch(EDGE + '/api/playlist-token?slug=' + CHANNEL); }
-$loaderMarkup
+$extra
 ''';
 
     DlhdPlaybackProxy? fromEmbed(String html) {
@@ -333,40 +335,223 @@ $loaderMarkup
       return proxy;
     }
 
-    test('accepts real browser serialization', () {
+    test('accepts constants-only HTML with no loader div', () {
+      // Beta102: the real embed page carries the constants and nothing
+      // else — no loader div, no token literal. That must build a loader.
+      expect(fromEmbed(loaderHtml('')), isNotNull);
+      expect(
+        fromEmbed(loaderHtml('<script src="daddy.min.js"></script>')),
+        isNotNull,
+      );
+    });
+
+    test('the loader div is irrelevant either way', () {
+      // A div must neither build a loader on its own nor break one.
       expect(
         fromEmbed(loaderHtml('<div class="LiveLoader"></div>')),
         isNotNull,
       );
       expect(
-        fromEmbed(loaderHtml("<div class='LiveLoader'></div>")),
-        isNotNull,
+        fromEmbed('<div class="LiveLoader"></div>'),
+        isNull,
+      );
+      // The page's JavaScript class declaration is not a DOM div.
+      expect(fromEmbed(loaderHtml('class LiveLoader {}')), isNotNull);
+      expect(fromEmbed('class LiveLoader {}'), isNull);
+    });
+
+    test('rejects missing or invalid constants', () {
+      expect(
+        fromEmbed('''
+const EDGE = "https://edge.test";
+const CHANNEL = "premium110";
+'''),
+        isNull,
       );
       expect(
-        fromEmbed(loaderHtml('<div class="foo LiveLoader bar"></div>')),
-        isNotNull,
+        fromEmbed('''
+const SRC = "https://edge.test/premium110/index.m3u8";
+const CHANNEL = "premium110";
+'''),
+        isNull,
       );
-    });
-
-    test('rejects the unquoted class the beta100 check looked for', () {
-      // Regression: the beta100 check looked for the literal string
-      // `class LiveLoader` — markup no browser produces. It must not
-      // build a loader, or the fast path would again accept a string
-      // the live DOM never contains.
-      expect(fromEmbed(loaderHtml('<div class LiveLoader></div>')), isNull);
-      expect(fromEmbed(loaderHtml('class LiveLoader {}')), isNull);
-    });
-
-    test('rejects pre-JavaScript HTML with no loader div', () {
+      expect(
+        fromEmbed('''
+const SRC = "https://edge.test/premium110/index.m3u8";
+const EDGE = "https://other.test";
+const CHANNEL = "premium110";
+'''),
+        isNull,
+      );
       expect(
         fromEmbed('''
 const SRC = "https://edge.test/premium110/index.m3u8";
 const EDGE = "https://edge.test";
-const CHANNEL = "premium110";
-function fetchPlaylistToken() { fetch(EDGE + '/api/playlist-token?slug=' + CHANNEL); }
+const CHANNEL = "";
 '''),
         isNull,
       );
+    });
+  });
+
+  group('sealed playlists', () {
+    // Ciphertext generated with the page's own algorithm (WebCrypto
+    // AES-CTR, counter = media sequence in the low 64 bits, length 64)
+    // in the sandbox during the beta102 build — so these vectors prove
+    // interop with the page, not just with this package's own encryptor.
+    // Key (AES-128): 00112233445566778899aabbccddeeff, base64url
+    // ABEiM0RVZneImaq7zN3u_w.
+    const playKey = 'ABEiM0RVZneImaq7zN3u_w';
+    const keyBytes = [0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77,
+      0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff];
+
+    test('decryptDlhdPlaylist matches the page’s WebCrypto output', () {
+      const sealed = '#EXTM3U\n'
+          '#EXT-X-TARGETDURATION:6\n'
+          '#EXTINF:6,\n'
+          'joGcwy9nlA3e2Vbl\n'
+          '#EXTINF:6,\n'
+          '7KC9sPh1ZwcCh8fopiOltG2VQhkmfNL79y8Y-ExXNajr3XzD1Ato0qj0aG0lFz26Z4oG\n';
+      expect(
+        decryptDlhdPlaylist(sealed, Uint8List.fromList(keyBytes)),
+        '#EXTM3U\n'
+        '#EXT-X-TARGETDURATION:6\n'
+        '#EXTINF:6,\n'
+        'segment-1.ts\n'
+        '#EXTINF:6,\n'
+        'https://cdn.example.com/hls/seg-123456.ts?token=abc\n',
+      );
+    });
+
+    test('decrypts master variant lines and honours MEDIA-SEQUENCE', () {
+      const master = '#EXTM3U\n'
+          '#EXT-X-STREAM-INF:BANDWIDTH=1000\n'
+          'i4WJxytnlA6CxFeuoPL2Sui9vbm2Jyw\n';
+      expect(
+        decryptDlhdPlaylist(master, Uint8List.fromList(keyBytes)),
+        '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\n'
+        'variant.m3u8?quality=hd\n',
+      );
+      const sequenced = '#EXTM3U\n'
+          '#EXT-X-MEDIA-SEQUENCE: 5\n'
+          '#EXTINF:6,\n'
+          '912D5oCXzK105b7lVdYS5dI\n';
+      expect(
+        decryptDlhdPlaylist(sequenced, Uint8List.fromList(keyBytes)),
+        '#EXTM3U\n#EXT-X-MEDIA-SEQUENCE: 5\n#EXTINF:6,\nseg-after-seq5.ts\n',
+      );
+    });
+
+    test('decrypts with a 256-bit play key', () {
+      // Key: 000102...1f, base64url AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8.
+      const key256 = [
+        0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a,
+        0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15,
+        0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f,
+      ];
+      expect(
+        decryptDlhdPlaylist(
+          '#EXTM3U\n#EXTINF:6,\ngfVnmxh8qf7dgA\n',
+          Uint8List.fromList(key256),
+        ),
+        '#EXTM3U\n#EXTINF:6,\nseg-256.ts\n',
+      );
+    });
+
+    test('a wrong key never reproduces the plaintext', () {
+      String? result;
+      try {
+        result = decryptDlhdPlaylist(
+          '#EXTM3U\n#EXTINF:6,\njoGcwy9nlA3e2Vbl\n',
+          Uint8List.fromList(List.filled(16, 9)),
+        );
+      } on FormatException {
+        // Garbage bytes are not valid UTF-8 — also a failure to decrypt.
+        result = null;
+      }
+      expect(result, isNot(contains('segment-1.ts')));
+    });
+
+    test('serves a sealed playlist through the loopback relay', () async {
+      final upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => upstream.close(force: true));
+      final origin = 'http://127.0.0.1:${upstream.port}';
+      upstream.listen((request) async {
+        switch (request.uri.path) {
+          case '/api/playlist-token':
+            request.response.headers.contentType = ContentType.json;
+            request.response.write(jsonEncode({
+              'token': 'viewer-sealed',
+              'ttl': 120,
+              'k': playKey,
+            }));
+          case '/premium110/index.m3u8':
+            // Sealed: no absolute URL anywhere, segment line is
+            // ciphertext (decrypts to segment-1.ts at sequence 0).
+            request.response.write('#EXTM3U\n#EXT-X-TARGETDURATION:6\n'
+                '#EXTINF:6,\njoGcwy9nlA3e2Vbl\n');
+          case '/premium110/segment-1.ts':
+            request.response.add(_ts());
+          default:
+            request.response.statusCode = 501;
+        }
+        await request.response.close();
+      });
+      final client = http.Client();
+      addTearDown(client.close);
+      final proxy = DlhdPlaybackProxy.fromEmbed(_embed(origin),
+          headers: {}, client: client)!;
+      addTearDown(proxy.close);
+      final local = Uri.parse(await proxy.start());
+      final playlist = await client.get(local);
+      expect(playlist.statusCode, 200);
+      // The player must see the decrypted segment URL, never ciphertext.
+      expect(playlist.body, contains('/media/'));
+      expect(playlist.body, isNot(contains('joGcwy9nlA3e2Vbl')));
+      final segmentPath = const LineSplitter()
+          .convert(playlist.body)
+          .firstWhere((line) => line.startsWith('/media/'));
+      final segment = await client.get(local.resolve(segmentPath));
+      expect(segment.statusCode, 200);
+      expect(segment.bodyBytes, _ts());
+    });
+
+    test('does not decrypt a plain playlist that carries absolute URLs',
+        () async {
+      final upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => upstream.close(force: true));
+      final origin = 'http://127.0.0.1:${upstream.port}';
+      upstream.listen((request) async {
+        switch (request.uri.path) {
+          case '/api/playlist-token':
+            request.response.headers.contentType = ContentType.json;
+            request.response.write(jsonEncode({
+              'token': 'viewer-plain',
+              'ttl': 120,
+              'k': playKey,
+            }));
+          case '/premium110/index.m3u8':
+            // Plain playlist (absolute segment URL): the page's own
+            // `playlistSealed` rule says it is not sealed, so the key
+            // must be ignored even though one was delivered.
+            request.response.write('#EXTM3U\n#EXTINF:6,\n'
+                '$origin/premium110/segment-1.ts\n');
+          case '/premium110/segment-1.ts':
+            request.response.add(_ts());
+          default:
+            request.response.statusCode = 501;
+        }
+        await request.response.close();
+      });
+      final client = http.Client();
+      addTearDown(client.close);
+      final proxy = DlhdPlaybackProxy.fromEmbed(_embed(origin),
+          headers: {}, client: client)!;
+      addTearDown(proxy.close);
+      final local = Uri.parse(await proxy.start());
+      final playlist = await client.get(local);
+      expect(playlist.statusCode, 200);
+      expect(playlist.body, contains('/media/'));
     });
   });
 

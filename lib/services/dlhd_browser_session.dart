@@ -15,35 +15,62 @@ typedef DlhdBrowserLoad = Future<void> Function(String url);
 typedef DlhdBrowserReadTicket = Future<String?> Function();
 
 /// Reads the loaded embed page's live DOM HTML (`outerHTML`) from the
-/// browser, or null when the browser is not on an embed page. The plain-HTTP
-/// fetch of the same URL returns pre-JavaScript HTML — it carries the loader
-/// constants but never the `LiveLoader` div — so only the browser's DOM can
-/// feed `DlhdPlaybackProxy.fromEmbed`. Injected like the ticket reader.
+/// browser, or null when the browser is not on an embed page. The
+/// plain-HTTP fetch of the same URL returns pre-JavaScript HTML — it
+/// carries the loader constants but never the page's runtime state — so
+/// only the browser's DOM can feed `DlhdPlaybackProxy.fromEmbed` with
+/// the solved-challenge context. Injected like the ticket reader.
 typedef DlhdBrowserReadHtml = Future<String?> Function();
 
-/// Reports whether the loaded embed page's live DOM holds the loader div,
-/// asked as a real DOM query (`document.querySelector('.LiveLoader')`).
-/// Injected so tests can stand in a fake browser; the Live TV screens
-/// wire it to their WebView. Never replaced by searching the serialized
-/// HTML for the literal string `class LiveLoader` — real DOM serialization
-/// always writes the attribute quoted (`class="LiveLoader"`), so that
-/// substring could never match and the beta100 fast path gave up on every
-/// channel. Callers without a live DOM query leave this null and the poll
-/// falls back to [dlhdEmbedHtmlHasLoader] on the serialized HTML.
-typedef DlhdBrowserHasLoader = Future<bool> Function();
-
-/// Whether serialized embed HTML holds the loader div.
+/// The loader configuration the DLHD embed page carries in its own HTML:
+/// the playlist source, the edge origin, and the channel slug. The page's
+/// own loader reads exactly these three constants (plus the page ticket)
+/// to fetch its playlist token. There is no loader element in the DOM.
 ///
-/// Matches real browser serialization: the quoted class attribute
-/// (`class="LiveLoader"`, `class='LiveLoader'`, or a multi-class value
-/// containing it), never the bare `class LiveLoader` form — a space with
-/// no `=` and no quotes is not valid serialized HTML, and the beta100
-/// check for exactly that string is why the fast path could never match.
-bool dlhdEmbedHtmlHasLoader(String html) => _liveLoaderClass.hasMatch(html);
+/// Beta102: the fast path gates on these constants, never on a
+/// `.LiveLoader` div — that name is the page's JavaScript playlist
+/// loader class, not a DOM element, so beta99–101 waited for a div the
+/// page never renders and the fast path gave up on every channel.
+class DlhdLoaderConfig {
+  const DlhdLoaderConfig({
+    required this.source,
+    required this.edge,
+    required this.channel,
+  });
 
-final _liveLoaderClass = RegExp(
-  r'''class\s*=\s*["'][^"']*\bLiveLoader\b[^"']*["']''',
-);
+  final Uri source;
+  final Uri edge;
+  final String channel;
+}
+
+/// Parses the loader configuration out of embed HTML, or null when the
+/// constants are absent or invalid. Shared by the browser session (which
+/// polls the live DOM until the constants are there) and the playback
+/// proxy (which builds the loader from them).
+DlhdLoaderConfig? parseDlhdLoaderConfig(String html) {
+  String? constant(String name) => RegExp(
+        'const\\s+$name\\s*=\\s*[\'"]([^\'"]+)[\'"]',
+      ).firstMatch(html)?.group(1);
+  final source = Uri.tryParse(constant('SRC') ?? '');
+  final edge = Uri.tryParse(constant('EDGE') ?? '');
+  final channel = constant('CHANNEL');
+  if (source == null ||
+      !source.hasAuthority ||
+      !const ['http', 'https'].contains(source.scheme) ||
+      edge == null ||
+      !edge.hasAuthority ||
+      !const ['http', 'https'].contains(edge.scheme) ||
+      edge.origin != source.origin ||
+      channel == null ||
+      channel.isEmpty) {
+    return null;
+  }
+  return DlhdLoaderConfig(source: source, edge: edge, channel: channel);
+}
+
+/// Whether embed HTML carries a usable loader configuration.
+bool dlhdEmbedHtmlHasLoaderConfig(String html) =>
+    parseDlhdLoaderConfig(html) != null;
 
 /// A DLHD page ticket: the string the embed page's own challenge produces
 /// and the edge accepts alongside a playlist-token request.
@@ -131,11 +158,11 @@ abstract interface class DlhdTicketSource {
   void invalidateTicket();
 
   /// The live DOM HTML of [embedUrl]'s embed page, read from the attached
-  /// browser. Null when no browser is attached, the page never renders its
-  /// loader, or the read fails — the caller then falls back to the HTTP
-  /// watch-page walk. The embed page is loaded first when the browser is
-  /// showing another channel's embed (a warm ticket alone does not reload
-  /// it), so the returned HTML always belongs to [embedUrl].
+  /// browser. Null when no browser is attached, the page never yields
+  /// loader constants, or the read fails — the caller then falls back to
+  /// the HTTP watch-page walk. The embed page is loaded first when the
+  /// browser is showing another channel's embed (a warm ticket alone does
+  /// not reload it), so the returned HTML always belongs to [embedUrl].
   Future<String?> readEmbedHtml(String embedUrl);
 }
 
@@ -161,7 +188,6 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
     DlhdBrowserLoad? load,
     DlhdBrowserReadTicket? readTicket,
     DlhdBrowserReadHtml? readHtml,
-    DlhdBrowserHasLoader? hasLoader,
     bool Function()? isCancelled,
     this.warmUpTimeout = const Duration(seconds: 30),
     this.pollInterval = const Duration(seconds: 1),
@@ -171,7 +197,6 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
   })  : _load = load,
         _readTicket = readTicket,
         _readHtml = readHtml,
-        _hasLoader = hasLoader,
         _isCancelled = isCancelled,
         _now = now ?? DateTime.now;
 
@@ -181,8 +206,8 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
   final Duration warmUpTimeout;
   final Duration pollInterval;
 
-  /// How long [readEmbedHtml] waits for the embed page's loader div to
-  /// render in the live DOM, and how often it re-reads the DOM while
+  /// How long [readEmbedHtml] waits for the embed page's loader constants
+  /// to appear in the live DOM, and how often it re-reads the DOM while
   /// waiting. Bounded well inside the fast path's 30s cap.
   final Duration embedHtmlTimeout;
   final Duration embedHtmlPollInterval;
@@ -193,7 +218,6 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
   DlhdBrowserLoad? _load;
   DlhdBrowserReadTicket? _readTicket;
   DlhdBrowserReadHtml? _readHtml;
-  DlhdBrowserHasLoader? _hasLoader;
   final bool Function()? _isCancelled;
 
   DlhdTicket? _ticket;
@@ -223,12 +247,10 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
     required DlhdBrowserLoad load,
     required DlhdBrowserReadTicket readTicket,
     DlhdBrowserReadHtml? readHtml,
-    DlhdBrowserHasLoader? hasLoader,
   }) {
     _load = load;
     _readTicket = readTicket;
     _readHtml = readHtml;
-    _hasLoader = hasLoader;
   }
 
   /// Records a ticket the page's own bridge reported (via the WebView's
@@ -350,50 +372,27 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
         return null;
       }
     }
-    // The loader div renders after the page's own scripts run — poll the
-    // live DOM until it appears, so a ticket captured a moment ago does
-    // not return HTML from before the loader rendered. Null when it never
-    // appears: the resolve falls back to the HTTP walk.
+    // The loader constants are in the page's static HTML, so they are
+    // there as soon as the page has loaded — poll the live DOM until
+    // they appear, so a read straight after the navigation does not
+    // return pre-load HTML. Null when they never appear: the resolve
+    // falls back to the HTTP walk.
     //
-    // Beta101: the loader is detected with a real DOM query
-    // (`document.querySelector('.LiveLoader')`), never by searching the
-    // serialized HTML for the literal string `class LiveLoader` — real
-    // DOM serialization always writes the attribute quoted
-    // (`class="LiveLoader"`), so that substring could never match and the
-    // beta100 fast path gave up on every channel. Callers without a live
-    // DOM query fall back to matching the quoted class attribute in the
-    // serialized HTML ([dlhdEmbedHtmlHasLoader]).
+    // Beta102: the wait is for the constants (SRC/EDGE/CHANNEL), never
+    // for a `.LiveLoader` div. That name is the page's JavaScript
+    // playlist loader class, not a DOM element — beta99–101 polled the
+    // live DOM for a div the page never renders, so the fast path gave
+    // up on every channel.
     final deadline = _now().add(embedHtmlTimeout);
     while (_now().isBefore(deadline)) {
       if (_disposed || (_isCancelled?.call() ?? false)) return null;
-      final hasLoader = _hasLoader;
-      if (hasLoader != null) {
-        bool present;
-        try {
-          present = await hasLoader();
-        } catch (_) {
-          present = false;
-        }
-        if (present) {
-          String? html;
-          try {
-            html = await readHtml();
-          } catch (_) {
-            html = null;
-          }
-          if (html != null) return html;
-          // The loader rendered but the HTML read failed — keep polling
-          // until the deadline rather than returning pre-loader HTML.
-        }
-      } else {
-        String? html;
-        try {
-          html = await readHtml();
-        } catch (_) {
-          html = null;
-        }
-        if (html != null && dlhdEmbedHtmlHasLoader(html)) return html;
+      String? html;
+      try {
+        html = await readHtml();
+      } catch (_) {
+        html = null;
       }
+      if (html != null && dlhdEmbedHtmlHasLoaderConfig(html)) return html;
       await Future.delayed(embedHtmlPollInterval);
     }
     return null;

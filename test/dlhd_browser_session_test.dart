@@ -16,11 +16,6 @@ class _FakeBrowser {
   var failLoad = false;
   var htmlReads = 0;
 
-  /// Whether the fake live DOM holds the loader div, for the DOM-query
-  /// path. Wired only when a test asks for it.
-  var loaderPresent = true;
-  var loaderChecks = 0;
-
   Future<void> load(String url) async {
     loads.add(url);
     if (failLoad) throw StateError('load failed');
@@ -32,24 +27,17 @@ class _FakeBrowser {
     htmlReads++;
     return htmlToReturn;
   }
-
-  Future<bool> hasLoader() async {
-    loaderChecks++;
-    return loaderPresent;
-  }
 }
 
 DlhdBrowserSession _session(
   _FakeBrowser browser, {
   Duration warmUpTimeout = const Duration(seconds: 2),
   Duration embedHtmlTimeout = const Duration(seconds: 2),
-  bool useLoaderQuery = false,
 }) =>
     DlhdBrowserSession(
       load: browser.load,
       readTicket: browser.readTicket,
       readHtml: browser.readHtml,
-      hasLoader: useLoaderQuery ? browser.hasLoader : null,
       warmUpTimeout: warmUpTimeout,
       pollInterval: const Duration(milliseconds: 20),
       embedHtmlTimeout: embedHtmlTimeout,
@@ -352,12 +340,12 @@ void main() {
       );
     });
 
-    test('readEmbedHtml returns the live DOM once the loader renders',
+    test('readEmbedHtml returns real-page HTML once the constants are there',
         () async {
-      // Beta101: realistic serialization — the class attribute is quoted,
-      // as a real browser's outerHTML always writes it.
-      const html =
-          '<html><body><div class="LiveLoader"></div></body></html>';
+      // Beta102: the fixture is the live embed page's shape — loader
+      // constants only, no LiveLoader div anywhere, no playlist-token
+      // literal. That is what the real page carries, and it must resolve.
+      const html = _realEmbedHtml;
       final browser = _FakeBrowser(
         ticketToReturn: _ticketWithEpoch(
           DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
@@ -372,13 +360,15 @@ void main() {
       expect(await session.readEmbedHtml('https://embed.test/a'), html);
       // Already on this embed: no second page load.
       expect(browser.loads, ['https://embed.test/a']);
+      expect(browser.htmlReads, 1,
+          reason: 'the constants are in the static HTML, so the first '
+              'read after load already carries them');
     });
 
     test(
         'readEmbedHtml loads the requested embed when the browser shows another channel',
         () async {
-      const html =
-          '<html><body><div class="LiveLoader"></div></body></html>';
+      const html = _realEmbedHtml;
       final browser = _FakeBrowser(
         ticketToReturn: _ticketWithEpoch(
           DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
@@ -400,16 +390,15 @@ void main() {
       );
     });
 
-    test('readEmbedHtml returns null when the loader never renders',
+    test('readEmbedHtml returns null when the HTML never carries constants',
         () async {
       final browser = _FakeBrowser(
         ticketToReturn: _ticketWithEpoch(
           DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
               1000,
         ),
-        // Pre-JavaScript HTML: loader constants present, no LiveLoader div.
-        htmlToReturn: '<html><body>const SRC = "https://edge.test/x";'
-            '</body></html>',
+        // A page with no loader constants at all.
+        htmlToReturn: '<html><body>hello, nothing to load here</body></html>',
       );
       final session = _session(
         browser,
@@ -420,7 +409,7 @@ void main() {
       expect(await session.warmUp('https://embed.test/a'), isTrue);
       expect(await session.readEmbedHtml('https://embed.test/a'), isNull);
       expect(browser.htmlReads, greaterThan(1),
-          reason: 'the live DOM is polled until the loader appears');
+          reason: 'the live DOM is polled until the constants appear');
     });
 
     test('readEmbedHtml returns null with no browser attached', () async {
@@ -429,13 +418,11 @@ void main() {
       expect(await session.readEmbedHtml('https://embed.test/a'), isNull);
     });
 
-    test(
-        'readEmbedHtml uses the DOM query when one is wired, reading the HTML once',
+    test('readEmbedHtml does not accept a loader div without constants',
         () async {
-      // Beta101: the loader is detected with
-      // document.querySelector('.LiveLoader'), so the serialized HTML is
-      // read once after the query says the loader rendered — never polled
-      // for a marker string.
+      // Regression: beta99–101 gated on a `.LiveLoader` div. The div is
+      // not the gate any more — without the loader constants the HTML
+      // must not resolve, however the div looks.
       const html =
           '<html><body><div class="LiveLoader"></div></body></html>';
       final browser = _FakeBrowser(
@@ -445,50 +432,27 @@ void main() {
         ),
         htmlToReturn: html,
       );
-      final session = _session(browser, useLoaderQuery: true);
-      addTearDown(session.dispose);
-
-      expect(await session.warmUp('https://embed.test/a'), isTrue);
-      expect(await session.readEmbedHtml('https://embed.test/a'), html);
-      expect(browser.loaderChecks, greaterThanOrEqualTo(1));
-      expect(browser.htmlReads, 1,
-          reason: 'the DOM query detects the loader; the HTML is read '
-              'once, after it renders');
-    });
-
-    test('readEmbedHtml with a DOM query never reads HTML while polling',
-        () async {
-      final browser = _FakeBrowser(
-        ticketToReturn: _ticketWithEpoch(
-          DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
-              1000,
-        ),
-        htmlToReturn:
-            '<html><body><div class="LiveLoader"></div></body></html>',
-      )..loaderPresent = false;
       final session = _session(
         browser,
-        useLoaderQuery: true,
         embedHtmlTimeout: const Duration(milliseconds: 100),
       );
       addTearDown(session.dispose);
 
       expect(await session.warmUp('https://embed.test/a'), isTrue);
       expect(await session.readEmbedHtml('https://embed.test/a'), isNull);
-      expect(browser.loaderChecks, greaterThan(1));
-      expect(browser.htmlReads, 0,
-          reason: 'with no loader in the DOM, the HTML is never read');
     });
 
-    test(
-        'readEmbedHtml rejects the unquoted class the beta100 poll looked for',
+    test('readEmbedHtml resolves constants even with a loader div present',
         () async {
-      // Regression: the beta100 check looked for the literal string
-      // `class LiveLoader` (a space, no `=`, no quotes) — markup no
-      // browser ever produces. The corrected matcher must not accept it,
-      // or the fast path would again pass on a string the live DOM never
-      // contains.
-      const html = '<html><body><div class LiveLoader></div></body></html>';
+      // The div is irrelevant either way: constants decide, so a page
+      // carrying both still resolves.
+      const html = '''
+<html><body><div class="LiveLoader"></div>
+<script>
+const SRC = "https://edge.test/premium61/index.m3u8";
+const EDGE = "https://edge.test";
+const CHANNEL = "premium61";
+</script></body></html>''';
       final browser = _FakeBrowser(
         ticketToReturn: _ticketWithEpoch(
           DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
@@ -496,55 +460,124 @@ void main() {
         ),
         htmlToReturn: html,
       );
-      final session = _session(
-        browser,
-        embedHtmlTimeout: const Duration(milliseconds: 100),
-      );
+      final session = _session(browser);
       addTearDown(session.dispose);
 
       expect(await session.warmUp('https://embed.test/a'), isTrue);
-      expect(await session.readEmbedHtml('https://embed.test/a'), isNull);
+      expect(await session.readEmbedHtml('https://embed.test/a'), html);
     });
   });
 
-  group('dlhdEmbedHtmlHasLoader', () {
-    test('accepts real browser serialization', () {
+  group('parseDlhdLoaderConfig', () {
+    test('accepts the constants as the live page writes them', () {
+      final config = parseDlhdLoaderConfig(_realEmbedHtml);
+      expect(config, isNotNull);
+      expect(config!.source.toString(),
+          'https://edge.test/premium61/index.m3u8');
+      expect(config.edge.toString(), 'https://edge.test');
+      expect(config.channel, 'premium61');
+      expect(dlhdEmbedHtmlHasLoaderConfig(_realEmbedHtml), isTrue);
+    });
+
+    test('accepts single quotes and extra spacing', () {
+      const html = '''
+const SRC   =   'https://edge.test/premium61/index.m3u8';
+const EDGE='https://edge.test';
+const CHANNEL = 'premium61';
+''';
+      expect(parseDlhdLoaderConfig(html), isNotNull);
+    });
+
+    test('rejects a missing constant', () {
       expect(
-        dlhdEmbedHtmlHasLoader(
-            '<div class="LiveLoader"></div>'),
-        isTrue,
+        parseDlhdLoaderConfig('''
+const EDGE = "https://edge.test";
+const CHANNEL = "premium61";
+'''),
+        isNull,
       );
       expect(
-        dlhdEmbedHtmlHasLoader(
-            "<div class='LiveLoader'></div>"),
-        isTrue,
+        parseDlhdLoaderConfig('''
+const SRC = "https://edge.test/premium61/index.m3u8";
+const CHANNEL = "premium61";
+'''),
+        isNull,
       );
       expect(
-        dlhdEmbedHtmlHasLoader(
-            '<div class="foo LiveLoader bar"></div>'),
-        isTrue,
+        parseDlhdLoaderConfig('''
+const SRC = "https://edge.test/premium61/index.m3u8";
+const EDGE = "https://edge.test";
+'''),
+        isNull,
+      );
+      expect(parseDlhdLoaderConfig('<html><body></body></html>'), isNull);
+    });
+
+    test('rejects an edge on another origin', () {
+      expect(
+        parseDlhdLoaderConfig('''
+const SRC = "https://edge.test/premium61/index.m3u8";
+const EDGE = "https://other.test";
+const CHANNEL = "premium61";
+'''),
+        isNull,
       );
     });
 
-    test('rejects markup no browser produces', () {
-      // The exact string the beta100 poll and fromEmbed looked for.
+    test('rejects a non-HTTP source and an empty channel', () {
       expect(
-        dlhdEmbedHtmlHasLoader(
-            '<div class LiveLoader></div>'),
-        isFalse,
+        parseDlhdLoaderConfig('''
+const SRC = "ftp://edge.test/premium61/index.m3u8";
+const EDGE = "https://edge.test";
+const CHANNEL = "premium61";
+'''),
+        isNull,
       );
-      // A JavaScript class declaration, not a DOM div.
-      expect(dlhdEmbedHtmlHasLoader('class LiveLoader {}'), isFalse);
-      // Pre-JavaScript HTML: loader constants present, no loader div.
       expect(
-        dlhdEmbedHtmlHasLoader(
-            '<html><body>const SRC = "https://edge.test/x";</body></html>'),
-        isFalse,
+        parseDlhdLoaderConfig('''
+const SRC = "https://edge.test/premium61/index.m3u8";
+const EDGE = "https://edge.test";
+const CHANNEL = "";
+'''),
+        isNull,
       );
-      expect(dlhdEmbedHtmlHasLoader('<html><body></body></html>'), isFalse);
+    });
+
+    test('ignores the LiveLoader class declaration', () {
+      // The page's own script declares `class LiveLoader{...}` — a
+      // JavaScript class, not a DOM div. It must neither build nor break
+      // the config: constants decide.
+      expect(
+        parseDlhdLoaderConfig('''
+class LiveLoader{constructor(){}}
+const SRC = "https://edge.test/premium61/index.m3u8";
+const EDGE = "https://edge.test";
+const CHANNEL = "premium61";
+'''),
+        isNotNull,
+      );
+      expect(
+        parseDlhdLoaderConfig('class LiveLoader{}'),
+        isNull,
+      );
     });
   });
 }
+
+/// The live embed page's shape, as fetched from the sandbox during the
+/// beta102 build: loader constants only, no LiveLoader div anywhere, no
+/// playlist-token literal — the page's scripts are external files, so
+/// their text is not in the HTML.
+const String _realEmbedHtml = '''
+<html><head><title>premium61</title></head><body>
+<script src="daddy.min.js"></script>
+<script>
+const SRC = "https://edge.test/premium61/index.m3u8";
+const EDGE = "https://edge.test";
+const CHANNEL = "premium61";
+</script>
+</body></html>
+''';
 
 /// Runs [body] with `print` captured, so journey-log lines can be asserted.
 Future<List<String>> _capturePrints(Future<void> Function() body) async {
