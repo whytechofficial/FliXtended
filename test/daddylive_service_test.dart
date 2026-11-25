@@ -621,7 +621,7 @@ void main() {
                 const EDGE = "https://edge.test";
                 const CHANNEL = "premium267";
                 function fetchPlaylistToken() { fetch(EDGE + '/api/playlist-token?slug=' + CHANNEL); }
-                class LiveLoader {}
+                <div class="LiveLoader"></div>
               ''';
       final service = DaddyLiveService(
         baseUrl: 'https://metadata.example',
@@ -801,13 +801,57 @@ void main() {
       expect(stream.url, 'https://cdn.test/one.m3u8');
       expect(
         journey.any((line) =>
-            line.contains('browser fast path exited: embed-missing')),
+            line.contains('browser fast path exited: embed-dom-timeout')),
         isTrue,
         reason: 'the journey log must name the fast-path outcome',
       );
       expect(
         journey.any((line) => line.contains('ok via watch page')),
         isTrue,
+      );
+    });
+
+    test('names embed-url-missing when no embed URL exists at all',
+        () async {
+      // Beta101: the two `embed-missing` returns are split — this one
+      // fires when neither the scraper nor the watch page names an embed
+      // URL, so the DOM poll is never reached.
+      final ticketSource = _FakeTicketSource();
+      final service = DaddyLiveService(
+        baseUrl: 'https://metadata.example',
+        client: MockClient((request) async {
+          switch (request.url.toString()) {
+            case 'https://metadata.example/api/v2/dlhd/channels/52/embeds':
+              return http.Response('not found', 404);
+            case 'https://dlhd.st/watch.php?id=52':
+              return http.Response(
+                  '<html><body>nothing here</body></html>', 200);
+            default:
+              return http.Response('not found', 404);
+          }
+        }),
+        ticketSource: ticketSource,
+      );
+      addTearDown(service.close);
+
+      final journey = <String>[];
+      await expectLater(
+        runZoned(
+          () => service.getStream('52'),
+          zoneSpecification: ZoneSpecification(
+            print: (self, parent, zone, line) {
+              if (line.startsWith('[LiveTV]')) journey.add(line);
+            },
+          ),
+        ),
+        throwsA(isA<DaddyLiveException>()),
+      );
+      expect(
+        journey.any((line) =>
+            line.contains('browser fast path exited: embed-url-missing')),
+        isTrue,
+        reason: 'the journey log must distinguish a missing embed URL '
+            'from a DOM poll timeout',
       );
     });
   });

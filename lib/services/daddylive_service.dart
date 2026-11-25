@@ -436,7 +436,7 @@ class DaddyLiveService implements LiveTvService {
     }
     final embedUrl = await _embedUrlForChannel(channelId, watchUrl);
     if (embedUrl == null) {
-      return (stream: null, outcome: 'embed-missing');
+      return (stream: null, outcome: 'embed-url-missing');
     }
     if (_closed) return (stream: null, outcome: 'cancelled');
     // A valid cached ticket makes this return at once; the ticket is
@@ -452,7 +452,7 @@ class DaddyLiveService implements LiveTvService {
     // could never build a loader.
     final html = await ticketSource.readEmbedHtml(embedUrl);
     if (html == null) {
-      return (stream: null, outcome: 'embed-missing');
+      return (stream: null, outcome: 'embed-dom-timeout');
     }
     if (_closed) return (stream: null, outcome: 'cancelled');
     final headers = _headersForEmbed(embedUrl, const <String, String>{});

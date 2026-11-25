@@ -51,6 +51,7 @@ class _DlhdBrowserViewState extends State<DlhdBrowserView> {
       load: (url) => _controller.loadRequest(Uri.parse(url)),
       readTicket: _readTicket,
       readHtml: _readEmbedHtml,
+      hasLoader: _hasLoader,
     );
   }
 
@@ -74,6 +75,25 @@ class _DlhdBrowserViewState extends State<DlhdBrowserView> {
       return null;
     } catch (_) {
       return null;
+    }
+  }
+
+  /// Whether the loaded embed page's live DOM holds the loader div, asked
+  /// as a real DOM query — never by searching the serialized HTML for the
+  /// literal string `class LiveLoader`, which real serialization never
+  /// produces (it always quotes the attribute: `class="LiveLoader"`).
+  /// That string search is why the beta100 fast path gave up on every
+  /// channel.
+  Future<bool> _hasLoader() async {
+    try {
+      final result = await _controller.runJavaScriptReturningResult(
+        "document.querySelector('.LiveLoader') !== null",
+      );
+      if (result is bool) return result;
+      // Tolerate a stringified result from older webview versions.
+      return result == 'true';
+    } catch (_) {
+      return false;
     }
   }
 

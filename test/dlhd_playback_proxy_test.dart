@@ -17,7 +17,7 @@ const SRC = "$origin/premium110/index.m3u8";
 const EDGE = "$origin";
 const CHANNEL = "premium110";
 function fetchPlaylistToken() { fetch(EDGE + '/api/playlist-token?slug=' + CHANNEL); }
-class LiveLoader {}
+<div class="LiveLoader"></div>
 ''';
 
 void main() {
@@ -310,6 +310,64 @@ void main() {
     expect(ticketValues, ['ticket-first', 'ticket-second']);
     expect(tokenRequests, 2);
     expect(ticketSource.refreshes, 1);
+  });
+
+  group('fromEmbed loader marker', () {
+    String loaderHtml(String loaderMarkup) => '''
+const SRC = "https://edge.test/premium110/index.m3u8";
+const EDGE = "https://edge.test";
+const CHANNEL = "premium110";
+function fetchPlaylistToken() { fetch(EDGE + '/api/playlist-token?slug=' + CHANNEL); }
+$loaderMarkup
+''';
+
+    DlhdPlaybackProxy? fromEmbed(String html) {
+      final client = http.Client();
+      addTearDown(client.close);
+      final proxy = DlhdPlaybackProxy.fromEmbed(
+        html,
+        headers: {},
+        client: client,
+      );
+      if (proxy != null) addTearDown(proxy.close);
+      return proxy;
+    }
+
+    test('accepts real browser serialization', () {
+      expect(
+        fromEmbed(loaderHtml('<div class="LiveLoader"></div>')),
+        isNotNull,
+      );
+      expect(
+        fromEmbed(loaderHtml("<div class='LiveLoader'></div>")),
+        isNotNull,
+      );
+      expect(
+        fromEmbed(loaderHtml('<div class="foo LiveLoader bar"></div>')),
+        isNotNull,
+      );
+    });
+
+    test('rejects the unquoted class the beta100 check looked for', () {
+      // Regression: the beta100 check looked for the literal string
+      // `class LiveLoader` — markup no browser produces. It must not
+      // build a loader, or the fast path would again accept a string
+      // the live DOM never contains.
+      expect(fromEmbed(loaderHtml('<div class LiveLoader></div>')), isNull);
+      expect(fromEmbed(loaderHtml('class LiveLoader {}')), isNull);
+    });
+
+    test('rejects pre-JavaScript HTML with no loader div', () {
+      expect(
+        fromEmbed('''
+const SRC = "https://edge.test/premium110/index.m3u8";
+const EDGE = "https://edge.test";
+const CHANNEL = "premium110";
+function fetchPlaylistToken() { fetch(EDGE + '/api/playlist-token?slug=' + CHANNEL); }
+'''),
+        isNull,
+      );
+    });
   });
 
   group('DLHD media wrappers', () {

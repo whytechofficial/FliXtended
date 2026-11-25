@@ -21,6 +21,30 @@ typedef DlhdBrowserReadTicket = Future<String?> Function();
 /// feed `DlhdPlaybackProxy.fromEmbed`. Injected like the ticket reader.
 typedef DlhdBrowserReadHtml = Future<String?> Function();
 
+/// Reports whether the loaded embed page's live DOM holds the loader div,
+/// asked as a real DOM query (`document.querySelector('.LiveLoader')`).
+/// Injected so tests can stand in a fake browser; the Live TV screens
+/// wire it to their WebView. Never replaced by searching the serialized
+/// HTML for the literal string `class LiveLoader` — real DOM serialization
+/// always writes the attribute quoted (`class="LiveLoader"`), so that
+/// substring could never match and the beta100 fast path gave up on every
+/// channel. Callers without a live DOM query leave this null and the poll
+/// falls back to [dlhdEmbedHtmlHasLoader] on the serialized HTML.
+typedef DlhdBrowserHasLoader = Future<bool> Function();
+
+/// Whether serialized embed HTML holds the loader div.
+///
+/// Matches real browser serialization: the quoted class attribute
+/// (`class="LiveLoader"`, `class='LiveLoader'`, or a multi-class value
+/// containing it), never the bare `class LiveLoader` form — a space with
+/// no `=` and no quotes is not valid serialized HTML, and the beta100
+/// check for exactly that string is why the fast path could never match.
+bool dlhdEmbedHtmlHasLoader(String html) => _liveLoaderClass.hasMatch(html);
+
+final _liveLoaderClass = RegExp(
+  r'''class\s*=\s*["'][^"']*\bLiveLoader\b[^"']*["']''',
+);
+
 /// A DLHD page ticket: the string the embed page's own challenge produces
 /// and the edge accepts alongside a playlist-token request.
 ///
@@ -137,6 +161,7 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
     DlhdBrowserLoad? load,
     DlhdBrowserReadTicket? readTicket,
     DlhdBrowserReadHtml? readHtml,
+    DlhdBrowserHasLoader? hasLoader,
     bool Function()? isCancelled,
     this.warmUpTimeout = const Duration(seconds: 30),
     this.pollInterval = const Duration(seconds: 1),
@@ -146,6 +171,7 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
   })  : _load = load,
         _readTicket = readTicket,
         _readHtml = readHtml,
+        _hasLoader = hasLoader,
         _isCancelled = isCancelled,
         _now = now ?? DateTime.now;
 
@@ -167,6 +193,7 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
   DlhdBrowserLoad? _load;
   DlhdBrowserReadTicket? _readTicket;
   DlhdBrowserReadHtml? _readHtml;
+  DlhdBrowserHasLoader? _hasLoader;
   final bool Function()? _isCancelled;
 
   DlhdTicket? _ticket;
@@ -196,10 +223,12 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
     required DlhdBrowserLoad load,
     required DlhdBrowserReadTicket readTicket,
     DlhdBrowserReadHtml? readHtml,
+    DlhdBrowserHasLoader? hasLoader,
   }) {
     _load = load;
     _readTicket = readTicket;
     _readHtml = readHtml;
+    _hasLoader = hasLoader;
   }
 
   /// Records a ticket the page's own bridge reported (via the WebView's
@@ -325,16 +354,46 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
     // live DOM until it appears, so a ticket captured a moment ago does
     // not return HTML from before the loader rendered. Null when it never
     // appears: the resolve falls back to the HTTP walk.
+    //
+    // Beta101: the loader is detected with a real DOM query
+    // (`document.querySelector('.LiveLoader')`), never by searching the
+    // serialized HTML for the literal string `class LiveLoader` — real
+    // DOM serialization always writes the attribute quoted
+    // (`class="LiveLoader"`), so that substring could never match and the
+    // beta100 fast path gave up on every channel. Callers without a live
+    // DOM query fall back to matching the quoted class attribute in the
+    // serialized HTML ([dlhdEmbedHtmlHasLoader]).
     final deadline = _now().add(embedHtmlTimeout);
     while (_now().isBefore(deadline)) {
       if (_disposed || (_isCancelled?.call() ?? false)) return null;
-      String? html;
-      try {
-        html = await readHtml();
-      } catch (_) {
-        html = null;
+      final hasLoader = _hasLoader;
+      if (hasLoader != null) {
+        bool present;
+        try {
+          present = await hasLoader();
+        } catch (_) {
+          present = false;
+        }
+        if (present) {
+          String? html;
+          try {
+            html = await readHtml();
+          } catch (_) {
+            html = null;
+          }
+          if (html != null) return html;
+          // The loader rendered but the HTML read failed — keep polling
+          // until the deadline rather than returning pre-loader HTML.
+        }
+      } else {
+        String? html;
+        try {
+          html = await readHtml();
+        } catch (_) {
+          html = null;
+        }
+        if (html != null && dlhdEmbedHtmlHasLoader(html)) return html;
       }
-      if (html != null && html.contains('class LiveLoader')) return html;
       await Future.delayed(embedHtmlPollInterval);
     }
     return null;

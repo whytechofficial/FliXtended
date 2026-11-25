@@ -16,6 +16,11 @@ class _FakeBrowser {
   var failLoad = false;
   var htmlReads = 0;
 
+  /// Whether the fake live DOM holds the loader div, for the DOM-query
+  /// path. Wired only when a test asks for it.
+  var loaderPresent = true;
+  var loaderChecks = 0;
+
   Future<void> load(String url) async {
     loads.add(url);
     if (failLoad) throw StateError('load failed');
@@ -27,17 +32,24 @@ class _FakeBrowser {
     htmlReads++;
     return htmlToReturn;
   }
+
+  Future<bool> hasLoader() async {
+    loaderChecks++;
+    return loaderPresent;
+  }
 }
 
 DlhdBrowserSession _session(
   _FakeBrowser browser, {
   Duration warmUpTimeout = const Duration(seconds: 2),
   Duration embedHtmlTimeout = const Duration(seconds: 2),
+  bool useLoaderQuery = false,
 }) =>
     DlhdBrowserSession(
       load: browser.load,
       readTicket: browser.readTicket,
       readHtml: browser.readHtml,
+      hasLoader: useLoaderQuery ? browser.hasLoader : null,
       warmUpTimeout: warmUpTimeout,
       pollInterval: const Duration(milliseconds: 20),
       embedHtmlTimeout: embedHtmlTimeout,
@@ -342,7 +354,10 @@ void main() {
 
     test('readEmbedHtml returns the live DOM once the loader renders',
         () async {
-      const html = '<html><body><div class LiveLoader></div></body></html>';
+      // Beta101: realistic serialization — the class attribute is quoted,
+      // as a real browser's outerHTML always writes it.
+      const html =
+          '<html><body><div class="LiveLoader"></div></body></html>';
       final browser = _FakeBrowser(
         ticketToReturn: _ticketWithEpoch(
           DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
@@ -362,7 +377,8 @@ void main() {
     test(
         'readEmbedHtml loads the requested embed when the browser shows another channel',
         () async {
-      const html = '<html><body><div class LiveLoader></div></body></html>';
+      const html =
+          '<html><body><div class="LiveLoader"></div></body></html>';
       final browser = _FakeBrowser(
         ticketToReturn: _ticketWithEpoch(
           DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
@@ -411,6 +427,121 @@ void main() {
       final session = DlhdBrowserSession();
       addTearDown(session.dispose);
       expect(await session.readEmbedHtml('https://embed.test/a'), isNull);
+    });
+
+    test(
+        'readEmbedHtml uses the DOM query when one is wired, reading the HTML once',
+        () async {
+      // Beta101: the loader is detected with
+      // document.querySelector('.LiveLoader'), so the serialized HTML is
+      // read once after the query says the loader rendered — never polled
+      // for a marker string.
+      const html =
+          '<html><body><div class="LiveLoader"></div></body></html>';
+      final browser = _FakeBrowser(
+        ticketToReturn: _ticketWithEpoch(
+          DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
+              1000,
+        ),
+        htmlToReturn: html,
+      );
+      final session = _session(browser, useLoaderQuery: true);
+      addTearDown(session.dispose);
+
+      expect(await session.warmUp('https://embed.test/a'), isTrue);
+      expect(await session.readEmbedHtml('https://embed.test/a'), html);
+      expect(browser.loaderChecks, greaterThanOrEqualTo(1));
+      expect(browser.htmlReads, 1,
+          reason: 'the DOM query detects the loader; the HTML is read '
+              'once, after it renders');
+    });
+
+    test('readEmbedHtml with a DOM query never reads HTML while polling',
+        () async {
+      final browser = _FakeBrowser(
+        ticketToReturn: _ticketWithEpoch(
+          DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
+              1000,
+        ),
+        htmlToReturn:
+            '<html><body><div class="LiveLoader"></div></body></html>',
+      )..loaderPresent = false;
+      final session = _session(
+        browser,
+        useLoaderQuery: true,
+        embedHtmlTimeout: const Duration(milliseconds: 100),
+      );
+      addTearDown(session.dispose);
+
+      expect(await session.warmUp('https://embed.test/a'), isTrue);
+      expect(await session.readEmbedHtml('https://embed.test/a'), isNull);
+      expect(browser.loaderChecks, greaterThan(1));
+      expect(browser.htmlReads, 0,
+          reason: 'with no loader in the DOM, the HTML is never read');
+    });
+
+    test(
+        'readEmbedHtml rejects the unquoted class the beta100 poll looked for',
+        () async {
+      // Regression: the beta100 check looked for the literal string
+      // `class LiveLoader` (a space, no `=`, no quotes) — markup no
+      // browser ever produces. The corrected matcher must not accept it,
+      // or the fast path would again pass on a string the live DOM never
+      // contains.
+      const html = '<html><body><div class LiveLoader></div></body></html>';
+      final browser = _FakeBrowser(
+        ticketToReturn: _ticketWithEpoch(
+          DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
+              1000,
+        ),
+        htmlToReturn: html,
+      );
+      final session = _session(
+        browser,
+        embedHtmlTimeout: const Duration(milliseconds: 100),
+      );
+      addTearDown(session.dispose);
+
+      expect(await session.warmUp('https://embed.test/a'), isTrue);
+      expect(await session.readEmbedHtml('https://embed.test/a'), isNull);
+    });
+  });
+
+  group('dlhdEmbedHtmlHasLoader', () {
+    test('accepts real browser serialization', () {
+      expect(
+        dlhdEmbedHtmlHasLoader(
+            '<div class="LiveLoader"></div>'),
+        isTrue,
+      );
+      expect(
+        dlhdEmbedHtmlHasLoader(
+            "<div class='LiveLoader'></div>"),
+        isTrue,
+      );
+      expect(
+        dlhdEmbedHtmlHasLoader(
+            '<div class="foo LiveLoader bar"></div>'),
+        isTrue,
+      );
+    });
+
+    test('rejects markup no browser produces', () {
+      // The exact string the beta100 poll and fromEmbed looked for.
+      expect(
+        dlhdEmbedHtmlHasLoader(
+            '<div class LiveLoader></div>'),
+        isFalse,
+      );
+      // A JavaScript class declaration, not a DOM div.
+      expect(dlhdEmbedHtmlHasLoader('class LiveLoader {}'), isFalse);
+      // Pre-JavaScript HTML: loader constants present, no loader div.
+      expect(
+        dlhdEmbedHtmlHasLoader(
+            '<html><body>const SRC = "https://edge.test/x";</body></html>'),
+        isFalse,
+      );
+      expect(dlhdEmbedHtmlHasLoader('<html><body></body></html>'), isFalse);
     });
   });
 }

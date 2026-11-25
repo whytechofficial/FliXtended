@@ -28,8 +28,11 @@ class DlhdPlaybackProxy {
     DlhdTicketSource? ticketSource,
   }) {
     // Ordinary HLS providers must keep using their existing direct URL path.
+    // Beta101: the loader is matched against real browser serialization —
+    // the quoted class attribute (`class="LiveLoader"`) — never the bare
+    // `class LiveLoader` string, which serialized HTML cannot contain.
     if (!html.contains('/api/playlist-token?slug=') ||
-        !html.contains('class LiveLoader')) {
+        !dlhdEmbedHtmlHasLoader(html)) {
       return null;
     }
     String? constant(String name) => RegExp(
