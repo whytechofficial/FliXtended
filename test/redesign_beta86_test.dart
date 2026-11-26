@@ -19,6 +19,7 @@ import 'package:flixquest/widgets/liquid_glass.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -105,6 +106,8 @@ void main() {
     });
 
     testWidgets('Search still lives in the bottom nav', (tester) async {
+      // Beta105: unselected tabs carry no label text (MidoriSU-style),
+      // so the tab is found by its icon.
       await tester.pumpWidget(
         MaterialApp(
           theme: ThemeData.dark(),
@@ -117,7 +120,17 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('search'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(MobileNavBar),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Icon &&
+                widget.icon == PhosphorIcons.magnifyingGlass(),
+          ),
+        ),
+        findsOneWidget,
+      );
       expect(find.byType(LiquidGlassPill), findsOneWidget);
     });
   });

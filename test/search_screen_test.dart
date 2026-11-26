@@ -11,6 +11,7 @@ import 'package:flixquest/mobile/screens/search_screen.dart';
 import 'package:flixquest/mobile/widgets/category_section.dart';
 import 'package:flixquest/mobile/widgets/poster_card.dart';
 import 'package:flixquest/models/genres.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:flixquest/models/movie.dart';
 import 'package:flixquest/models/person.dart';
 import 'package:flixquest/models/tv.dart';
@@ -370,6 +371,8 @@ void main() {
         .focusNode
         .hasFocus;
 
+    // Beta105: unselected tabs carry no label text (MidoriSU-style),
+    // so the tab is found by its icon.
     await pumpShell('search');
     expect(fieldFocused(), isFalse);
     await tester.pumpWidget(const SizedBox());
@@ -378,7 +381,15 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(MobileNavBar),
-        matching: find.text('search'),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Icon &&
+              (widget.icon == PhosphorIcons.magnifyingGlass() ||
+                  widget.icon ==
+                      PhosphorIcons.magnifyingGlass(
+                        PhosphorIconsStyle.bold,
+                      )),
+        ),
       ),
     );
     await tester.pumpAndSettle();

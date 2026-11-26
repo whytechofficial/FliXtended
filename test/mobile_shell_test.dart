@@ -9,6 +9,7 @@ import 'package:flixquest/services/app_session_state_store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -94,16 +95,41 @@ Future<({SharedPreferences prefs, Map<MobileTab, int> inits})> _pumpShell(
   return (prefs: prefs, inits: inits);
 }
 
-Finder _navItem(MobileTab tab, {Type bar = MobileNavBar}) => find.descendant(
-      of: find.byType(bar),
-      matching: find.text(switch (tab) {
-        MobileTab.home => 'home',
-        MobileTab.newAndHot => 'new_and_hot',
-        MobileTab.discover => 'discover',
-        MobileTab.search => 'search',
-        MobileTab.mine => 'my_flixquest',
-      }),
-    );
+/// The bar's tabs carry no visible label when unselected (beta105,
+/// MidoriSU-style), so the tests find them by their icon — either the
+/// regular icon or the selected variant.
+Finder _navItem(MobileTab tab, {Type bar = MobileNavBar}) {
+  final (IconData icon, IconData selectedIcon) = switch (tab) {
+    MobileTab.home => (
+        PhosphorIcons.house(),
+        PhosphorIcons.house(PhosphorIconsStyle.fill),
+      ),
+    MobileTab.newAndHot => (
+        PhosphorIcons.fire(),
+        PhosphorIcons.fire(PhosphorIconsStyle.fill),
+      ),
+    MobileTab.discover => (
+        PhosphorIcons.compass(),
+        PhosphorIcons.compass(PhosphorIconsStyle.fill),
+      ),
+    MobileTab.search => (
+        PhosphorIcons.magnifyingGlass(),
+        PhosphorIcons.magnifyingGlass(PhosphorIconsStyle.bold),
+      ),
+    MobileTab.mine => (
+        PhosphorIcons.userCircle(),
+        PhosphorIcons.userCircle(PhosphorIconsStyle.fill),
+      ),
+  };
+  return find.descendant(
+    of: find.byType(bar),
+    matching: find.byWidgetPredicate(
+      (widget) =>
+          widget is Icon &&
+          (widget.icon == icon || widget.icon == selectedIcon),
+    ),
+  );
+}
 
 MobileTab _current(WidgetTester tester) =>
     tester.widget<MobileNavBar>(find.byType(MobileNavBar)).current;
@@ -240,20 +266,96 @@ void main() {
     expect(find.text('home 0 resets 1'), findsOneWidget);
   });
 
-  testWidgets('the selected tab is ink, with no accent', (tester) async {
+  // Beta105 (MidoriSU model): the selected tab is a solid
+  // primary-container capsule holding icon + label, in on-primary-container;
+  // unselected tabs are bare icons with no label. The old pale accent
+  // capsule and the ink selected tab are gone.
+  testWidgets('the selected tab is a solid primary-container capsule',
+      (tester) async {
     await _pumpShell(tester);
     final theme = Theme.of(tester.element(find.byType(MobileNavBar)));
-    final label = tester.widget<Text>(_navItem(MobileTab.home));
-    expect(label.style?.color, isNot(theme.colorScheme.primary));
+    final scheme = theme.colorScheme;
+    // One solid capsule in the bar, exactly the theme's primary-container.
+    expect(
+      find.descendant(
+        of: find.byType(MobileNavBar),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Container &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration as BoxDecoration).color ==
+                  scheme.primaryContainer,
+        ),
+      ),
+      findsOneWidget,
+    );
+    // The selected tab reads on the capsule: icon + label in
+    // on-primary-container, never the accent. The label is the bar's
+    // only Text — unselected tabs carry none.
+    final label = tester.widget<Text>(
+      find.descendant(
+        of: find.byType(MobileNavBar),
+        matching: find.byType(Text),
+      ),
+    );
+    expect(label.style?.color, scheme.onPrimaryContainer);
+    expect(label.style?.color, isNot(scheme.primary));
     final icons = tester.widgetList<Icon>(
       find.descendant(
         of: find.byType(MobileNavBar),
         matching: find.byType(Icon),
       ),
     );
-    for (final icon in icons) {
-      expect(icon.color, isNot(theme.colorScheme.primary));
+    expect(icons, hasLength(5));
+    expect(icons.first.color, scheme.onPrimaryContainer);
+    for (final icon in icons.skip(1)) {
+      expect(icon.color, isNot(scheme.onPrimaryContainer));
+      expect(icon.color, isNot(scheme.primary));
     }
+    // Only the selected tab has a label at all.
+    expect(
+      find.descendant(
+        of: find.byType(MobileNavBar),
+        matching: find.byType(Text),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the capsule follows the selected tab', (tester) async {
+    await _pumpShell(tester);
+    expect(
+      find.descendant(
+        of: find.byType(MobileNavBar),
+        matching: find.text('home'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(MobileNavBar),
+        matching: find.text('search'),
+      ),
+      findsNothing,
+    );
+
+    await tester.tap(_navItem(MobileTab.search));
+    await tester.pumpAndSettle();
+    expect(_current(tester), MobileTab.search);
+    expect(
+      find.descendant(
+        of: find.byType(MobileNavBar),
+        matching: find.text('search'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(MobileNavBar),
+        matching: find.text('home'),
+      ),
+      findsNothing,
+    );
   });
 
   group('on a tablet', () {

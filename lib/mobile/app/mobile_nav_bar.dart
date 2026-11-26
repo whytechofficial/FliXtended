@@ -8,9 +8,24 @@ import '../../design/app_tokens.dart';
 import '../../widgets/liquid_glass.dart';
 import 'mobile_tabs.dart';
 
+/// The selected tab's label inside the capsule, and the icon beside it.
+/// Shared by the bar (which measures the label for the capsule's width)
+/// and the item itself, so the two can never drift apart.
+const _selectedLabelStyle = TextStyle(
+  fontFamily: AppType.semiBold,
+  fontSize: 12,
+  height: 16 / 12,
+);
+
+const _selectedIconSize = 24.0;
+
 /// The phone's bottom bar: a floating liquid-glass pill, the page showing
-/// faintly through it, the current tab in a gold pill that slides between
-/// tabs, with a filled icon.
+/// faintly through it. The current tab sits in a solid primary-container
+/// capsule that slides (and resizes) between tabs — the MidoriSU model:
+/// icon + label inside the capsule, bare icons elsewhere. The capsule
+/// reads the theme's primary-container, so it is gold-toned in the brand
+/// charcoal+gold theme and the wallpaper blue when Material You dynamic
+/// colour is on — never a hardcoded accent.
 class MobileNavBar extends StatelessWidget {
   const MobileNavBar({
     required this.current,
@@ -23,16 +38,32 @@ class MobileNavBar extends StatelessWidget {
 
   static const height = 60.0;
 
+  /// The capsule's height; the bar is 60 tall, so it floats 7dp top/bottom.
+  static const _indicatorHeight = 46.0;
+
+  /// The capsule's horizontal padding around icon + label.
+  static const _indicatorPadding = 12.0;
+
+  /// The capsule never takes more than this share of the bar, so a long
+  /// translated label cannot crowd the neighbouring icons off the bar.
+  static const _indicatorMaxWidthFraction = 0.44;
+
+  double _labelWidth(String text, BuildContext context) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: _selectedLabelStyle),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    return painter.width;
+  }
+
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
+    final scheme = Theme.of(context).colorScheme;
     final tabs = MobileTab.values;
     final selectedIndex = tabs.indexOf(current);
-    // The gold pill slides between tabs (250ms, the redesign's motion);
-    // its x runs -1..1 across the bar.
-    final indicatorX = tabs.length > 1
-        ? -1 + 2 * selectedIndex / (tabs.length - 1)
-        : 0.0;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     return Padding(
       // The pill floats: clear of the screen's edges, clear of the
       // gesture bar, the page showing through around it.
@@ -53,30 +84,37 @@ class MobileNavBar extends StatelessWidget {
             maxScaleFactor: 1.3,
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final itemWidth = constraints.maxWidth / tabs.length;
+                final barWidth = constraints.maxWidth;
+                final itemWidth = barWidth / tabs.length;
+                // The selected slot's centre, in physical pixels, so
+                // the capsule tracks it in both directions.
+                final slotCentre = rtl
+                    ? barWidth - itemWidth * (selectedIndex + 0.5)
+                    : itemWidth * (selectedIndex + 0.5);
+                // The capsule fits the selected tab's content — icon +
+                // gap + label + padding — so it reads as one capsule
+                // holding the tab, MidoriSU-style, instead of a fixed
+                // pill the label spills out of.
+                final (_, _, labelKey) = _navLook(current);
+                final labelWidth = _labelWidth(tr(labelKey), context);
+                final capsuleWidth =
+                    (_selectedIconSize + 6 + labelWidth + 2 * _indicatorPadding)
+                        .clamp(0.0, barWidth * _indicatorMaxWidthFraction);
                 return Stack(
                   children: <Widget>[
-                    AnimatedAlign(
+                    // The solid capsule slides (and resizes) between
+                    // tabs on the redesign's 250ms motion.
+                    AnimatedPositioned(
                       duration: const Duration(milliseconds: 250),
                       curve: Curves.easeOutCubic,
-                      alignment: Alignment(indicatorX, 0),
-                      child: SizedBox(
-                        width: itemWidth,
-                        height: height,
-                        child: Center(
-                          child: Container(
-                            width: itemWidth - 10,
-                            height: 46,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(999),
-                              color: LiquidGlass.accentOf(context).withValues(alpha: 0.22),
-                              border: Border.all(
-                                color: LiquidGlass.accentOf(context)
-                                    .withValues(alpha: 0.35),
-                                width: 1,
-                              ),
-                            ),
-                          ),
+                      left: slotCentre - capsuleWidth / 2,
+                      top: (height - _indicatorHeight) / 2,
+                      width: capsuleWidth,
+                      height: _indicatorHeight,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          color: scheme.primaryContainer,
                         ),
                       ),
                     ),
@@ -88,6 +126,8 @@ class MobileNavBar extends StatelessWidget {
                               tab: tab,
                               selected: tab == current,
                               onTap: () => onSelect(tab),
+                              compact: true,
+                              selectedCapsuleWidth: capsuleWidth,
                             ),
                           ),
                       ],
@@ -182,52 +222,92 @@ class _NavItem extends StatelessWidget {
     required this.tab,
     required this.selected,
     required this.onTap,
+    this.compact = false,
+    this.selectedCapsuleWidth,
   });
 
   final MobileTab tab;
   final bool selected;
   final VoidCallback onTap;
 
-  (IconData, IconData, String) get _look => switch (tab) {
-        MobileTab.home => (
-            PhosphorIcons.house(),
-            PhosphorIcons.house(PhosphorIconsStyle.fill),
-            'home',
-          ),
-        MobileTab.newAndHot => (
-            PhosphorIcons.fire(),
-            PhosphorIcons.fire(PhosphorIconsStyle.fill),
-            'new_and_hot',
-          ),
-        MobileTab.discover => (
-            PhosphorIcons.compass(),
-            PhosphorIcons.compass(PhosphorIconsStyle.fill),
-            'discover',
-          ),
-        MobileTab.search => (
-            PhosphorIcons.magnifyingGlass(),
-            PhosphorIcons.magnifyingGlass(PhosphorIconsStyle.bold),
-            'search',
-          ),
-        MobileTab.mine => (
-            PhosphorIcons.userCircle(),
-            PhosphorIcons.userCircle(PhosphorIconsStyle.fill),
-            'my_flixquest',
-          ),
-      };
+  /// MidoriSU-style item for the bottom bar: the selected tab is icon +
+  /// label inside the sliding capsule, unselected tabs are bare icons.
+  /// False keeps the old icon-over-label column (the tablet rail).
+  final bool compact;
+
+  /// The sliding capsule's width, so the selected item's row can paint
+  /// past its own slot to sit inside it.
+  final double? selectedCapsuleWidth;
 
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
-    final (icon, selectedIcon, labelKey) = _look;
-    // The selected tab reads in ink, not the accent — the accent lives
-    // on the indicator pill behind it (beta86 test locks this; the
-    // design guide draws controls in ink). M3 must not recolour the tab.
-    final color = selected ? palette.foreground : palette.mutedText;
+    final (icon, selectedIcon, labelKey) = _navLook(tab);
+    final label = tr(labelKey);
+    final Widget content;
+    if (compact) {
+      if (selected) {
+        // Icon + label, side by side in the capsule's on-container
+        // colour — never the accent, which lives on the capsule fill.
+        final color = Theme.of(context).colorScheme.onPrimaryContainer;
+        content = OverflowBox(
+          // minWidth 0: the slot's tight width can exceed the capsule
+          // (a short label on a wide screen), and an OverflowBox with
+          // minWidth > maxWidth throws non-normalized constraints.
+          minWidth: 0,
+          maxWidth: selectedCapsuleWidth ?? double.infinity,
+          alignment: Alignment.center,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(selectedIcon, size: _selectedIconSize, color: color),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _selectedLabelStyle.copyWith(color: color),
+                ),
+              ),
+            ],
+          ),
+        );
+      } else {
+        // A bare icon, no label underneath — MidoriSU-style.
+        content = Center(
+          child: Icon(icon, size: 24, color: palette.mutedText),
+        );
+      }
+    } else {
+      // The tablet rail: icon over label, as before. The selected tab
+      // reads in ink, not the accent — the accent lives on the indicator
+      // pill behind it (beta86 test locks this; the design guide draws
+      // controls in ink). M3 must not recolour the tab.
+      final color = selected ? palette.foreground : palette.mutedText;
+      content = Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
+          Icon(selected ? selectedIcon : icon, size: 24, color: color),
+          const SizedBox(height: 3),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: AppType.semiBold,
+              fontSize: 11,
+              height: 14 / 11,
+              color: color,
+            ),
+          ),
+        ],
+      );
+    }
     return Semantics(
       button: true,
       selected: selected,
-      label: tr(labelKey),
+      label: label,
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -235,25 +315,38 @@ class _NavItem extends StatelessWidget {
           HapticFeedback.selectionClick();
           onTap();
         },
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            Icon(selected ? selectedIcon : icon, size: 24, color: color),
-            const SizedBox(height: 3),
-            Text(
-              tr(labelKey),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: AppType.semiBold,
-                fontSize: 11,
-                height: 14 / 11,
-                color: color,
-              ),
-            ),
-          ],
-        ),
+        child: content,
       ),
     );
   }
 }
+
+/// (icon, selected icon, label key) per tab, shared by the bar (which
+/// measures the selected label for its capsule) and the item itself.
+(IconData, IconData, String) _navLook(MobileTab tab) => switch (tab) {
+      MobileTab.home => (
+          PhosphorIcons.house(),
+          PhosphorIcons.house(PhosphorIconsStyle.fill),
+          'home',
+        ),
+      MobileTab.newAndHot => (
+          PhosphorIcons.fire(),
+          PhosphorIcons.fire(PhosphorIconsStyle.fill),
+          'new_and_hot',
+        ),
+      MobileTab.discover => (
+          PhosphorIcons.compass(),
+          PhosphorIcons.compass(PhosphorIconsStyle.fill),
+          'discover',
+        ),
+      MobileTab.search => (
+          PhosphorIcons.magnifyingGlass(),
+          PhosphorIcons.magnifyingGlass(PhosphorIconsStyle.bold),
+          'search',
+        ),
+      MobileTab.mine => (
+          PhosphorIcons.userCircle(),
+          PhosphorIcons.userCircle(PhosphorIconsStyle.fill),
+          'my_flixquest',
+        ),
+    };
