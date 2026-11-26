@@ -377,6 +377,7 @@ class PlayerChoiceCard extends StatelessWidget {
   Widget _buildCard(BuildContext context, bool busy, VoidCallback? activate) {
     final colors = BetterPlayerPanelColors.of(context);
     final accent = Theme.of(context).colorScheme.primary;
+    final scheme = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
     return Semantics(
       selected: selected,
@@ -385,15 +386,23 @@ class PlayerChoiceCard extends StatelessWidget {
       child: Container(
         // Beta91 item 4b: the chosen row needs a clear tint — the old
         // ink wash (0.06–0.08) barely read in Light mode. Accent wash
-        // + accent hairline; unselected rows stay flat.
-        decoration: selected
-            ? BoxDecoration(
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: accent.withValues(alpha: dark ? 0.55 : 0.45),
-                ),
-              )
-            : null,
+        // + accent hairline.
+        //
+        // Beta110 item 8: unselected rows get the pill treatment too —
+        // the unselected background one step up the container ladder
+        // with the faint neutral hairline (beta96) — instead of staying
+        // flat and bare like every other popup control was.
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8),
+          color: selected ? null : scheme.surfaceContainerHigh,
+          border: Border.all(
+            color: selected
+                ? accent.withValues(alpha: dark ? 0.55 : 0.45)
+                : dark
+                    ? Colors.white.withValues(alpha: 0.14)
+                    : scheme.onSurface.withValues(alpha: 0.14),
+          ),
+        ),
         child: Material(
           color: selected
               ? accent.withValues(alpha: dark ? 0.22 : 0.15)

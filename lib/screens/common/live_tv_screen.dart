@@ -726,74 +726,98 @@ class _ChannelListState extends State<ChannelList> {
         ),
         Scaffold(
           backgroundColor: palette.page,
-      appBar: PageAppBar(
-        title: tr('live_tv'),
-        // Beta100: no explicit leading — PageAppBar's default is the
-        // standard 40px GlassBackButton, with its icon centred. The
-        // hand-rolled 48px circle this replaced left its arrow sitting
-        // up-left of the circle (its InkWell had no Center), which is
-        // the mispositioned back circle in the screenshot.
-        actions: <Widget>[
-          // In the bar, so it stays to hand while a source loads or fails.
-          if (_sourceKnown)
-            Semantics(
-              label: tr('live_tv_source'),
-              child: ChoicePill(
-                spec: FilterChipSpec(
-                  label: _source.label,
-                  icon: _sourceIcon(_source),
-                  dropdown: true,
-                  onTap: _pickSource,
+          body: SafeArea(
+            top: true,
+            bottom: false,
+            // Beta110 item 2: the header floats over the scrolling
+            // channels, transparent like Home's — the back circle, the
+            // "Live TV" heading pill, the source pill and the refresh
+            // circle all float, and the Channels/Schedule rail floats
+            // under them. The scroll view's leading spacer clears the
+            // floating block (see _buildBody).
+            child: Stack(
+              children: <Widget>[
+                SkeletonSwitcher(
+                  loading: _loading && _channels.isEmpty,
+                  skeleton:
+                      _LiveTvSkeleton(schedule: _view == _LiveTvMode.schedule),
+                  child: _buildBody(),
                 ),
-              ),
-            ),
-          // Refresh in the same round glass as the back button: the
-          // standard 40px circle, so it is a true circle with a centred
-          // icon. The hand-rolled 48px circle sat flush against the
-          // source pill and the screen edge and read as stretched.
-          if (_sourceKnown) const SizedBox(width: AppSpace.sm),
-          GlassRoundButton(
-            icon: PhosphorIcons.arrowsClockwise(),
-            size: 40,
-            tooltip: tr('refresh'),
-            onPressed: _loading ? null : () => _load(refresh: true),
-          ),
-        ],
-        // A source without a schedule has only its channels to show.
-        // Beta100: breathing room above the segmented bar (it sat flush
-        // under the header) and below it, before the search bar.
-        bottom: !_source.hasSchedule
-            ? null
-            : PreferredSize(
-                preferredSize: const Size.fromHeight(
-                    SegmentSwitch.height + AppSpace.sm + AppSpace.md),
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                      gutter, AppSpace.sm, gutter, AppSpace.md),
-                  child: SegmentSwitch<_LiveTvMode>(
-                    segments: <Segment<_LiveTvMode>>[
-                      Segment(
-                        _LiveTvMode.channels,
-                        tr('channels'),
-                        icon: PhosphorIcons.televisionSimple(),
+                Positioned(
+                  top: AppSpace.sm,
+                  left: gutter,
+                  right: gutter,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      // Beta110 item 2: the "Live TV" heading is a big
+                      // pill now — a TRIAL ("let it be on pill, let's
+                      // see how it looks, if it looks bad then we will
+                      // remove the pill"), same revert condition as
+                      // beta109 problem 3. The provider pill STAYS in
+                      // the top row, as before.
+                      GlassHeaderRow(
+                        title: tr('live_tv'),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            // In the bar, so it stays to hand while a
+                            // source loads or fails.
+                            if (_sourceKnown)
+                              Semantics(
+                                label: tr('live_tv_source'),
+                                child: ChoicePill(
+                                  spec: FilterChipSpec(
+                                    label: _source.label,
+                                    icon: _sourceIcon(_source),
+                                    dropdown: true,
+                                    onTap: _pickSource,
+                                  ),
+                                ),
+                              ),
+                            // Refresh in the same round glass as the back
+                            // button: the standard 40px circle, so it is
+                            // a true circle with a centred icon.
+                            if (_sourceKnown)
+                              const SizedBox(width: AppSpace.sm),
+                            GlassRoundButton(
+                              icon: PhosphorIcons.arrowsClockwise(),
+                              size: 40,
+                              tooltip: tr('refresh'),
+                              onPressed:
+                                  _loading ? null : () => _load(refresh: true),
+                            ),
+                          ],
+                        ),
                       ),
-                      Segment(
-                        _LiveTvMode.schedule,
-                        tr('schedule'),
-                        icon: PhosphorIcons.calendarDots(),
-                      ),
+                      // A source without a schedule has only its
+                      // channels to show.
+                      if (_source.hasSchedule) ...<Widget>[
+                        const SizedBox(height: AppSpace.sm),
+                        SegmentSwitch<_LiveTvMode>(
+                          segments: <Segment<_LiveTvMode>>[
+                            Segment(
+                              _LiveTvMode.channels,
+                              tr('channels'),
+                              icon: PhosphorIcons.televisionSimple(),
+                            ),
+                            Segment(
+                              _LiveTvMode.schedule,
+                              tr('schedule'),
+                              icon: PhosphorIcons.calendarDots(),
+                            ),
+                          ],
+                          selected: _view,
+                          onChanged: _selectMode,
+                        ),
+                        const SizedBox(height: AppSpace.md),
+                      ],
                     ],
-                    selected: _view,
-                    onChanged: _selectMode,
                   ),
                 ),
-              ),
-      ),
-      body: SkeletonSwitcher(
-        loading: _loading && _channels.isEmpty,
-        skeleton: _LiveTvSkeleton(schedule: _view == _LiveTvMode.schedule),
-        child: _buildBody(),
-      ),
+              ],
+            ),
+          ),
         ),
       ],
     );
@@ -819,6 +843,15 @@ class _ChannelListState extends State<ChannelList> {
       child: CustomScrollView(
         controller: _scrollController,
         slivers: <Widget>[
+          // Beta110 item 2: the floating header block's height — 8 +
+          // 48 for the header row, plus 8 + 52 + 12 when the
+          // Channels/Schedule rail shows. The search bar below keeps
+          // its own 12 dp top padding.
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: _source.hasSchedule ? 128.0 : 56.0,
+            ),
+          ),
           SliverToBoxAdapter(child: _buildHeader()),
           _bannerSliver(_headerPlacement),
           if (_view == _LiveTvMode.channels)

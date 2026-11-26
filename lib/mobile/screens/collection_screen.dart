@@ -50,14 +50,61 @@ class _CollectionScreenState extends State<CollectionScreen> {
       body: SafeArea(
         top: true,
         bottom: false,
-        child: Column(
+        // Beta110 item 5: the header floats over the scrolling grid,
+        // transparent like Home's — the back circle, the title pill and
+        // the logo float, and the grid runs under them. The content
+        // starts below the floating block (8 + 48); the tab chips keep
+        // their 12 dp gap under the header when shown.
+        child: Stack(
           children: <Widget>[
-            // Header model: back circle / title pill with the kicker as a
-            // small-caps line above it / the service logo on the right
-            // (beta89 item 14). The title pill stays centred whether or
-            // not a logo is shown.
-            Padding(
-              padding: EdgeInsets.fromLTRB(gutter, AppSpace.sm, gutter, 0),
+            Positioned.fill(
+              top: AppSpace.sm + 48.0,
+              child: Column(
+                children: <Widget>[
+                  if (tabbed)
+                    Padding(
+                      padding:
+                          const EdgeInsets.only(top: AppSpace.md, bottom: 12),
+                      child: FilterChips(
+                        chips: <FilterChipSpec>[
+                          for (var i = 0; i < widget.tabs.length; i++)
+                            FilterChipSpec(
+                              label: widget.tabs[i].$1,
+                              selected: i == _tab,
+                              onTap: () => setState(() {
+                                _tab = i;
+                                _opened.add(i);
+                              }),
+                            ),
+                        ],
+                      ),
+                    ),
+                  Expanded(
+                    child: IndexedStack(
+                      index: _tab,
+                      children: <Widget>[
+                        for (var i = 0; i < widget.tabs.length; i++)
+                          _opened.contains(i)
+                              ? _CollectionGrid(
+                                  key: ValueKey<String>(widget.tabs[i].$2.id),
+                                  collection: widget.tabs[i].$2,
+                                  gutter: gutter,
+                                )
+                              : const SizedBox.shrink(),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Positioned(
+              top: AppSpace.sm,
+              left: gutter,
+              right: gutter,
+              // Header model: back circle / title pill with the kicker as a
+              // small-caps line above it / the service logo on the right
+              // (beta89 item 14). The title pill stays centred whether or
+              // not a logo is shown.
               child: GlassHeaderRow(
                 title: first.title,
                 subtitle:
@@ -79,38 +126,6 @@ class _CollectionScreenState extends State<CollectionScreen> {
                         ),
                         child: Image.asset(logo, fit: BoxFit.contain),
                       ),
-              ),
-            ),
-            if (tabbed)
-              Padding(
-                padding: const EdgeInsets.only(top: AppSpace.md, bottom: 12),
-                child: FilterChips(
-                  chips: <FilterChipSpec>[
-                    for (var i = 0; i < widget.tabs.length; i++)
-                      FilterChipSpec(
-                        label: widget.tabs[i].$1,
-                        selected: i == _tab,
-                        onTap: () => setState(() {
-                          _tab = i;
-                          _opened.add(i);
-                        }),
-                      ),
-                  ],
-                ),
-              ),
-            Expanded(
-              child: IndexedStack(
-                index: _tab,
-                children: <Widget>[
-                  for (var i = 0; i < widget.tabs.length; i++)
-                    _opened.contains(i)
-                        ? _CollectionGrid(
-                            key: ValueKey<String>(widget.tabs[i].$2.id),
-                            collection: widget.tabs[i].$2,
-                            gutter: gutter,
-                          )
-                        : const SizedBox.shrink(),
-                ],
               ),
             ),
           ],

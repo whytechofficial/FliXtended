@@ -268,10 +268,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
               controller: MobileTabScope.maybeOf(context)
                   ?.scrollController(MobileTab.discover),
               slivers: <Widget>[
-                // The floating block's height: header (8 + 56) + rail
-                // (12 + 48 + 12).
+                // The floating block's height: header (8 + 48) + rail
+                // (12 + 48 + 12). Beta110 item 4: the title row is 48
+                // now (was the 56 title pill).
                 const SliverToBoxAdapter(
-                  child: SizedBox(height: 8.0 + 56.0 + 12.0 + 48.0 + 12.0),
+                  child: SizedBox(height: 8.0 + 48.0 + 12.0 + 48.0 + 12.0),
                 ),
                 if (active.isNotEmpty)
                   SliverPadding(
@@ -392,30 +393,65 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             ),
             // Beta109 problem 3: the floating block — header + rail,
             // pinned at the top over the scrolling sections.
+            // Beta110 item 4: the title is bare text now (see below), so
+            // the same subtle top-gradient scrim as New & Hot sits
+            // behind the block and keeps it readable while sections
+            // scroll under it.
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 8.0 + 48.0 + 12.0 + 48.0 + 12.0,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: <Color>[
+                      palette.page.withValues(alpha: 0.55),
+                      palette.page.withValues(alpha: 0.0),
+                    ],
+                  ),
+                ),
+              ),
+            ),
             Positioned(
               top: 0,
               left: 0,
               right: 0,
               child: Column(
                 children: <Widget>[
-                  // Header model: back circle / "Browse with filters" title pill
-                  // / "Clear All" its own right-side pill (beta89 item 13).
-                  // The Clear All pill stays laid out while hidden, so the title
-                  // stays centred whether or not anything is chosen.
-                  //
-                  // Beta109 problem 5: the title pill is a bit bigger
-                  // (56 tall, 20sp) so the screen title reads as the most
-                  // important element, ahead of the rail below it.
+                  // Beta110 item 4: the heading is OUT of the pill —
+                  // back on the left as bare text, bigger (pageTitle
+                  // 28sp), so it has its superiority again. This
+                  // reverses beta109 problem 5's title enlargement.
+                  // The Clear All pill stays on the right, laid out
+                  // while hidden, as before.
                   Padding(
                     padding: EdgeInsets.fromLTRB(gutter, AppSpace.sm, gutter, 0),
-                    child: GlassHeaderRow(
-                      title: tr('browse_with_filters'),
-                      titleHeight: 56,
-                      titleFontSize: 20,
-                      leading: Navigator.of(context).canPop()
-                          ? const GlassBackButton(size: 40)
-                          : const SizedBox.square(dimension: 48),
-                      trailing: AnimatedOpacity(
+                    child: SizedBox(
+                      height: 48,
+                      child: Row(
+                        children: <Widget>[
+                          if (Navigator.of(context).canPop()) ...<Widget>[
+                            const GlassBackButton(size: 40),
+                            const SizedBox(width: 10),
+                          ],
+                          Expanded(
+                            child: Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Text(
+                                tr('browse_with_filters'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppType.pageTitle.copyWith(
+                                  color: palette.foreground,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          AnimatedOpacity(
                         duration: const Duration(milliseconds: 160),
                         opacity: changed ? 1 : 0,
                         child: GlassChip(
@@ -450,20 +486,20 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                           ),
                         ),
                       ),
+                        ],
+                      ),
                     ),
                   ),
-                  // Beta109 problem 5: the Movies/Series rail is a little
-                  // smaller — narrower (wider side margins) and 48 dp tall
-                  // instead of 52 — so it reads as a secondary control under
-                  // the title, not the dominant element. Its segments are
-                  // ~130 dp wide each, so the 4 dp dip under the 48 dp
-                  // tap-target floor is a small trade for the size he asked
-                  // for.
+                  // Beta110 item 4: the Movies/Series rail is LENGTHIER
+                  // now — back to near full width — so the unfinished
+                  // gaps beta109 problem 5 left on both sides are gone.
+                  // The shorter 48 dp height stays. This partially
+                  // reverses problem 5's width shrink (gutter+44).
                   Padding(
                     padding: EdgeInsets.fromLTRB(
-                      gutter + 44,
+                      gutter + 16,
                       AppSpace.md,
-                      gutter + 44,
+                      gutter + 16,
                       AppSpace.md,
                     ),
                     child: SegmentSwitch<MediaKind>(

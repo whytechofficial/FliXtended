@@ -64,14 +64,70 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
       backgroundColor: palette.page,
       body: SafeArea(
         bottom: false,
-        child: Column(
-          children: [
-            // Header model: back circle / "Bookmarks" title pill / sync
-            // circle, each its own pill. The circles are 40 dp (was 48)
-            // and the sync circle is a true circle, so there is clear
-            // breathing room down to the toggle below.
-            Padding(
-              padding: EdgeInsets.fromLTRB(gutter, AppSpace.sm, gutter, 0),
+        // Beta110 item 5: the header floats over the scrolling grid,
+        // transparent like Home's — the back circle, the "Bookmarks"
+        // title pill and the sync circle float, and the grid runs under
+        // them. The content starts below the floating block (8 + 48),
+        // keeping its 12 dp gap under the header.
+        child: Stack(
+          children: <Widget>[
+            Positioned.fill(
+              top: AppSpace.sm + 48.0,
+              child: Column(
+                children: <Widget>[
+                  // A little narrower than full width, and dropped down from
+                  // the header so the two never read as glued together. The
+                  // rail stays 52 dp tall: shorter would drop its segments
+                  // under the 48 dp tap-target floor.
+                  const SizedBox(height: AppSpace.md),
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: gutter + 16),
+                    child: SegmentSwitch<int>(
+                      selected: _selectedKind,
+                      onChanged: (value) =>
+                          setState(() => _selectedKind = value),
+                      segments: <Segment<int>>[
+                        Segment<int>(0, tr('movies'),
+                            icon: PhosphorIcons.filmStrip()),
+                        Segment<int>(1, tr('tv_series'),
+                            icon: PhosphorIcons.television()),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: AppSpace.xs),
+                  RemoteHostedAdsBanner(
+                    placement: 'bookmarks',
+                  ),
+                  Expanded(
+                    // Only the selected tab is built: an IndexedStack built both
+                    // grids at once, so the hidden tab fired all of its poster
+                    // image requests concurrently with the visible one and the
+                    // visible grid's posters queued behind them (beta87).
+                    child: _selectedKind == 0
+                        ? _SavedGrid(
+                            items: MyList.items(context,
+                                filter: HomeFilter.movies),
+                            loading: bookmarkProvider.isLoading,
+                            emptyMessage: tr('no_movies_bookmarked'),
+                          )
+                        : _SavedGrid(
+                            items: MyList.items(context,
+                                filter: HomeFilter.series),
+                            loading: bookmarkProvider.isLoading,
+                            emptyMessage: tr('no_tv_bookmarked'),
+                          ),
+                  ),
+                ],
+              ),
+            ),
+            Positioned(
+              top: AppSpace.sm,
+              left: gutter,
+              right: gutter,
+              // Header model: back circle / "Bookmarks" title pill / sync
+              // circle, each its own pill. The circles are 40 dp (was 48)
+              // and the sync circle is a true circle, so there is clear
+              // breathing room down to the toggle below.
               child: GlassHeaderRow(
                 title: tr('bookmarks'),
                 leading: widget.embedded || !Navigator.of(context).canPop()
@@ -85,45 +141,6 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
                 ),
               ),
             ),
-            // A little narrower than full width, and dropped down from
-            // the header so the two never read as glued together. The
-            // rail stays 52 dp tall: shorter would drop its segments
-            // under the 48 dp tap-target floor.
-            const SizedBox(height: AppSpace.md),
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: gutter + 16),
-              child: SegmentSwitch<int>(
-                selected: _selectedKind,
-                onChanged: (value) => setState(() => _selectedKind = value),
-                segments: <Segment<int>>[
-                  Segment<int>(0, tr('movies'),
-                      icon: PhosphorIcons.filmStrip()),
-                  Segment<int>(1, tr('tv_series'),
-                      icon: PhosphorIcons.television()),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpace.xs),
-            RemoteHostedAdsBanner(
-              placement: 'bookmarks',
-            ),
-            Expanded(
-              // Only the selected tab is built: an IndexedStack built both
-              // grids at once, so the hidden tab fired all of its poster
-              // image requests concurrently with the visible one and the
-              // visible grid's posters queued behind them (beta87).
-              child: _selectedKind == 0
-                  ? _SavedGrid(
-                      items: MyList.items(context, filter: HomeFilter.movies),
-                      loading: bookmarkProvider.isLoading,
-                      emptyMessage: tr('no_movies_bookmarked'),
-                    )
-                  : _SavedGrid(
-                      items: MyList.items(context, filter: HomeFilter.series),
-                      loading: bookmarkProvider.isLoading,
-                      emptyMessage: tr('no_tv_bookmarked'),
-                    ),
-            )
           ],
         ),
       ),

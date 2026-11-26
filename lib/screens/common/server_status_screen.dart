@@ -122,25 +122,49 @@ class _ServerStatusScreenState extends State<ServerStatusScreen> {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
+    final gutter = AppSpace.gutter(context);
     return Scaffold(
       backgroundColor: palette.page,
-      appBar: PageAppBar(
-        title: tr('check_server'),
-        contentWidth: 760,
-        actions: [
-          // Beta90 item 14/15: the refresh action is its own glass circle.
-          GlassRoundButton(
-            size: 40,
-            tooltip: tr('check'),
-            icon: PhosphorIcons.arrowsClockwise(),
-            onPressed: _checking ? null : _checkServer,
-          ),
-        ],
-      ),
-      body: SkeletonSwitcher(
-        loading: _snapshot == null && _checking,
-        skeleton: const _StatusSkeleton(),
-        child: _buildBody(),
+      body: SafeArea(
+        top: true,
+        bottom: false,
+        // Beta110 item 5: the header floats over the scrolling status,
+        // transparent like Home's — the back circle, the "Check server
+        // status" title pill (centre aligned) and the refresh circle
+        // float, and the list runs under them. The scroll view's top
+        // padding clears the floating block (8 + 48 + 8). The header
+        // keeps the old bar's 760 content width on tablets.
+        child: Stack(
+          children: <Widget>[
+            SkeletonSwitcher(
+              loading: _snapshot == null && _checking,
+              skeleton: const _StatusSkeleton(),
+              child: _buildBody(),
+            ),
+            Positioned(
+              top: AppSpace.sm,
+              left: 0,
+              right: 0,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: gutter),
+                    child: GlassHeaderRow(
+                      title: tr('check_server'),
+                      trailing: GlassRoundButton(
+                        size: 40,
+                        tooltip: tr('check'),
+                        icon: PhosphorIcons.arrowsClockwise(),
+                        onPressed: _checking ? null : _checkServer,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -167,7 +191,7 @@ class _ServerStatusScreenState extends State<ServerStatusScreen> {
             slivers: [
               SliverPadding(
                 padding: EdgeInsets.only(
-                  top: AppSpace.xs,
+                  top: AppSpace.sm + 48.0 + AppSpace.sm,
                   bottom: AppSpace.xxxl + MediaQuery.paddingOf(context).bottom,
                 ),
                 sliver: SliverList.list(children: [

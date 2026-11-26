@@ -19,6 +19,7 @@ import '../../widgets/liquid_glass.dart';
 import '../screens/imdb_import_screen.dart';
 import 'list_cards.dart';
 import 'media_art.dart' show posterWidth;
+import 'page_kit.dart';
 import 'pill_button.dart';
 
 /// The prompts for named lists: a name field for creating and renaming,
@@ -264,33 +265,32 @@ Future<void> showNamedListPlusSheet(
                   ),
                 ),
               ),
-              ListTile(
-                leading: Icon(
-                  PhosphorIcons.plus(),
-                  color: palette.foreground,
+              // Beta110 item 8: each option is its own pill — the bare
+              // ListTiles had no background and no border between them.
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+                child: SheetOptionRow(
+                  icon: PhosphorIcons.plus(),
+                  label: tr('new_list'),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    onNewList();
+                  },
                 ),
-                title: Text(
-                  tr('new_list'),
-                  style: AppType.body.copyWith(color: palette.foreground),
-                ),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  onNewList();
-                },
               ),
-              ListTile(
-                leading: Icon(
-                  PhosphorIcons.downloadSimple(),
-                  color: palette.foreground,
+              const SizedBox(height: AppSpace.sm),
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+                child: SheetOptionRow(
+                  icon: PhosphorIcons.downloadSimple(),
+                  label: tr('import_from_tmdb_imdb'),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    onImport();
+                  },
                 ),
-                title: Text(
-                  tr('import_from_tmdb_imdb'),
-                  style: AppType.body.copyWith(color: palette.foreground),
-                ),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  onImport();
-                },
               ),
               const SizedBox(height: AppSpace.md),
             ],

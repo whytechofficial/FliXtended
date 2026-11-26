@@ -23,28 +23,20 @@ class AboutPage extends StatelessWidget {
       backgroundColor: palette.page,
       body: SafeArea(
         bottom: false,
-        child: Column(
+        // Beta110 item 5: the header floats over the scrolling about
+        // page, transparent like Home's — the back circle and the
+        // "About" title pill float, and the list runs under them. The
+        // list's top padding clears the floating block (8 + 48 + 16).
+        child: Stack(
           children: <Widget>[
-            // Header model: back circle / "About" title pill. The section
-            // cards below keep their grouping but lose the glass (beta89
-            // item 11; SettingsGroup now renders PlainGroupCard).
-            Padding(
-              padding: EdgeInsets.fromLTRB(gutter, AppSpace.sm, gutter, 0),
-              child: GlassHeaderRow(
-                title: tr('about'),
-                leading: Navigator.of(context).canPop()
-                    ? const GlassBackButton(size: 40)
-                    : const SizedBox.square(dimension: 48),
-              ),
-            ),
-            Expanded(
+            Positioned.fill(
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 680),
                   child: ListView(
                     padding: EdgeInsets.fromLTRB(
                       gutter,
-                      AppSpace.lg,
+                      AppSpace.sm + 48.0 + AppSpace.lg,
                       gutter,
                       AppSpace.xxxl + MediaQuery.paddingOf(context).bottom,
                     ),
@@ -178,6 +170,20 @@ class AboutPage extends StatelessWidget {
                     ],
                   ),
                 ),
+              ),
+            ),
+            Positioned(
+              top: AppSpace.sm,
+              left: gutter,
+              right: gutter,
+              // Header model: back circle / "About" title pill. The section
+              // cards below keep their grouping but lose the glass (beta89
+              // item 11; SettingsGroup now renders PlainGroupCard).
+              child: GlassHeaderRow(
+                title: tr('about'),
+                leading: Navigator.of(context).canPop()
+                    ? const GlassBackButton(size: 40)
+                    : const SizedBox.square(dimension: 48),
               ),
             ),
           ],

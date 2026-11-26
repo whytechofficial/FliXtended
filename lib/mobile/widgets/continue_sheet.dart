@@ -66,8 +66,20 @@ String continueAction(MediaItem item) {
 Future<void> showContinueSheet(BuildContext context, MediaItem item) {
   // Sized to its options, and scrolling when a short screen can't fit
   // them.
+  //
+  // Beta110 item 7: the sheet floats as a complete card — a 16 dp gap
+  // above it and 12 dp at the sides, so its edge never slices through
+  // the heading or poster behind it, and a theme-accent hairline for
+  // the edge itself (the player glass hairline's 0.28, so the border
+  // reads in both themes). The route's drag handle is off — it would
+  // sit detached in the top gap — and the sheet draws its own handle
+  // inside the card, as the named-lists "+" sheet does.
   return showAppSheet<void>(
     context,
+    margin: const EdgeInsets.only(top: 16, left: 12, right: 12),
+    showDragHandle: false,
+    borderColor:
+        Theme.of(context).colorScheme.primary.withValues(alpha: 0.28),
     builder: (_) => _ContinueSheet(item: item, host: context),
   );
 }
@@ -124,19 +136,30 @@ class _ContinueSheet extends StatelessWidget {
     final accent = Theme.of(context).colorScheme.primary;
     final progress = item.upNext == null ? item.progress ?? 0 : 0.0;
     final canPlay = MobilePlayback.canPlay(context);
-    Widget option(IconData icon, String label, VoidCallback onTap) => ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-          leading: Icon(icon, color: palette.foreground),
-          title: Text(
-            label,
-            style: AppType.body.copyWith(
-              fontFamily: AppType.semiBold,
-              fontSize: 15,
-              color: palette.foreground,
-            ),
-          ),
-          onTap: onTap,
-        );
+    // Beta110 item 8: each option is its own pill (SheetOptionRow) —
+    // the bare ListTiles had no background and no border between them.
+    // The 8 dp gaps below separate one option from the next.
+    final options = <Widget>[
+      if (item.kind == MediaKind.series && canPlay)
+        SheetOptionRow(
+          icon: PhosphorIcons.listNumbers(),
+          label: tr('episodes'),
+          onTap: () => _episodes(context),
+        ),
+      SheetOptionRow(
+        icon: PhosphorIcons.info(),
+        label: tr('details'),
+        onTap: () {
+          Navigator.of(context).pop();
+          MobilePlayback.openDetails(host, item);
+        },
+      ),
+      SheetOptionRow(
+        icon: PhosphorIcons.xCircle(),
+        label: tr('remove_from_row'),
+        onTap: () => _remove(context),
+      ),
+    ];
     return SafeArea(
       top: false,
       child: SingleChildScrollView(
@@ -144,6 +167,20 @@ class _ContinueSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
+            // Beta110 item 7: the sheet's own drag handle, inside the
+            // card — the route's handle is off (see showContinueSheet).
+            const SizedBox(height: AppSpace.md),
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: palette.mutedText,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpace.md),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
               child: Row(
@@ -242,21 +279,13 @@ class _ContinueSheet extends StatelessWidget {
                   },
                 ),
               ),
-            if (item.kind == MediaKind.series && canPlay)
-              option(
-                PhosphorIcons.listNumbers(),
-                tr('episodes'),
-                () => _episodes(context),
+            for (var i = 0; i < options.length; i++) ...<Widget>[
+              if (i > 0) const SizedBox(height: AppSpace.sm),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: options[i],
               ),
-            option(PhosphorIcons.info(), tr('details'), () {
-              Navigator.of(context).pop();
-              MobilePlayback.openDetails(host, item);
-            }),
-            option(
-              PhosphorIcons.xCircle(),
-              tr('remove_from_row'),
-              () => _remove(context),
-            ),
+            ],
             const SizedBox(height: AppSpace.sm),
           ],
         ),

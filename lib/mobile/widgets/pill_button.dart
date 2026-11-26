@@ -79,10 +79,10 @@ class PillButton extends StatelessWidget {
       glassEnabled = true;
     }
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final colors = Theme.of(context).colorScheme;
     final Color background;
     final Color foreground;
     if (destructive) {
-      final colors = Theme.of(context).colorScheme;
       background = colors.error;
       foreground = colors.onError;
     } else if (glass) {
@@ -201,13 +201,24 @@ class PillButton extends StatelessWidget {
     // surface reads brown, and the toggle-off state must read gold
     // exactly like the toggle-on state does. Glass on keeps the
     // beta107 tints above, which he approved.
+    // Beta110 item 8: a non-primary glass button NOT over artwork sits
+    // on a page or a sheet — and the flat M3 tonal fill LiquidGlass
+    // gives it (surfaceContainer) is exactly the sheet skin's fill, so
+    // the Watchlist/Details buttons in the title sheet (and every other
+    // glass PillButton in a popup) rendered invisible, with no border
+    // either. The unselected fill one step up the container ladder
+    // (surfaceContainerHigh) reads on both the page and the sheet, with
+    // the faint neutral hairline (beta96) marking the edge. Glass stays
+    // off for it — an opaque tint has no blur to show — and the primary
+    // and on-artwork buttons keep their existing treatment.
+    final unselectedOnSurface = glass && !primary && !onArtwork;
     final heroPrimary = primary && onArtwork;
     return LiquidGlass(
       borderRadius: BorderRadius.circular(999),
       blurSigma: 12,
       maxSigma:
           heroPrimary ? LiquidGlass.homeBlurSigma : LiquidGlass.lightBlurSigma,
-      glass: true,
+      glass: !unselectedOnSurface,
       snowCap: snowCap,
       tint: primary
           ? (!glassEnabled
@@ -215,10 +226,16 @@ class PillButton extends StatelessWidget {
               : heroPrimary
                   ? LiquidGlass.solidGoldOf(context).withValues(alpha: 0.70)
                   : LiquidGlass.accentOf(context).withValues(alpha: 0.22))
-          : null,
-      borderColor: primary && !heroPrimary && glassEnabled
-          ? LiquidGlass.accentOf(context).withValues(alpha: 0.5)
-          : null,
+          : unselectedOnSurface
+              ? colors.surfaceContainerHigh
+              : null,
+      borderColor: unselectedOnSurface
+          ? (dark
+              ? Colors.white.withValues(alpha: 0.14)
+              : colors.onSurface.withValues(alpha: 0.14))
+          : primary && !heroPrimary && glassEnabled
+              ? LiquidGlass.accentOf(context).withValues(alpha: 0.5)
+              : null,
       child: button,
     );
   }

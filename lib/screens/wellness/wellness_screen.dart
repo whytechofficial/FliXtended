@@ -63,33 +63,14 @@ class _WellnessScreenState extends State<WellnessScreen> {
       backgroundColor: palette.page,
       body: SafeArea(
         bottom: false,
-        child: Column(
+        // Beta110 item 5: the header floats over the scrolling
+        // insights, transparent like Home's — the back circle, the
+        // "Viewing Insights" title pill and the options circle float,
+        // and the list runs under them. The scroll view's top padding
+        // clears the floating block (8 + 48 + 12).
+        child: Stack(
           children: <Widget>[
-            // Beta90 item 13: header model — a glass-circle back, the
-            // "Viewing Insights" title centred in its own glass pill, and
-            // the options as their own glass circle, instead of the
-            // left-aligned PageAppBar title with a bare back arrow.
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                AppSpace.gutter(context),
-                AppSpace.sm,
-                AppSpace.gutter(context),
-                0,
-              ),
-              child: GlassHeaderRow(
-                title: tr('ins_title'),
-                leading: Navigator.of(context).canPop()
-                    ? const GlassBackButton(size: 40)
-                    : const SizedBox.square(dimension: 48),
-                trailing: GlassRoundButton(
-                  size: 40,
-                  tooltip: tr('ins_options'),
-                  icon: PhosphorIcons.dotsThreeVertical(),
-                  onPressed: () => _showInsightsActions(wellness),
-                ),
-              ),
-            ),
-            Expanded(
+            Positioned.fill(
               child: WellnessChartLabels(
         less: tr('ins_less'),
         more: tr('ins_more'),
@@ -110,7 +91,7 @@ class _WellnessScreenState extends State<WellnessScreen> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: EdgeInsets.fromLTRB(
                   AppUI.pagePadding(context),
-                  12,
+                  AppSpace.sm + 48.0 + 12.0,
                   AppUI.pagePadding(context),
                   40,
                 ),
@@ -361,6 +342,27 @@ class _WellnessScreenState extends State<WellnessScreen> {
         ),
               ),
             ),
+            Positioned(
+              top: AppSpace.sm,
+              left: AppSpace.gutter(context),
+              right: AppSpace.gutter(context),
+              // Beta90 item 13: header model — a glass-circle back, the
+              // "Viewing Insights" title centred in its own glass pill, and
+              // the options as their own glass circle, instead of the
+              // left-aligned PageAppBar title with a bare back arrow.
+              child: GlassHeaderRow(
+                title: tr('ins_title'),
+                leading: Navigator.of(context).canPop()
+                    ? const GlassBackButton(size: 40)
+                    : const SizedBox.square(dimension: 48),
+                trailing: GlassRoundButton(
+                  size: 40,
+                  tooltip: tr('ins_options'),
+                  icon: PhosphorIcons.dotsThreeVertical(),
+                  onPressed: () => _showInsightsActions(wellness),
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -379,7 +381,11 @@ class _WellnessScreenState extends State<WellnessScreen> {
       sectionContext,
       duration: const Duration(milliseconds: 420),
       curve: Curves.easeOutCubic,
-      alignment: .08,
+      // Beta110 item 5: the header floats over the top 56 dp now, so the
+      // section must land below it — 0.08 put it under the header on
+      // short viewports (48 dp on a 600 dp viewport). 0.12 clears the
+      // header (72 dp) with room to spare on any viewport.
+      alignment: .12,
       alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
     );
   }

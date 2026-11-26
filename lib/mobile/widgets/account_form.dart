@@ -5,7 +5,6 @@ import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
 import '../../widgets/app_logo.dart';
 import '../../widgets/liquid_glass.dart';
-import 'page_kit.dart';
 import 'pill_button.dart';
 
 /// An account page (sign in, sign up, change a password…): the logo or an
@@ -44,22 +43,23 @@ class AccountFormPage extends StatelessWidget {
     final message = this.message;
     return Scaffold(
       backgroundColor: palette.page,
-      // Beta88: round glass back arrow app-wide (only when there is a
-      // page to pop back to; at a root the bar keeps its automatic button,
-      // which shows nothing).
-      appBar: PageAppBar(
-        title: title,
-        leading:
-            Navigator.of(context).canPop() ? const GlassBackButton() : null,
-      ),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            gutter,
-            AppSpace.sm,
-            gutter,
-            AppSpace.xxxl + MediaQuery.paddingOf(context).bottom,
-          ),
+      body: SafeArea(
+        top: true,
+        bottom: false,
+        // Beta110 item 5: the header floats over the scrolling form,
+        // transparent like Home's — the back circle and the title pill
+        // float, and the form runs under them. The scroll view's top
+        // padding clears the floating block (8 + 48 + 8).
+        child: Stack(
+          children: <Widget>[
+            Center(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  gutter,
+                  AppSpace.sm + 48.0 + AppSpace.sm,
+                  gutter,
+                  AppSpace.xxxl + MediaQuery.paddingOf(context).bottom,
+                ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 440),
             child: Column(
@@ -116,6 +116,20 @@ class AccountFormPage extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+            Positioned(
+              top: AppSpace.sm,
+              left: gutter,
+              right: gutter,
+              child: GlassHeaderRow(
+                title: title,
+                leading: Navigator.of(context).canPop()
+                    ? const GlassBackButton(size: 40)
+                    : const SizedBox.square(dimension: 48),
+              ),
+            ),
+          ],
         ),
       ),
     );

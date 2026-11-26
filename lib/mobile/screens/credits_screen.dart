@@ -11,6 +11,7 @@ import '../../screens/person/crew_detail.dart';
 import '../../screens/person/guest_star_detail.dart';
 import '../widgets/media_art.dart';
 import '../widgets/page_kit.dart';
+import '../../widgets/liquid_glass.dart';
 
 enum _Group { cast, guests, crew }
 
@@ -45,35 +46,54 @@ class _CreditsScreenState extends State<CreditsScreen> {
     final palette = AppPalette.of(context);
     return Scaffold(
       backgroundColor: palette.page,
-      appBar: PageAppBar(
-        kicker: switch ((widget.kicker, widget.title)) {
-          (final String kicker, final String title) => '$kicker · $title',
-          (final String kicker, null) => kicker,
-          (null, final String title) => title,
-          (null, null) => null,
-        },
-        title: tr('cast_and_crew'),
-      ),
-      body: FutureBuilder<Credits>(
-        future: _credits,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const ListSkeleton(
-              rows: 10,
-              leadingWidth: 48,
-              leadingHeight: 48,
-              circle: true,
-              scrolls: true,
-            );
-          }
-          if (snapshot.hasError) {
-            return EmptyState.error(
-              message: tr('check_connection'),
-              onRetry: () => setState(() => _credits = widget.credits),
-            );
-          }
-          return _body(context, snapshot.data ?? Credits());
-        },
+      body: SafeArea(
+        top: true,
+        bottom: false,
+        // Beta110 item 5: the header floats over the scrolling credits,
+        // transparent like Home's — the back circle and the "Cast &
+        // Crew" title pill (the kicker over the title) float, and the
+        // list runs under them. The scroll view's leading spacer clears
+        // the floating block (see _body).
+        child: Stack(
+          children: <Widget>[
+            FutureBuilder<Credits>(
+              future: _credits,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const ListSkeleton(
+                    rows: 10,
+                    leadingWidth: 48,
+                    leadingHeight: 48,
+                    circle: true,
+                    scrolls: true,
+                  );
+                }
+                if (snapshot.hasError) {
+                  return EmptyState.error(
+                    message: tr('check_connection'),
+                    onRetry: () => setState(() => _credits = widget.credits),
+                  );
+                }
+                return _body(context, snapshot.data ?? Credits());
+              },
+            ),
+            Positioned(
+              top: AppSpace.sm,
+              left: AppSpace.gutter(context),
+              right: AppSpace.gutter(context),
+              child: GlassHeaderRow(
+                title: tr('cast_and_crew'),
+                subtitle: switch ((widget.kicker, widget.title)) {
+                  (final String kicker, final String title) =>
+                    '$kicker · $title',
+                  (final String kicker, null) => kicker,
+                  (null, final String title) => title,
+                  (null, null) => null,
+                },
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -99,6 +119,10 @@ class _CreditsScreenState extends State<CreditsScreen> {
       slivers: <Widget>[
         SliverReadableWidth(
           slivers: <Widget>[
+            // Beta110 item 5: the floating header block's height.
+            const SliverToBoxAdapter(
+              child: SizedBox(height: AppSpace.sm + 48.0 + AppSpace.sm),
+            ),
             if (groups.length > 1)
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(gutter, AppSpace.xs, gutter, 0),

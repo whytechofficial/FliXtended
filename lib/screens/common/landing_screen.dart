@@ -258,12 +258,41 @@ class _Intro extends StatelessWidget {
         // directly on the poster collage, and it stays the brand gold
         // always, never the theme accent. Same 68 dp the logo was inside
         // the old 92 dp tile, so the layout below does not move.
-        SizedBox.square(
-          dimension: 68,
-          child: Hero(
-            tag: 'logo_shadow',
-            child: const AppLogo(fallbackColor: AppLogo.fixedGold),
-          ),
+        //
+        // Beta110 item 1: the "FliXtended" wordmark sits right next to
+        // the F, in cream like the splash wordmark — a judgment call
+        // (Aadil didn't answer cream-vs-gold; he judges on-device and
+        // it can flip to gold next round). Never the theme primary: the
+        // landing's white text and the collage behind it are fixed, so
+        // the wordmark is fixed too.
+        Row(
+          children: <Widget>[
+            SizedBox.square(
+              dimension: 68,
+              child: Hero(
+                tag: 'logo_shadow',
+                child: const AppLogo(fallbackColor: AppLogo.fixedGold),
+              ),
+            ),
+            const SizedBox(width: AppSpace.md),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  'FLIXTENDED',
+                  maxLines: 1,
+                  style: const TextStyle(
+                    color: Color(0xFFF5EFE0),
+                    fontFamily: 'FigtreeBlack',
+                    fontSize: 28,
+                    letterSpacing: 1.2,
+                    height: 1.0,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 28),
         Text(

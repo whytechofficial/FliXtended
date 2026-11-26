@@ -140,6 +140,14 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
+    // Beta110 item 5: the Player Settings header floats over the top
+    // 56 dp now, so scrollUntilVisible can park the row at y=0 — under
+    // the header, untappable. Drag the list down so the row sits below
+    // the header before tapping it. (An animated ensureVisible hangs
+    // pumpAndSettle here, so this stays an instant drag.)
+    await tester.drag(
+        find.byType(Scrollable).first, const Offset(0, 120));
+    await tester.pumpAndSettle();
   }
 
   testWidgets('enables only after access is granted and disables immediately',

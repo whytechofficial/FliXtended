@@ -77,21 +77,35 @@ class DownloadsScreen extends StatelessWidget {
 
     if (embedded) {
       return SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+        // Beta110 item 5: the header floats over the scrolling
+        // downloads, transparent like Home's — the title pill floats,
+        // and the list runs under it. The content starts below the
+        // floating block (16 + 48 + 4).
+        child: Stack(
+          children: <Widget>[
+            Positioned.fill(
+              top: 16.0 + 48.0 + 4.0,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (provider.error != null)
+                    _ErrorBanner(message: provider.error!),
+                  RemoteHostedAdsBanner(
+                    placement: 'downloads',
+                  ),
+                  Expanded(child: content),
+                ],
+              ),
+            ),
+            Positioned(
+              top: 16,
+              left: 20,
+              right: 20,
               child: GlassHeaderRow(
                 title: tr('downloads'),
                 leading: const SizedBox.square(dimension: 48),
               ),
             ),
-            if (provider.error != null) _ErrorBanner(message: provider.error!),
-            RemoteHostedAdsBanner(
-              placement: 'downloads',
-            ),
-            Expanded(child: content),
           ],
         ),
       );
@@ -100,18 +114,34 @@ class DownloadsScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: palette.page,
       body: SafeArea(
-        child: Column(
-          children: [
-            // Header model: back circle / "Downloads" title pill. No
-            // right-side action, so the title pill stretches to the
-            // right edge (beta89 item 16 + Nov 24 header variant).
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                AppSpace.gutter(context),
-                AppSpace.sm,
-                AppSpace.gutter(context),
-                0,
+        // Beta110 item 5: the header floats over the scrolling
+        // downloads, transparent like Home's — the back circle and the
+        // "Downloads" title pill float, and the list runs under them.
+        // The content starts below the floating block (8 + 48),
+        // keeping its 12 dp gap under the header.
+        child: Stack(
+          children: <Widget>[
+            Positioned.fill(
+              top: AppSpace.sm + 48.0,
+              child: Column(
+                children: [
+                  const SizedBox(height: 12),
+                  if (provider.error != null)
+                    _ErrorBanner(message: provider.error!),
+                  RemoteHostedAdsBanner(
+                    placement: 'downloads',
+                  ),
+                  Expanded(child: content),
+                ],
               ),
+            ),
+            Positioned(
+              top: AppSpace.sm,
+              left: AppSpace.gutter(context),
+              right: AppSpace.gutter(context),
+              // Header model: back circle / "Downloads" title pill. No
+              // right-side action, so the title pill stretches to the
+              // right edge (beta89 item 16 + Nov 24 header variant).
               child: GlassHeaderRow(
                 title: tr('downloads'),
                 leading: Navigator.of(context).canPop()
@@ -119,12 +149,6 @@ class DownloadsScreen extends StatelessWidget {
                     : const SizedBox.square(dimension: 48),
               ),
             ),
-            const SizedBox(height: 12),
-            if (provider.error != null) _ErrorBanner(message: provider.error!),
-            RemoteHostedAdsBanner(
-              placement: 'downloads',
-            ),
-            Expanded(child: content),
           ],
         ),
       ),

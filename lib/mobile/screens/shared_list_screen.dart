@@ -7,6 +7,7 @@ import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
 import '../../provider/named_lists_provider.dart';
 import '../../services/shared_list_service.dart';
+import '../../widgets/liquid_glass.dart';
 import '../widgets/page_kit.dart';
 import '../widgets/pill_button.dart';
 import '../widgets/poster_card.dart';
@@ -36,19 +37,45 @@ class SharedListScreen extends StatelessWidget {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return Scaffold(
             backgroundColor: palette.page,
-            appBar: PageAppBar(title: tr('my_lists')),
-            body: const Center(child: CircularProgressIndicator()),
+            body: SafeArea(
+              top: true,
+              bottom: false,
+              // Beta110 item 5: the header floats, transparent like
+              // Home's, instead of the solid bar.
+              child: Stack(
+                children: <Widget>[
+                  const Center(child: CircularProgressIndicator()),
+                  Positioned(
+                    top: AppSpace.sm,
+                    left: AppSpace.gutter(context),
+                    right: AppSpace.gutter(context),
+                    child: GlassHeaderRow(title: tr('my_lists')),
+                  ),
+                ],
+              ),
+            ),
           );
         }
         if (shared == null) {
           return Scaffold(
             backgroundColor: palette.page,
-            appBar: PageAppBar(title: tr('my_lists')),
             body: SafeArea(
-              child: EmptyState(
-                icon: PhosphorIcons.listDashes(),
-                title: tr('my_lists'),
-                message: tr('shared_list_unavailable'),
+              top: true,
+              bottom: false,
+              child: Stack(
+                children: <Widget>[
+                  EmptyState(
+                    icon: PhosphorIcons.listDashes(),
+                    title: tr('my_lists'),
+                    message: tr('shared_list_unavailable'),
+                  ),
+                  Positioned(
+                    top: AppSpace.sm,
+                    left: AppSpace.gutter(context),
+                    right: AppSpace.gutter(context),
+                    child: GlassHeaderRow(title: tr('my_lists')),
+                  ),
+                ],
               ),
             ),
           );
@@ -56,16 +83,22 @@ class SharedListScreen extends StatelessWidget {
         final list = shared.list;
         return Scaffold(
           backgroundColor: palette.page,
-          appBar: PageAppBar(title: list.name),
           body: SafeArea(
             bottom: false,
-            child: Column(
+            // Beta110 item 5: the header floats over the scrolling
+            // posters, transparent like Home's — the back circle and
+            // the list-name title pill float, and the grid runs under
+            // them. The first content line's top padding clears the
+            // floating block (8 + 48 + 8).
+            child: Stack(
+              children: <Widget>[
+                Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Padding(
                   padding: EdgeInsets.fromLTRB(
                     AppSpace.gutter(context),
-                    AppSpace.sm,
+                    AppSpace.sm + 48.0 + AppSpace.sm,
                     AppSpace.gutter(context),
                     0,
                   ),
@@ -131,6 +164,14 @@ class SharedListScreen extends StatelessWidget {
                       },
                     ),
                   ),
+              ],
+                ),
+                Positioned(
+                  top: AppSpace.sm,
+                  left: AppSpace.gutter(context),
+                  right: AppSpace.gutter(context),
+                  child: GlassHeaderRow(title: list.name),
+                ),
               ],
             ),
           ),

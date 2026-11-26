@@ -240,6 +240,8 @@ class _ChoiceSheet<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final gutter = AppSpace.gutter(context);
     return ConstrainedBox(
       constraints: BoxConstraints(
@@ -284,18 +286,39 @@ class _ChoiceSheet<T> extends StatelessWidget {
               itemCount: choices.length,
               itemBuilder: (context, index) {
                 final choice = choices[index];
-                return InkWell(
-                  onTap: () => Navigator.pop(context, choice.value),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 60),
-                    child: Padding(
-                      padding: EdgeInsetsDirectional.fromSTEB(
-                        gutter,
-                        AppSpace.md,
-                        gutter - AppSpace.xs,
-                        AppSpace.md,
+                // Beta110 item 8: each choice is its own card — the
+                // unselected background with the faint neutral hairline
+                // (beta96) — instead of a bare row on the sheet.
+                return Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    gutter,
+                    AppSpace.xs,
+                    gutter,
+                    AppSpace.xs,
+                  ),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerHigh,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: dark
+                            ? Colors.white.withValues(alpha: 0.14)
+                            : scheme.onSurface.withValues(alpha: 0.14),
                       ),
-                      child: Row(
+                    ),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => Navigator.pop(context, choice.value),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 60),
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.fromSTEB(
+                            16,
+                            AppSpace.md,
+                            12,
+                            AppSpace.md,
+                          ),
+                          child: Row(
                         children: [
                           Icon(choice.icon, size: 22, color: palette.mutedText),
                           const SizedBox(width: AppSpace.lg),
@@ -356,7 +379,9 @@ class _ChoiceSheet<T> extends StatelessWidget {
                       ),
                     ),
                   ),
-                );
+                ),
+                ),
+              );
               },
             ),
           ),

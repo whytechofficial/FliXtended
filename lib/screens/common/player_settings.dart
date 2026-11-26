@@ -133,22 +133,28 @@ class _PlayerSettingsState extends State<PlayerSettings>
 
     return Scaffold(
       backgroundColor: palette.page,
-      appBar: PageAppBar(
-        title: tr('player_settings'),
-        leading:
-            Navigator.of(context).canPop() ? const GlassBackButton() : null,
-      ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 760),
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(
-              gutter,
-              AppSpace.sm,
-              gutter,
-              AppSpace.xxxl + MediaQuery.paddingOf(context).bottom,
-            ),
-            children: [
+      body: SafeArea(
+        top: true,
+        bottom: false,
+        // Beta110 item 5: the header floats over the scrolling
+        // settings, transparent like Home's — the back circle and the
+        // "Player Settings" title pill (centre aligned, stretching to
+        // the right edge: no right-side action) float, and the list
+        // runs under them. The list's top padding clears the floating
+        // block (8 + 48 + 8).
+        child: Stack(
+          children: <Widget>[
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 760),
+                child: ListView(
+                  padding: EdgeInsets.fromLTRB(
+                    gutter,
+                    AppSpace.sm + 48.0 + AppSpace.sm,
+                    gutter,
+                    AppSpace.xxxl + MediaQuery.paddingOf(context).bottom,
+                  ),
+                  children: [
               SettingsGroup(
                 title: tr('subtitle'),
                 children: [
@@ -424,6 +430,20 @@ class _PlayerSettingsState extends State<PlayerSettings>
               ),
             ],
           ),
+        ),
+      ),
+            Positioned(
+              top: AppSpace.sm,
+              left: gutter,
+              right: gutter,
+              child: GlassHeaderRow(
+                title: tr('player_settings'),
+                leading: Navigator.of(context).canPop()
+                    ? const GlassBackButton(size: 40)
+                    : const SizedBox.square(dimension: 48),
+              ),
+            ),
+          ],
         ),
       ),
     );

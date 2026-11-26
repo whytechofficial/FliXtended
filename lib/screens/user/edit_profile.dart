@@ -240,28 +240,19 @@ class _ProfileEditState extends State<ProfileEdit> {
       backgroundColor: palette.page,
       body: SafeArea(
         bottom: false,
-        child: Column(
+        // Beta110 item 5: the header floats over the scrolling profile
+        // form, transparent like Home's — the back circle and the
+        // "Edit Profile" title pill float, and the form runs under
+        // them. The scroll view's top padding clears the floating block
+        // (8 + 48 + 8).
+        child: Stack(
           children: <Widget>[
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                AppSpace.gutter(context),
-                AppSpace.sm,
-                AppSpace.gutter(context),
-                0,
-              ),
-              child: GlassHeaderRow(
-                title: tr('edit_profile'),
-                leading: Navigator.of(context).canPop()
-                    ? const GlassBackButton(size: 40)
-                    : const SizedBox.square(dimension: 48),
-              ),
-            ),
-            Expanded(
+            Positioned.fill(
               child: Center(
                 child: SingleChildScrollView(
                   padding: EdgeInsets.fromLTRB(
                     AppSpace.gutter(context),
-                    AppSpace.sm,
+                    AppSpace.sm + 48.0 + AppSpace.sm,
                     AppSpace.gutter(context),
                     AppSpace.xxxl + MediaQuery.paddingOf(context).bottom,
                   ),
@@ -470,6 +461,17 @@ class _ProfileEditState extends State<ProfileEdit> {
                     ),
                   ),
                 ),
+              ),
+            ),
+            Positioned(
+              top: AppSpace.sm,
+              left: AppSpace.gutter(context),
+              right: AppSpace.gutter(context),
+              child: GlassHeaderRow(
+                title: tr('edit_profile'),
+                leading: Navigator.of(context).canPop()
+                    ? const GlassBackButton(size: 40)
+                    : const SizedBox.square(dimension: 48),
               ),
             ),
           ],

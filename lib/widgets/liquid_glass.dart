@@ -450,7 +450,7 @@ class LiquidGlassPill extends StatelessWidget {
 ///
 /// Beta107: flat by default (M3 sheet); pass [glass] to keep the glass.
 class LiquidGlassSheet extends StatelessWidget {
-  const LiquidGlassSheet({required this.child, this.glass = false, super.key});
+  const LiquidGlassSheet({required this.child, this.glass = false, this.borderColor, super.key});
 
   final Widget child;
 
@@ -458,10 +458,17 @@ class LiquidGlassSheet extends StatelessWidget {
   /// flat opaque M3 tonal surface.
   final bool glass;
 
+  /// A visible edge for the sheet itself, when a sheet must read as a
+  /// complete floating card (beta110 item 7: the Continue Watching
+  /// sheet). Null (the default) keeps the borderless skin every other
+  /// sheet has.
+  final Color? borderColor;
+
   @override
   Widget build(BuildContext context) => LiquidGlass(
         borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
         glass: glass,
+        borderColor: borderColor,
         child: child,
       );
 }

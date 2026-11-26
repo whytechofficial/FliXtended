@@ -762,6 +762,76 @@ class ListRow extends StatelessWidget {
   }
 }
 
+/// One option in a bottom sheet: an icon and a label in their own pill —
+/// the unselected background one step up the container ladder
+/// (surfaceContainerHigh) with the faint neutral hairline (beta96), so the
+/// row reads as a control on the sheet's own surfaceContainer skin.
+/// Beta110 item 8: the Continue Watching sheet's Episodes/Details/Remove
+/// rows (and the named-lists "+" sheet's options) were bare ListTiles —
+/// no pill, no border between them. Callers leave an 8 dp gap between
+/// consecutive rows, so each option is separated from the next.
+class SheetOptionRow extends StatelessWidget {
+  const SheetOptionRow({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    super.key,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    final colors = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: dark
+              ? Colors.white.withValues(alpha: 0.14)
+              : colors.onSurface.withValues(alpha: 0.14),
+        ),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(999),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            alignment: Alignment.centerLeft,
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 16, 6),
+            child: Row(
+              children: <Widget>[
+                Icon(icon, size: 20, color: palette.foreground),
+                const SizedBox(width: AppSpace.md),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.body.copyWith(
+                      fontFamily: AppType.semiBold,
+                      fontSize: 15,
+                      color: palette.foreground,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A bottom sheet in the app's style: the raised page colour, rounded top
 /// corners and a handle.
 /// How wide a bottom sheet grows: on a tablet Material's 640, centred, so a
@@ -777,20 +847,35 @@ Future<T?> showAppSheet<T>(
   required WidgetBuilder builder,
   bool scrollControlled = true,
   bool useRootNavigator = true,
+  // Beta110 item 7: a sheet that must read as a complete floating card
+  // (the Continue Watching sheet) passes a [margin] so the card floats
+  // clear of the content behind it, turns the route's drag handle off
+  // ([showDragHandle] false — it would sit detached in the margin) and
+  // draws its own handle inside the card, and passes a [borderColor]
+  // for the card's edge. All three default to the old behaviour, so
+  // every other sheet is unchanged.
+  EdgeInsetsGeometry? margin,
+  bool showDragHandle = true,
+  Color? borderColor,
 }) {
   return showModalBottomSheet<T>(
     context: context,
     useRootNavigator: useRootNavigator,
     isScrollControlled: scrollControlled,
     useSafeArea: true,
-    showDragHandle: true,
+    showDragHandle: showDragHandle,
     // Transparent: the glass skin below blurs the page through.
     backgroundColor: Colors.transparent,
     constraints: appSheetConstraints(context),
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.sheet)),
     ),
-    builder: (sheetContext) => LiquidGlassSheet(child: builder(sheetContext)),
+    builder: (sheetContext) {
+      final sheet =
+          LiquidGlassSheet(borderColor: borderColor, child: builder(sheetContext));
+      if (margin == null) return sheet;
+      return Padding(padding: margin, child: sheet);
+    },
   );
 }
 

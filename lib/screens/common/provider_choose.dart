@@ -84,23 +84,15 @@ class _ProviderChooseScreenState extends State<ProviderChooseScreen> {
       // Beta108 item 3(b): the standing header model, like Settings —
       // back circle, centre title pill, refresh in its own circle.
       // The title used to be bare text and the refresh a bare icon.
+      //
+      // Beta110 item 5: the header floats over the scrolling provider
+      // list, transparent like Home's. The list's top padding clears
+      // the floating block (8 + 48 + 8).
       body: SafeArea(
         bottom: false,
-        child: Column(
+        child: Stack(
           children: <Widget>[
-            Padding(
-              padding: EdgeInsets.fromLTRB(gutter, AppSpace.sm, gutter, 0),
-              child: GlassHeaderRow(
-                title: tr('provider_precedence'),
-                trailing: GlassRoundButton(
-                  icon: PhosphorIcons.arrowsClockwise(),
-                  size: 40,
-                  tooltip: tr('refresh'),
-                  onPressed: _refreshing ? null : _loadProviders,
-                ),
-              ),
-            ),
-            Expanded(
+            Positioned.fill(
               child: SkeletonSwitcher(
                 loading: _loading,
                 skeleton: const ListSkeleton(
@@ -118,7 +110,7 @@ class _ProviderChooseScreenState extends State<ProviderChooseScreen> {
                   child: ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: EdgeInsets.only(
-                      top: AppSpace.xs,
+                      top: AppSpace.sm + 48.0 + AppSpace.sm,
                       bottom:
                           AppSpace.xxxl + MediaQuery.paddingOf(context).bottom,
                     ),
@@ -197,6 +189,20 @@ class _ProviderChooseScreenState extends State<ProviderChooseScreen> {
                       ),
                     ],
                   ),
+                ),
+              ),
+            ),
+            Positioned(
+              top: AppSpace.sm,
+              left: gutter,
+              right: gutter,
+              child: GlassHeaderRow(
+                title: tr('provider_precedence'),
+                trailing: GlassRoundButton(
+                  icon: PhosphorIcons.arrowsClockwise(),
+                  size: 40,
+                  tooltip: tr('refresh'),
+                  onPressed: _refreshing ? null : _loadProviders,
                 ),
               ),
             ),

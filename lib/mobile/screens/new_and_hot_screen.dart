@@ -165,30 +165,22 @@ class _NewAndHotScreenState extends State<NewAndHotScreen> {
       HotSegment.topMovies: tr('top_10_movies'),
       HotSegment.topSeries: tr('top_10_series'),
     };
-    final page = Column(
+    // Beta110 item 3: the title stays BARE floating text — no pill,
+    // decided — over the scrolling list, with the filter pills floating
+    // under it. The band is transparent; the subtle top-gradient scrim
+    // (Home's, page colour 0.55 → 0) keeps the white title readable
+    // over bright posters. The list's top padding clears the floating
+    // block exactly: status bar + 16 + 32 (title line) + 16 + 48
+    // (chips) + 16.
+    final topClearance = MediaQuery.paddingOf(context).top +
+        AppSpace.lg +
+        32.0 +
+        AppSpace.lg +
+        FilterChips.height +
+        AppSpace.lg;
+    final page = Stack(
       children: <Widget>[
-        SafeArea(
-          bottom: false,
-          child: Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(
-                gutter, AppSpace.lg, gutter, AppSpace.lg),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Text(tr('new_and_hot'),
-                  style: AppType.pageTitle.copyWith(color: palette.foreground)),
-            ),
-          ),
-        ),
-        FilterChips(chips: <FilterChipSpec>[
-          for (final segment in HotSegment.values)
-            FilterChipSpec(
-              label: labels[segment]!,
-              selected: segment == _segment,
-              onTap: () => _select(segment),
-            ),
-        ]),
-        const SizedBox(height: AppSpace.lg),
-        Expanded(
+        Positioned.fill(
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 200),
             switchInCurve: Curves.easeOut,
@@ -204,7 +196,10 @@ class _NewAndHotScreenState extends State<NewAndHotScreen> {
                 controller:
                     _tabs?.scrollController(MobileTab.newAndHot) ?? _ownScroll,
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsetsDirectional.only(bottom: 100),
+                padding: EdgeInsetsDirectional.only(
+                  top: topClearance,
+                  bottom: 100,
+                ),
                 children: <Widget>[
                   if ((feed == null && _loading.contains(_segment)) ||
                       (_segment == HotSegment.comingSoon && !_datesReady))
@@ -221,6 +216,55 @@ class _NewAndHotScreenState extends State<NewAndHotScreen> {
                 ],
               ),
             ),
+          ),
+        ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: topClearance,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: <Color>[
+                  palette.page.withValues(alpha: 0.55),
+                  palette.page.withValues(alpha: 0.0),
+                ],
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: Column(
+            children: <Widget>[
+              SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: EdgeInsetsDirectional.fromSTEB(
+                      gutter, AppSpace.lg, gutter, AppSpace.lg),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(tr('new_and_hot'),
+                        style: AppType.pageTitle
+                            .copyWith(color: palette.foreground)),
+                  ),
+                ),
+              ),
+              FilterChips(chips: <FilterChipSpec>[
+                for (final segment in HotSegment.values)
+                  FilterChipSpec(
+                    label: labels[segment]!,
+                    selected: segment == _segment,
+                    onTap: () => _select(segment),
+                  ),
+              ]),
+              const SizedBox(height: AppSpace.lg),
+            ],
           ),
         ),
       ],

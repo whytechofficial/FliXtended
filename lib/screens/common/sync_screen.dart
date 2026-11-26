@@ -301,52 +301,78 @@ class _SyncScreenState extends State<SyncScreen>
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
+    final gutter = AppSpace.gutter(context);
     final user = _auth.currentUser;
     final isSignedIn = user != null && !user.isAnonymous;
     return Scaffold(
       backgroundColor: palette.page,
-      appBar: PageAppBar(
-        title: tr('sync'),
-        leading:
-            Navigator.of(context).canPop() ? const GlassBackButton() : null,
-      ),
-      body: !isSignedIn
-          ? EmptyState(
-              icon: PhosphorIcons.cloudSlash(),
-              title: tr('auto_sync_off'),
-              message: tr('bookmark_feature_notice'),
-              actionLabel: tr('login_signup'),
-              actionIcon: PhosphorIcons.signIn(),
-              onAction: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const LoginScreen()),
-              ).then((_) => _fetchData()),
-            )
-          : AnimatedBuilder(
-              animation: _tabController,
-              builder: (context, _) => CustomScrollView(
-                slivers: [
-                  SliverReadableWidth(
-                    maxWidth: _contentWidth,
-                    slivers: [
-                      SliverToBoxAdapter(child: _buildStatus(context, user)),
-                      SliverToBoxAdapter(child: _buildMetricsOverview(context)),
-                      SliverToBoxAdapter(child: _buildKindSwitch(context)),
-                      ..._buildTitles(
-                        context,
-                        series: _tabController.index == 1,
-                      ),
-                      SliverToBoxAdapter(
-                        child: SizedBox(
-                          height: AppSpace.xxxl +
-                              MediaQuery.paddingOf(context).bottom,
+      body: SafeArea(
+        top: true,
+        bottom: false,
+        // Beta110 item 5: the header floats over the scrolling sync
+        // content, transparent like Home's — the back circle and the
+        // "Synchronize" title pill (centre aligned, stretching to the
+        // right edge: no right-side action) float, and the list runs
+        // under them. The scroll view's leading spacer clears the
+        // floating block (8 + 48 + 8).
+        child: Stack(
+          children: <Widget>[
+            !isSignedIn
+                ? EmptyState(
+                    icon: PhosphorIcons.cloudSlash(),
+                    title: tr('auto_sync_off'),
+                    message: tr('bookmark_feature_notice'),
+                    actionLabel: tr('login_signup'),
+                    actionIcon: PhosphorIcons.signIn(),
+                    onAction: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const LoginScreen()),
+                    ).then((_) => _fetchData()),
+                  )
+                : AnimatedBuilder(
+                    animation: _tabController,
+                    builder: (context, _) => CustomScrollView(
+                      slivers: [
+                        SliverReadableWidth(
+                          maxWidth: _contentWidth,
+                          slivers: [
+                            const SliverToBoxAdapter(
+                              child: SizedBox(height: 64),
+                            ),
+                            SliverToBoxAdapter(
+                                child: _buildStatus(context, user)),
+                            SliverToBoxAdapter(
+                                child: _buildMetricsOverview(context)),
+                            SliverToBoxAdapter(child: _buildKindSwitch(context)),
+                            ..._buildTitles(
+                              context,
+                              series: _tabController.index == 1,
+                            ),
+                            SliverToBoxAdapter(
+                              child: SizedBox(
+                                height: AppSpace.xxxl +
+                                    MediaQuery.paddingOf(context).bottom,
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ],
+            Positioned(
+              top: AppSpace.sm,
+              left: gutter,
+              right: gutter,
+              child: GlassHeaderRow(
+                title: tr('sync'),
+                leading: Navigator.of(context).canPop()
+                    ? const GlassBackButton(size: 40)
+                    : const SizedBox.square(dimension: 48),
               ),
             ),
+          ],
+        ),
+      ),
     );
   }
 

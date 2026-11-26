@@ -35,15 +35,43 @@ class NamedListsScreen extends StatelessWidget {
       backgroundColor: palette.page,
       body: SafeArea(
         bottom: false,
-        child: Column(
+        // Beta110 item 5: the header floats over the scrolling lists,
+        // transparent like Home's — the back circle, the "My Lists"
+        // title pill and the "+" circle float, and the grid runs under
+        // them. The content starts below the floating block (8 + 48),
+        // keeping its 12 dp gap under the header.
+        child: Stack(
           children: <Widget>[
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                AppSpace.gutter(context),
-                AppSpace.sm,
-                AppSpace.gutter(context),
-                0,
+            Positioned.fill(
+              top: AppSpace.sm + 48.0,
+              child: Column(
+                children: <Widget>[
+                  const SizedBox(height: AppSpace.md),
+                  Expanded(
+                    child: namedLists.lists.isEmpty
+                        ? Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: AppSpace.gutter(context),
+                              vertical: AppSpace.md,
+                            ),
+                            child: Align(
+                              alignment: Alignment.topLeft,
+                              child: Text(
+                                tr('no_lists_yet'),
+                                style: AppType.body
+                                    .copyWith(color: palette.mutedText),
+                              ),
+                            ),
+                          )
+                        : _ListsGrid(lists: namedLists.lists),
+                  ),
+                ],
               ),
+            ),
+            Positioned(
+              top: AppSpace.sm,
+              left: AppSpace.gutter(context),
+              right: AppSpace.gutter(context),
               child: GlassHeaderRow(
                 title: tr('my_lists'),
                 leading: Navigator.of(context).canPop()
@@ -59,25 +87,6 @@ class NamedListsScreen extends StatelessWidget {
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: AppSpace.md),
-            Expanded(
-              child: namedLists.lists.isEmpty
-                  ? Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: AppSpace.gutter(context),
-                        vertical: AppSpace.md,
-                      ),
-                      child: Align(
-                        alignment: Alignment.topLeft,
-                        child: Text(
-                          tr('no_lists_yet'),
-                          style:
-                              AppType.body.copyWith(color: palette.mutedText),
-                        ),
-                      ),
-                    )
-                  : _ListsGrid(lists: namedLists.lists),
             ),
           ],
         ),

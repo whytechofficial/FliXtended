@@ -64,47 +64,6 @@ class NamedListDetailScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: background,
-      appBar: PageAppBar(
-        title: list?.name ?? tr('my_lists'),
-        // The theme's name as the kicker: "Marvel" over the list name.
-        kicker: theme?.displayName,
-        // Beta90 item 9: every header action — back, cover, share,
-        // rename, delete — sits in its own glass circle (40dp, the
-        // beta89 header standard), never a bare icon.
-        leading: Navigator.of(context).canPop()
-            ? const GlassBackButton(size: 40)
-            : null,
-        actions: list == null
-            ? null
-            : <Widget>[
-                GlassRoundButton(
-                  size: 40,
-                  icon: PhosphorIcons.image(),
-                  tooltip: tr('change_cover'),
-                  onPressed: () => showChangeCoverSheet(context, list),
-                ),
-                GlassRoundButton(
-                  size: 40,
-                  icon: PhosphorIcons.shareNetwork(),
-                  tooltip: tr('share_list'),
-                  onPressed: () => showListShareSheet(context, list),
-                ),
-                GlassRoundButton(
-                  size: 40,
-                  icon: PhosphorIcons.pencilSimple(),
-                  tooltip: tr('rename_list'),
-                  onPressed: () =>
-                      _rename(context, list.name, list.description),
-                ),
-                GlassRoundButton(
-                  size: 40,
-                  icon: PhosphorIcons.trash(),
-                  tooltip: tr('delete_list'),
-                  iconColor: Theme.of(context).colorScheme.error,
-                  onPressed: () => _delete(context, list.name),
-                ),
-              ],
-      ),
       body: SafeArea(
         bottom: false,
         child: Stack(
@@ -139,7 +98,12 @@ class NamedListDetailScreen extends StatelessWidget {
                 message: tr('list_is_empty'),
               )
             else
-              Column(
+              // Beta110 item 5: the content starts below the floating
+              // header block (8 + 48 + 8).
+              Padding(
+                padding: const EdgeInsets.only(
+                    top: AppSpace.sm + 48.0 + AppSpace.sm),
+                child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   if (list.description.isNotEmpty)
@@ -191,7 +155,66 @@ class NamedListDetailScreen extends StatelessWidget {
                     ),
                   ),
                 ],
+                ),
               ),
+            // Beta110 item 5: the header floats over the scrolling
+            // posters, transparent like Home's — the back circle, the
+            // list-name title pill (the theme's name as the kicker over
+            // it) and the four action circles float, and the grid runs
+            // under them.
+            Positioned(
+              top: AppSpace.sm,
+              left: AppSpace.gutter(context),
+              right: AppSpace.gutter(context),
+              child: GlassHeaderRow(
+                title: list?.name ?? tr('my_lists'),
+                // The theme's name as the kicker: "Marvel" over the list name.
+                subtitle: theme?.displayName,
+                trailing: list == null
+                    ? null
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          // Beta90 item 9: every header action — back,
+                          // cover, share, rename, delete — sits in its
+                          // own glass circle (40dp, the beta89 header
+                          // standard), never a bare icon.
+                          GlassRoundButton(
+                            size: 40,
+                            icon: PhosphorIcons.image(),
+                            tooltip: tr('change_cover'),
+                            onPressed: () =>
+                                showChangeCoverSheet(context, list),
+                          ),
+                          const SizedBox(width: AppSpace.sm),
+                          GlassRoundButton(
+                            size: 40,
+                            icon: PhosphorIcons.shareNetwork(),
+                            tooltip: tr('share_list'),
+                            onPressed: () =>
+                                showListShareSheet(context, list),
+                          ),
+                          const SizedBox(width: AppSpace.sm),
+                          GlassRoundButton(
+                            size: 40,
+                            icon: PhosphorIcons.pencilSimple(),
+                            tooltip: tr('rename_list'),
+                            onPressed: () => _rename(
+                                context, list.name, list.description),
+                          ),
+                          const SizedBox(width: AppSpace.sm),
+                          GlassRoundButton(
+                            size: 40,
+                            icon: PhosphorIcons.trash(),
+                            tooltip: tr('delete_list'),
+                            iconColor:
+                                Theme.of(context).colorScheme.error,
+                            onPressed: () => _delete(context, list.name),
+                          ),
+                        ],
+                      ),
+              ),
+            ),
             // The full effects overlay, scoped to this screen and above
             // the posters like the seasonal overlay sits above the app:
             // non-interactive, so taps pass straight through to the grid.

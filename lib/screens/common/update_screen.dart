@@ -218,12 +218,42 @@ class _UpdateScreenState extends State<UpdateScreen> {
     final downloadUrl = _downloadUrl(config);
     return Scaffold(
       backgroundColor: AppPalette.of(context).page,
-      appBar: PageAppBar(title: tr('check_for_update'), contentWidth: 600),
-      body: SkeletonSwitcher(
-        loading: _error == null && _packageInfo == null,
-        alignment: Alignment.topCenter,
-        skeleton: const _UpdateSkeleton(),
-        child: _buildBody(config, version, downloadUrl),
+      body: SafeArea(
+        top: true,
+        bottom: false,
+        // Beta110 item 5: the header floats over the scrolling release
+        // notes, transparent like Home's — the back circle and the
+        // "Check for update" title pill float, and the list runs under
+        // them. The content's top padding clears the floating block
+        // (8 + 48 + 8). The header keeps the old bar's 600 content
+        // width on tablets.
+        child: Stack(
+          children: <Widget>[
+            SkeletonSwitcher(
+              loading: _error == null && _packageInfo == null,
+              alignment: Alignment.topCenter,
+              skeleton: const _UpdateSkeleton(),
+              child: _buildBody(config, version, downloadUrl),
+            ),
+            Positioned(
+              top: AppSpace.sm,
+              left: 0,
+              right: 0,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 600),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                        horizontal: AppSpace.gutter(context)),
+                    child: GlassHeaderRow(
+                      title: tr('check_for_update'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
       // The action stays in reach however long the release notes run.
       bottomNavigationBar: version != null && downloadUrl.isNotEmpty
@@ -336,7 +366,7 @@ class _UpdateScreenState extends State<UpdateScreen> {
       return Padding(
         padding: EdgeInsets.fromLTRB(
           AppSpace.gutter(context),
-          AppSpace.sm,
+          AppSpace.sm + 48.0 + AppSpace.sm,
           AppSpace.gutter(context),
           AppSpace.xxxl,
         ),
@@ -359,7 +389,7 @@ class _UpdateScreenState extends State<UpdateScreen> {
       child: ListView(
         padding: EdgeInsets.fromLTRB(
           gutter,
-          AppSpace.sm,
+          AppSpace.sm + 48.0 + AppSpace.sm,
           gutter,
           AppSpace.xxxl,
         ),

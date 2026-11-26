@@ -123,26 +123,21 @@ class _TvSignInApprovalScreenState extends State<TvSignInApprovalScreen> {
       backgroundColor: palette.page,
       body: SafeArea(
         bottom: false,
-        child: Column(
+        // Beta110 item 5: the header floats over the scrolling
+        // approval page, transparent like Home's — the back circle and
+        // the "Sign in a TV" title pill float, and the list runs under
+        // them. The list's top padding clears the floating block
+        // (8 + 48 + 8).
+        child: Stack(
           children: <Widget>[
-            // Header model: back circle / "Sign in a TV" title pill.
-            Padding(
-              padding: EdgeInsets.fromLTRB(gutter, AppSpace.sm, gutter, 0),
-              child: GlassHeaderRow(
-                title: tr('tv_sign_in_approve_title'),
-                leading: Navigator.of(context).canPop()
-                    ? const GlassBackButton(size: 40)
-                    : const SizedBox.square(dimension: 48),
-              ),
-            ),
-            Expanded(
+            Positioned.fill(
               child: AppResponsiveContent(
                 padding: EdgeInsets.zero,
                 maxWidth: 760,
                 child: ListView(
                   padding: EdgeInsets.fromLTRB(
                     gutter,
-                    AppSpace.sm,
+                    AppSpace.sm + 48.0 + AppSpace.sm,
                     gutter,
                     AppSpace.xxxl + MediaQuery.paddingOf(context).bottom,
                   ),
@@ -234,6 +229,18 @@ class _TvSignInApprovalScreenState extends State<TvSignInApprovalScreen> {
                     ],
                   ],
                 ),
+              ),
+            ),
+            Positioned(
+              top: AppSpace.sm,
+              left: gutter,
+              right: gutter,
+              // Header model: back circle / "Sign in a TV" title pill.
+              child: GlassHeaderRow(
+                title: tr('tv_sign_in_approve_title'),
+                leading: Navigator.of(context).canPop()
+                    ? const GlassBackButton(size: 40)
+                    : const SizedBox.square(dimension: 48),
               ),
             ),
           ],

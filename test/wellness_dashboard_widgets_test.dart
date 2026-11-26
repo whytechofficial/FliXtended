@@ -23,7 +23,15 @@ void main() {
       scroll: false,
     ));
     await tester.pumpAndSettle();
+    // Beta110 item 5: the header floats over the top 56 dp, so a plain
+    // ensureVisible parks the card at y=0 — under the header, untappable.
+    // Drag the list down so the card sits below the header before tapping
+    // it. (An animated ensureVisible hangs pumpAndSettle here, so this
+    // stays an instant drag.)
     await tester.ensureVisible(find.text('Favorite genre'));
+    await tester.drag(
+        find.byType(Scrollable).first, const Offset(0, 120));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Favorite genre'));
     await tester.pumpAndSettle();
     final taste = find.byType(InsightsTasteBreadth);
@@ -50,7 +58,13 @@ void main() {
       scroll: false,
     ));
     await tester.pumpAndSettle();
+    // Beta110 item 5: same floating-header park as the report-links test
+    // above — a plain ensureVisible leaves the button at y=0, under the
+    // header, so the tap would miss and the sheet would never open.
     await tester.ensureVisible(find.text('Share recap'));
+    await tester.drag(
+        find.byType(Scrollable).first, const Offset(0, 120));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Share recap'));
     await settle();
     await settle();
