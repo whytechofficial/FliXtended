@@ -755,6 +755,8 @@ class GlassHeaderRow extends StatelessWidget {
     this.buttonSize = 40,
     this.titleHeight = 48,
     this.titleFontSize = 17,
+    this.hugTitle = false,
+    this.titleStyle,
     super.key,
   });
 
@@ -771,68 +773,101 @@ class GlassHeaderRow extends StatelessWidget {
   /// Movies/Series rail below it).
   final double titleFontSize;
 
+  /// Beta111: the title pill sizes to its text and sits centred in the
+  /// middle slot instead of stretching across it — for rows where the
+  /// pill must read as one even element beside its neighbours (Live
+  /// TV's 40 dp pill beside the 40 dp circles) or as a centred heading
+  /// on its own (New & Hot). False (the default) keeps the stretched
+  /// pill every other screen uses.
+  final bool hugTitle;
+
+  /// Beta111: the title's text style, for wordmarks that keep their own
+  /// type (Home's FigtreeBlack wordmark in the theme accent). Null
+  /// keeps the standard semibold foreground title. Only the plain
+  /// title uses it; the subtitle branch keeps its own styles.
+  final TextStyle? titleStyle;
+
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     final subtitle = this.subtitle;
-    return Row(
-      children: <Widget>[
-        leading ?? GlassBackButton(size: buttonSize),
-        const SizedBox(width: 10),
-        Expanded(
-          child: SizedBox(
-            height: titleHeight,
-            child: LiquidGlass(
-              borderRadius: BorderRadius.circular(999),
-              blurSigma: 6,
-              child: Center(
-                child: subtitle == null
-                    ? Text(
+    // The title pill: stretched across the middle slot by default, or
+    // hugging its text and centred in the slot when [hugTitle]. The
+    // horizontal padding keeps a hugged title off the pill's edges; in
+    // the stretched pill the centred text never notices it.
+    final titlePill = SizedBox(
+      height: titleHeight,
+      child: LiquidGlass(
+        borderRadius: BorderRadius.circular(999),
+        blurSigma: 6,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: subtitle == null
+                ? Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: titleStyle ??
+                        TextStyle(
+                          fontFamily: AppType.semiBold,
+                          fontSize: titleFontSize,
+                          height: 1.2,
+                          color: palette.foreground,
+                        ),
+                  )
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: AppType.semiBold,
+                          fontSize: 10,
+                          letterSpacing: 1.6,
+                          height: 1.2,
+                          color: palette.mutedText,
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
                         title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontFamily: AppType.semiBold,
-                          fontSize: titleFontSize,
+                          fontSize: 16,
                           height: 1.2,
                           color: palette.foreground,
                         ),
-                      )
-                    : Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          Text(
-                            subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontFamily: AppType.semiBold,
-                              fontSize: 10,
-                              letterSpacing: 1.6,
-                              height: 1.2,
-                              color: palette.mutedText,
-                            ),
-                          ),
-                          const SizedBox(height: 1),
-                          Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontFamily: AppType.semiBold,
-                              fontSize: 16,
-                              height: 1.2,
-                              color: palette.foreground,
-                            ),
-                          ),
-                        ],
                       ),
-              ),
-            ),
+                    ],
+                  ),
           ),
+        ),
+      ),
+    );
+    return Row(
+      children: <Widget>[
+        leading ?? GlassBackButton(size: buttonSize),
+        const SizedBox(width: 10),
+        Expanded(
+          child: hugTitle
+              ? Center(
+                  child: FittedBox(
+                    // A long title at a large text scale shrinks to fit
+                    // its slot instead of overflowing the row — the old
+                    // wordmark's scale-down behaviour, kept.
+                    fit: BoxFit.scaleDown,
+                    child: IntrinsicWidth(child: titlePill),
+                  ),
+                )
+              : titlePill,
         ),
         // No trailing action → no balancing spacer: the title pill
         // stretches to the right edge (Telegram "Mute" pill model).

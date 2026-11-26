@@ -16,6 +16,7 @@ import '../../provider/settings_provider.dart';
 import '../../widgets/common_widgets.dart' show appStreamingServices;
 import '../../widgets/liquid_glass.dart';
 import '../app/mobile_tabs.dart';
+import '../widgets/filter_chips.dart';
 import '../widgets/page_kit.dart';
 import 'collection_screen.dart';
 
@@ -268,11 +269,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
               controller: MobileTabScope.maybeOf(context)
                   ?.scrollController(MobileTab.discover),
               slivers: <Widget>[
-                // The floating block's height: header (8 + 48) + rail
-                // (12 + 48 + 12). Beta110 item 4: the title row is 48
-                // now (was the 56 title pill).
+                // The floating block's height: header (8 + 56) + rail
+                // (12 + 48 + 12). Beta111 item 3: the title pill is 56
+                // again (was the 48 bare-text row in beta110).
                 const SliverToBoxAdapter(
-                  child: SizedBox(height: 8.0 + 48.0 + 12.0 + 48.0 + 12.0),
+                  child: SizedBox(height: 8.0 + 56.0 + 12.0 + 48.0 + 12.0),
                 ),
                 if (active.isNotEmpty)
                   SliverPadding(
@@ -393,15 +394,15 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             ),
             // Beta109 problem 3: the floating block — header + rail,
             // pinned at the top over the scrolling sections.
-            // Beta110 item 4: the title is bare text now (see below), so
-            // the same subtle top-gradient scrim as New & Hot sits
-            // behind the block and keeps it readable while sections
-            // scroll under it.
+            // Beta111 item 3: the heading is back in its pill (see
+            // below), so the same subtle top-gradient scrim as New &
+            // Hot sits behind the block and keeps it readable while
+            // sections scroll under it.
             Positioned(
               top: 0,
               left: 0,
               right: 0,
-              height: 8.0 + 48.0 + 12.0 + 48.0 + 12.0,
+              height: 8.0 + 56.0 + 12.0 + 48.0 + 12.0,
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -421,62 +422,52 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
               right: 0,
               child: Column(
                 children: <Widget>[
-                  // Beta110 item 4: the heading is OUT of the pill —
-                  // back on the left as bare text, bigger (pageTitle
-                  // 28sp), so it has its superiority again. This
-                  // reverses beta109 problem 5's title enlargement.
-                  // The Clear All pill stays on the right, laid out
-                  // while hidden, as before.
+                  // Beta111 item 3: the heading is BACK in a pill —
+                  // the big heading in a pill, with majestic hierarchy
+                  // over the screen. This reverses beta110 item 4
+                  // (heading out of the pill as big bare text): Aadil
+                  // judged it on-device and wants the pill after all.
+                  // The 56 dp / 20 sp pill is the beta109 problem 5
+                  // size. The Clear All pill stays on the right, laid
+                  // out while hidden, as before.
                   Padding(
                     padding: EdgeInsets.fromLTRB(gutter, AppSpace.sm, gutter, 0),
                     child: SizedBox(
-                      height: 48,
-                      child: Row(
-                        children: <Widget>[
-                          if (Navigator.of(context).canPop()) ...<Widget>[
-                            const GlassBackButton(size: 40),
-                            const SizedBox(width: 10),
-                          ],
-                          Expanded(
-                            child: Align(
-                              alignment: AlignmentDirectional.centerStart,
-                              child: Text(
-                                tr('browse_with_filters'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppType.pageTitle.copyWith(
-                                  color: palette.foreground,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          AnimatedOpacity(
-                        duration: const Duration(milliseconds: 160),
-                        opacity: changed ? 1 : 0,
-                        child: GlassChip(
-                          child: Material(
-                            color: Colors.transparent,
-                            borderRadius: BorderRadius.circular(999),
-                            clipBehavior: Clip.antiAlias,
-                            child: InkWell(
-                              onTap: changed
-                                  ? () => _change((query) => query.clear())
-                                  : null,
-                              // Full title-pill height, so the pill is a 48 dp
-                              // tap target when it is shown.
-                              child: SizedBox(
-                                height: 48,
-                                child: Center(
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                    ),
-                                    child: Text(
-                                      tr('clear_all'),
-                                      style: AppType.cardTitle.copyWith(
-                                        fontSize: 13,
-                                        color: palette.foreground,
+                      height: 56,
+                      child: GlassHeaderRow(
+                        title: tr('browse_with_filters'),
+                        titleHeight: 56,
+                        titleFontSize: 20,
+                        leading: Navigator.of(context).canPop()
+                            ? const GlassBackButton(size: 40)
+                            : const SizedBox(width: 40),
+                        trailing: AnimatedOpacity(
+                          duration: const Duration(milliseconds: 160),
+                          opacity: changed ? 1 : 0,
+                          child: GlassChip(
+                            child: Material(
+                              color: Colors.transparent,
+                              borderRadius: BorderRadius.circular(999),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                onTap: changed
+                                    ? () => _change((query) => query.clear())
+                                    : null,
+                                // Full title-pill height, so the pill is a 48 dp
+                                // tap target when it is shown.
+                                child: SizedBox(
+                                  height: 48,
+                                  child: Center(
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                      ),
+                                      child: Text(
+                                        tr('clear_all'),
+                                        style: AppType.cardTitle.copyWith(
+                                          fontSize: 13,
+                                          color: palette.foreground,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -486,44 +477,32 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                           ),
                         ),
                       ),
-                        ],
-                      ),
                     ),
                   ),
-                  // Beta110 item 4: the Movies/Series rail is LENGTHIER
-                  // now — back to near full width — so the unfinished
-                  // gaps beta109 problem 5 left on both sides are gone.
-                  // The shorter 48 dp height stays. This partially
-                  // reverses problem 5's width shrink (gutter+44).
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      gutter + 16,
-                      AppSpace.md,
-                      gutter + 16,
-                      AppSpace.md,
+                  // Beta111 item 3: the Movies/Series rail is Home's
+                  // filter pills now — two ChoicePills in the same row
+                  // Home uses (selected solid gold, unselected tonal)
+                  // instead of the segmented rail. The rail must NOT
+                  // have hierarchy — the heading pill owns the screen —
+                  // so the two options sit quiet under it. The shape
+                  // choice was delegated; Home's pills are the reference
+                  // Aadil circled.
+                  const SizedBox(height: AppSpace.md),
+                  FilterChips(chips: <FilterChipSpec>[
+                    FilterChipSpec(
+                      label: tr('movies'),
+                      icon: PhosphorIcons.filmSlate(),
+                      selected: _kind == MediaKind.movie,
+                      onTap: () => _switchKind(MediaKind.movie),
                     ),
-                    child: SegmentSwitch<MediaKind>(
-                      railHeight: 48,
-                      // No vertical inset: the segments stay 48 dp tall, the
-                      // tap-target floor, on the shorter rail.
-                      contentPadding:
-                          const EdgeInsets.symmetric(horizontal: 2),
-                      segments: <Segment<MediaKind>>[
-                        Segment(
-                          MediaKind.movie,
-                          tr('movies'),
-                          icon: PhosphorIcons.filmSlate(),
-                        ),
-                        Segment(
-                          MediaKind.series,
-                          tr('series'),
-                          icon: PhosphorIcons.television(),
-                        ),
-                      ],
-                      selected: _kind,
-                      onChanged: _switchKind,
+                    FilterChipSpec(
+                      label: tr('series'),
+                      icon: PhosphorIcons.television(),
+                      selected: _kind == MediaKind.series,
+                      onTap: () => _switchKind(MediaKind.series),
                     ),
-                  ),
+                  ]),
+                  const SizedBox(height: AppSpace.md),
                 ],
               ),
             ),

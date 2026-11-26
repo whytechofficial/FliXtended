@@ -17,6 +17,7 @@ import '../../models/genres.dart';
 import '../../provider/app_dependency_provider.dart';
 import '../../provider/bookmark_provider.dart';
 import '../../provider/settings_provider.dart';
+import '../../widgets/liquid_glass.dart';
 import '../app/mobile_tabs.dart';
 import '../my_list.dart';
 import '../playback.dart';
@@ -165,17 +166,20 @@ class _NewAndHotScreenState extends State<NewAndHotScreen> {
       HotSegment.topMovies: tr('top_10_movies'),
       HotSegment.topSeries: tr('top_10_series'),
     };
-    // Beta110 item 3: the title stays BARE floating text — no pill,
-    // decided — over the scrolling list, with the filter pills floating
-    // under it. The band is transparent; the subtle top-gradient scrim
-    // (Home's, page colour 0.55 → 0) keeps the white title readable
-    // over bright posters. The list's top padding clears the floating
-    // block exactly: status bar + 16 + 32 (title line) + 16 + 48
-    // (chips) + 16.
+    // Beta111 item 1: the title is a CENTRE pill now — a good pill
+    // with superiority, the standing centred-title-pill model. This
+    // reverses beta110 item 3 (bare floating text, no pill): Aadil
+    // judged it on-device and wants the pill after all. The band stays
+    // transparent; the subtle top-gradient scrim (Home's, page colour
+    // 0.55 → 0) keeps the pill readable over bright posters. The
+    // list's top padding clears the floating block exactly: status bar
+    // + 8 + 48 (title pill) + 12 + 48 (chips) + 16. The pill hugs its
+    // text, centred by 40 dp spacers on both sides — no back button,
+    // no trailing action on a tab.
     final topClearance = MediaQuery.paddingOf(context).top +
-        AppSpace.lg +
-        32.0 +
-        AppSpace.lg +
+        AppSpace.sm +
+        48.0 +
+        AppSpace.md +
         FilterChips.height +
         AppSpace.lg;
     final page = Stack(
@@ -240,31 +244,34 @@ class _NewAndHotScreenState extends State<NewAndHotScreen> {
           top: 0,
           left: 0,
           right: 0,
-          child: Column(
-            children: <Widget>[
-              SafeArea(
-                bottom: false,
-                child: Padding(
+          child: SafeArea(
+            bottom: false,
+            child: Column(
+              children: <Widget>[
+                Padding(
                   padding: EdgeInsetsDirectional.fromSTEB(
-                      gutter, AppSpace.lg, gutter, AppSpace.lg),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(tr('new_and_hot'),
-                        style: AppType.pageTitle
-                            .copyWith(color: palette.foreground)),
+                      gutter, AppSpace.sm, gutter, 0),
+                  child: GlassHeaderRow(
+                    title: tr('new_and_hot'),
+                    titleHeight: 48,
+                    titleFontSize: 20,
+                    hugTitle: true,
+                    leading: const SizedBox(width: 40),
+                    trailing: const SizedBox(width: 40),
                   ),
                 ),
-              ),
-              FilterChips(chips: <FilterChipSpec>[
-                for (final segment in HotSegment.values)
-                  FilterChipSpec(
-                    label: labels[segment]!,
-                    selected: segment == _segment,
-                    onTap: () => _select(segment),
-                  ),
-              ]),
-              const SizedBox(height: AppSpace.lg),
-            ],
+                const SizedBox(height: AppSpace.md),
+                FilterChips(chips: <FilterChipSpec>[
+                  for (final segment in HotSegment.values)
+                    FilterChipSpec(
+                      label: labels[segment]!,
+                      selected: segment == _segment,
+                      onTap: () => _select(segment),
+                    ),
+                ]),
+                const SizedBox(height: AppSpace.lg),
+              ],
+            ),
           ),
         ),
       ],

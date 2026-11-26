@@ -635,59 +635,48 @@ class _HomeHeader extends StatelessWidget {
             height: _appBarHeight,
             child: Padding(
               padding: EdgeInsetsDirectional.fromSTEB(gutter, 0, gutter - 8, 0),
-              child: Row(
-                children: <Widget>[
-                  // The mark in the theme's colour, as the TV rail has it (a
-                  // logo set remotely still takes its place), and the name
-                  // in heavy type in the text colour beside it.
-                  // Tight, so the Spacer's share of the free space is all
-                  // that's left and the icons sit at the bar's far end.
-                  Flexible(
-                    fit: FlexFit.tight,
-                    child: Semantics(
-                      header: true,
-                      label: 'FliXtended',
-                      excludeSemantics: true,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          AppLogo(
-                            fallbackAsset: 'assets/images/flixtended_mark.svg',
-                            height: 26,
-                          ),
-                          const SizedBox(width: 8),
-                          // A logo, so it keeps its size at any text size,
-                          // and gives way only if the bar runs out of room.
-                          Flexible(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: AlignmentDirectional.centerStart,
-                              child: Text(
-                                'FLIXTENDED',
-                                textScaler: TextScaler.noScaling,
-                                style: TextStyle(
-                                  // Beta108 item 5: the wordmark follows
-                                  // the theme accent, like the TV rail's —
-                                  // gold by default, the dynamic colour
-                                  // with Material 3 theming on.
-                                  color: Theme.of(context).colorScheme.primary,
-                                  fontFamily: 'FigtreeBlack',
-                                  fontSize: 20,
-                                  height: 1,
-                                  letterSpacing: 1.2,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
+              // Beta111 item 2: the bar is the standing header model
+              // now — the F logo in a circle on the left (the same 40
+              // dp glass circle as the downloads button), the
+              // "Flixtended" wordmark in a heading pill in the centre,
+              // the downloads circle on the right — all three the same
+              // height, one even row. The wordmark keeps its own type
+              // (FigtreeBlack 20, theme accent — gold by default, the
+              // dynamic colour with Material 3 theming on, beta108
+              // item 5), only its container and position change.
+              child: Semantics(
+                header: true,
+                label: 'FliXtended',
+                child: GlassHeaderRow(
+                  title: 'FLIXTENDED',
+                  titleHeight: 40,
+                  hugTitle: true,
+                  titleStyle: TextStyle(
+                    color: Theme.of(context).colorScheme.primary,
+                    fontFamily: 'FigtreeBlack',
+                    fontSize: 20,
+                    height: 1,
+                    letterSpacing: 1.2,
+                  ),
+                  leading: SizedBox.square(
+                    dimension: 40,
+                    child: LiquidGlass(
+                      borderRadius: BorderRadius.circular(999),
+                      blurSigma: 12,
+                      child: Center(
+                        child: AppLogo(
+                          fallbackAsset:
+                              'assets/images/flixtended_mark.svg',
+                          height: 26,
+                        ),
                       ),
                     ),
                   ),
-                  const Spacer(),
-                  // A round glass button, so the icon reads over the
-                  // hero wash behind the bar. The glass is 40 dp; the
-                  // button stays 48, the tap target the guideline wants.
-                  SizedBox.square(
+                  trailing:
+                      // A round glass button, so the icon reads over the
+                      // hero wash behind the bar. The glass is 40 dp; the
+                      // button stays 48, the tap target the guideline wants.
+                      SizedBox.square(
                     dimension: 48,
                     child: Stack(
                       alignment: Alignment.center,
@@ -717,7 +706,7 @@ class _HomeHeader extends StatelessWidget {
                       ],
                     ),
                   ),
-                ],
+                ),
               ),
             ),
           ),

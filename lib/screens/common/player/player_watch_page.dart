@@ -452,6 +452,8 @@ class WatchActionChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = BetterPlayerPanelColors.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final foreground = colors.foreground;
     final onTap = action.onTap;
     return Semantics(
@@ -465,14 +467,28 @@ class WatchActionChip extends StatelessWidget {
             borderRadius: BorderRadius.circular(height / 2),
             blurSigma: 12,
             // Beta107 item 4(c): the details action chips are one of
-            // the circled areas — glass stays exactly as it is now.
-            glass: true,
+            // the circled areas — glass stays exactly as it is now, for
+            // the primary chip. Beta111 item 5: the NON-primary chips
+            // were the same invisible pill beta110 item 8 fixed in
+            // PillButton — glass on, no tint, no border, and with the
+            // glass toggle off (the shipped default) the flat M3 fill
+            // (surfaceContainer) sits on the page with no edge at all,
+            // so "Abyssinia / Subtitles / Download" read as bare text.
+            // Same treatment as PillButton: glass off for the
+            // non-primary chips, the unselected fill one step up the
+            // container ladder (surfaceContainerHigh) plus the faint
+            // neutral hairline (beta96), so each chip reads as a pill.
+            // The primary chip keeps its accent tint and border, and
+            // its glass.
+            glass: action.primary,
             tint: action.primary
                 ? LiquidGlass.accentOf(context).withValues(alpha: 0.22)
-                : null,
+                : scheme.surfaceContainerHigh,
             borderColor: action.primary
                 ? LiquidGlass.accentOf(context).withValues(alpha: 0.5)
-                : null,
+                : (dark
+                    ? Colors.white.withValues(alpha: 0.14)
+                    : scheme.onSurface.withValues(alpha: 0.14)),
             child: Material(
               color: Colors.transparent,
               borderRadius: BorderRadius.circular(height / 2),

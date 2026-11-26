@@ -755,9 +755,18 @@ class _ChannelListState extends State<ChannelList> {
                       // see how it looks, if it looks bad then we will
                       // remove the pill"), same revert condition as
                       // beta109 problem 3. The provider pill STAYS in
-                      // the top row, as before.
+                      // the top row, as before. Beta111: the trial
+                      // verdict is keep the pill, but it was oversized
+                      // next to the 40 dp circles and the Kaveri pill —
+                      // the row read uneven. The pill is 40 dp now, the
+                      // same height as its neighbours, and hugs its
+                      // text, so the row reads as one even band. The
+                      // three side elements stay as they are (option 2,
+                      // agreed); they are not reshaped into pills.
                       GlassHeaderRow(
                         title: tr('live_tv'),
+                        titleHeight: 40,
+                        hugTitle: true,
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: <Widget>[
@@ -844,12 +853,12 @@ class _ChannelListState extends State<ChannelList> {
         controller: _scrollController,
         slivers: <Widget>[
           // Beta110 item 2: the floating header block's height — 8 +
-          // 48 for the header row, plus 8 + 52 + 12 when the
-          // Channels/Schedule rail shows. The search bar below keeps
-          // its own 12 dp top padding.
+          // 40 for the header row (beta111: the pill shrank 48 → 40),
+          // plus 8 + 52 + 12 when the Channels/Schedule rail shows.
+          // The search bar below keeps its own 12 dp top padding.
           SliverToBoxAdapter(
             child: SizedBox(
-              height: _source.hasSchedule ? 128.0 : 56.0,
+              height: _source.hasSchedule ? 120.0 : 48.0,
             ),
           ),
           SliverToBoxAdapter(child: _buildHeader()),

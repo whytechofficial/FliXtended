@@ -260,11 +260,12 @@ class _Intro extends StatelessWidget {
         // the old 92 dp tile, so the layout below does not move.
         //
         // Beta110 item 1: the "FliXtended" wordmark sits right next to
-        // the F, in cream like the splash wordmark — a judgment call
-        // (Aadil didn't answer cream-vs-gold; he judges on-device and
-        // it can flip to gold next round). Never the theme primary: the
-        // landing's white text and the collage behind it are fixed, so
-        // the wordmark is fixed too.
+        // the F. Beta111: the wordmark is GOLD now, not the cream it
+        // shipped in — Aadil judged the cream on-device ("looking good,
+        // but if you can flip it into gold, then you do that"). Fixed
+        // gold like the F, never the theme primary: the landing's white
+        // text and the collage behind it are fixed, so the wordmark is
+        // fixed too.
         Row(
           children: <Widget>[
             SizedBox.square(
@@ -283,7 +284,7 @@ class _Intro extends StatelessWidget {
                   'FLIXTENDED',
                   maxLines: 1,
                   style: const TextStyle(
-                    color: Color(0xFFF5EFE0),
+                    color: AppLogo.fixedGold,
                     fontFamily: 'FigtreeBlack',
                     fontSize: 28,
                     letterSpacing: 1.2,

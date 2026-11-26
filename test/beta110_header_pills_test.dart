@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:flixquest/constants/app_constants.dart';
 import 'package:flixquest/mobile/screens/discover_screen.dart';
+import 'package:flixquest/mobile/widgets/filter_chips.dart';
 import 'package:flixquest/mobile/widgets/page_kit.dart';
 import 'package:flixquest/mobile/widgets/pill_button.dart';
 import 'package:flixquest/provider/app_dependency_provider.dart';
@@ -27,9 +28,11 @@ import 'package:flixquest/widgets/liquid_glass.dart';
 /// - the shared SheetOptionRow is a pill with a border (item 8);
 /// - showAppSheet's floating-card options actually reach the sheet
 ///   (item 7);
-/// - Discover's heading is bare text again, bigger, and the rail is
-///   lengthier, with the spacer matching the new floating block
-///   (item 4);
+/// - Discover's heading is back in its pill, big, and the rail is
+///   Home's filter pills, with the spacer matching the new floating
+///   block (beta111 item 3, which reverses beta110 item 4 on-device:
+///   the bare heading and the lengthier segmented rail lasted one
+///   round);
 /// - Player Settings and About float their headers over the scrolling
 ///   list with the right clearance (item 5).
 void main() {
@@ -200,10 +203,9 @@ void main() {
     });
   });
 
-  group('beta110 item 4: Discover heading out of the pill', () {
+  group('beta111 item 3: Discover heading back in a pill', () {
     Future<void> pumpDiscover(WidgetTester tester) async {
-      // A phone surface: the gutter is 16, so the rail's lengthier
-      // margins read as 32 on each side.
+      // A phone surface.
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -227,41 +229,48 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('heading is bare text, bigger, no title pill',
+    testWidgets('heading is a big title pill again, rail is Home pills',
         (tester) async {
       await pumpDiscover(tester);
-      expect(find.byType(GlassHeaderRow), findsNothing);
+      // The heading is back in the 56 dp / 20 sp pill (beta109's
+      // size), not bare text.
+      final header =
+          tester.widget<GlassHeaderRow>(find.byType(GlassHeaderRow));
+      expect(header.titleHeight, 56);
+      expect(header.titleFontSize, 20);
       expect(find.text('browse_with_filters'), findsOneWidget);
-      final title =
-          tester.widget<Text>(find.text('browse_with_filters'));
-      expect(title.style?.fontSize, 28);
+      final title = tester.widget<Text>(find.text('browse_with_filters'));
+      expect(title.style?.fontSize, 20);
+      // The segmented rail is gone: Movies/Series are Home's filter
+      // pills now, Movies selected.
+      expect(
+        find.byWidgetPredicate((widget) => widget is SegmentSwitch),
+        findsNothing,
+      );
+      final pills = tester
+          .widgetList<ChoicePill>(find.byType(ChoicePill))
+          .where((pill) =>
+              pill.spec.label == 'movies' || pill.spec.label == 'series')
+          .toList();
+      expect(pills, hasLength(2));
+      expect(
+        pills.firstWhere((pill) => pill.spec.label == 'movies').spec.selected,
+        isTrue,
+      );
+      expect(
+        pills.firstWhere((pill) => pill.spec.label == 'series').spec.selected,
+        isFalse,
+      );
     });
 
-    testWidgets('rail is lengthier and the spacer matches the block',
-        (tester) async {
+    testWidgets('spacer matches the taller floating block', (tester) async {
       await pumpDiscover(tester);
-      final railPadding = tester
-          .widgetList<Padding>(
-            find.ancestor(
-              // byType(SegmentSwitch) never matches: the rail is a
-              // SegmentSwitch<MediaKind>, a different runtime type.
-              of: find.byWidgetPredicate(
-                  (widget) => widget is SegmentSwitch),
-              matching: find.byType(Padding),
-            ),
-          )
-          .first;
-      // Gutter (16) + 16 on each side — near full width, not gutter+44.
-      expect(
-        railPadding.padding,
-        const EdgeInsets.fromLTRB(32, 12, 32, 12),
-      );
       final slivers = tester.widgetList<SliverToBoxAdapter>(
         find.byType(SliverToBoxAdapter),
       );
       final spacer = slivers.first.child as SizedBox;
-      // Header (8 + 48) + rail (12 + 48 + 12) = 128.
-      expect(spacer.height, 128.0);
+      // Header (8 + 56) + rail (12 + 48 + 12) = 136.
+      expect(spacer.height, 136.0);
     });
   });
 
