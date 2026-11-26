@@ -7,6 +7,7 @@ import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:provider/provider.dart';
@@ -619,10 +620,13 @@ class _ShareRecapSheetState extends State<_ShareRecapSheet> {
   Future<void> _shareImage() async {
     setState(() => _sharing = true);
     try {
-      await precacheImage(
-        const AssetImage('assets/images/logo.png'),
-        context,
-      );
+      // Beta108 item 5: the card's mark is the vector F now, so the
+      // export warms the SVG instead of logo.png. (The theme tint is
+      // applied by the card's SvgPicture at paint time, so warming the
+      // decoded bytes is enough.)
+      await const SvgAssetLoader(
+        'assets/images/flixtended_mark.svg',
+      ).loadBytes(context);
       await _loadArtwork();
       if (!mounted) return;
       // One frame for the images to swap in, one for it to reach the layer

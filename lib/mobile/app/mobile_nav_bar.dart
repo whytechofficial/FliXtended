@@ -25,11 +25,18 @@ double _smoothstep(double t) => t * t * (3 - 2 * t);
 /// and the item itself, so the two can never drift apart.
 const _selectedLabelStyle = TextStyle(
   fontFamily: AppType.semiBold,
-  fontSize: 12,
-  height: 16 / 12,
+  fontSize: 11,
+  height: 16 / 11,
 );
 
-const _selectedIconSize = 24.0;
+const _selectedIconSize = 22.0;
+
+/// The gap between the icon and the label inside the capsule.
+const _iconLabelGap = 4.0;
+
+/// Half the width of an unselected tab's icon (24dp): the capsule's
+/// clearance is measured against the neighbouring icons' near edges.
+const _unselectedIconHalfWidth = 12.0;
 
 /// The phone's bottom bar: a floating SOLID pill — no blur, the page
 /// never shows through it (beta106: Aadil, "we don't need blur on the
@@ -39,13 +46,25 @@ const _selectedIconSize = 24.0;
 /// the shared solid gold (see [LiquidGlass.solidGoldOf]), so it reads
 /// as the same gold as the selected "All" pill in both themes.
 ///
-/// The bar is NARROW, like MidoriSU's (beta107 item 2): it spans
-/// ~80% of the screen with clear side margins, not nearly the full
-/// width — measured off his screenshots, MidoriSU's bar sits ~40dp
-/// in from each edge, ours used to sit 16dp in. And the capsule
-/// never sits flush against the bar's ends: its travel range is
-/// inset by [_capsuleEndMargin], so on Home and My Flix it reads as
-/// a complete pill floating inside the bar, never half or cut off.
+/// The bar is WIDE again, like it was before beta107 (beta108 item 1):
+/// it spans nearly the full width with 16dp side margins, not the
+/// compact ~80% of beta107. Beta107's 40dp margins made the bar 313dp
+/// on a 393dp screen — 62.6dp slots — while the "New & Hot" capsule is
+/// ~97dp wide, so the capsule sat ON TOP of the neighbouring icon
+/// (Home covered the next icon, My Flix covered Search, and so on).
+/// The compact bar is geometrically incompatible with five icon+label
+/// capsules plus a gap between them: fitting an 8dp clearance needs
+/// slots of ~72dp, i.e. a ~361dp bar. The 40dp margins are reverted
+/// on purpose, not by accident — the bar reads a touch wider, and
+/// the capsule clears its neighbours instead of covering them.
+/// The capsule never sits flush against the bar's ends either: its
+/// travel range is inset by [_capsuleEndMargin], so on Home and My
+/// Flix it reads as a complete pill floating inside the bar, never
+/// half or cut off. And it never covers a neighbouring icon: its
+/// width is capped to the free span between the neighbour icons'
+/// near edges (see [_targetEdges]), with a clearance gap on each
+/// side — on a narrow phone the capsule's content scales down (a
+/// [FittedBox]) rather than overlapping.
 ///
 /// The indicator moves on Material 3 Expressive's motion: a spring
 /// drives it between tabs, the pill STRETCHES toward its destination
@@ -72,13 +91,13 @@ class MobileNavBar extends StatefulWidget {
   static const _indicatorHeight = 46.0;
 
   /// The capsule's horizontal padding around icon + label.
-  static const _indicatorPadding = 12.0;
+  static const _indicatorPadding = 8.0;
 
-  /// The bar's side margins (beta107 item 2): MidoriSU's bar is a
-  /// compact floating pill, ~40dp in from each screen edge — measured
-  /// off his screenshots (bar ~765px of a 963px-wide screen). Ours
-  /// used to sit 16dp in and read as nearly full-width.
-  static const _barSideMargin = 40.0;
+  /// The bar's side margins (beta108 item 1): 16dp in from each
+  /// screen edge, as before beta107. Beta107's 40dp compact margins
+  /// are reverted — they left 62.6dp slots, narrower than the
+  /// capsules, so the capsule covered the neighbouring icon.
+  static const _barSideMargin = 16.0;
 
   /// The capsule's travel range is inset by this from the bar's ends
   /// (beta107 item 2): the capsule NEVER sits flush against the bar's
@@ -86,6 +105,14 @@ class MobileNavBar extends StatefulWidget {
   /// around it, so it always reads as a complete pill inside the bar.
   /// MidoriSU's gap measures ~11dp; 10dp matches it.
   static const _capsuleEndMargin = 10.0;
+
+  /// The clear bar the settled capsule keeps between itself and the
+  /// neighbouring unselected icons on each side (beta108 item 1):
+  /// "a little bit of space" between the selected pill and the icons
+  /// beside it, at every tab. Enforced in [_targetEdges]; on a narrow
+  /// phone the capsule narrows (and its content scales down) rather
+  /// than eating into this gap.
+  static const _capsuleClearance = 8.0;
 
   /// The capsule never takes more than this share of the bar, so a long
   /// translated label cannot crowd the neighbouring icons off the bar.
@@ -161,26 +188,65 @@ class _MobileNavBarState extends State<MobileNavBar>
   /// read as cut off / half a pill — the capsule's rounded end merged
   /// with the bar's. Now it always keeps bar surface around it, at
   /// Home, My Flix, and New & Hot alike.
+  ///
+  /// Beta108 item 1: the capsule also never covers a neighbouring
+  /// icon. Its width is capped to the free span between the neighbour
+  /// icons' near edges — the left neighbour's right edge plus the
+  /// clearance, to the right neighbour's left edge minus the
+  /// clearance — or, on an end tab, the bar's end margin on that
+  /// side. A capsule wider than its free span is narrowed to it
+  /// (the content scales down in a [FittedBox] instead of spilling
+  /// over the icon beside it), so the settled capsule always keeps
+  /// [_capsuleClearance] of clear bar between itself and the icons
+  /// on both sides, at every tab. Mid-flight the spring may still
+  /// stretch over a neighbour — standard M3E behaviour — only the
+  /// settled state is capped.
   (double left, double right) _targetEdges(
       BuildContext context, double barWidth, MobileTab tab) {
     final tabs = MobileTab.values;
     final itemWidth = barWidth / tabs.length;
     final index = tabs.indexOf(tab);
     final rtl = Directionality.of(context) == TextDirection.rtl;
-    final slotCentre = rtl
-        ? barWidth - itemWidth * (index + 0.5)
-        : itemWidth * (index + 0.5);
+    final slotCentre =
+        rtl ? barWidth - itemWidth * (index + 0.5) : itemWidth * (index + 0.5);
     final (_, _, labelKey) = _navLook(tab);
     final labelWidth = _labelWidth(tr(labelKey), context);
-    final capsuleWidth =
-        (_selectedIconSize + 6 + labelWidth + 2 * MobileNavBar._indicatorPadding)
-            .clamp(0.0, barWidth * MobileNavBar._indicatorMaxWidthFraction);
-    final maxLeft = math.max(
-      MobileNavBar._capsuleEndMargin,
-      barWidth - capsuleWidth - MobileNavBar._capsuleEndMargin,
-    );
+    final contentWidth = _selectedIconSize +
+        _iconLabelGap +
+        labelWidth +
+        2 * MobileNavBar._indicatorPadding;
+    // The free span, in bar coordinates: from the left neighbour
+    // icon's right edge (or the bar's end margin) to the right
+    // neighbour icon's left edge (or the bar's end margin), less the
+    // clearance on each side. Computed from the slot geometry, so it
+    // holds in right-to-left layouts too.
+    final hasLeftNeighbour = slotCentre - itemWidth >= 0;
+    final hasRightNeighbour = slotCentre + itemWidth <= barWidth;
+    final leftBound = hasLeftNeighbour
+        ? slotCentre -
+            itemWidth +
+            _unselectedIconHalfWidth +
+            MobileNavBar._capsuleClearance
+        : MobileNavBar._capsuleEndMargin;
+    final rightBound = hasRightNeighbour
+        ? slotCentre +
+            itemWidth -
+            _unselectedIconHalfWidth -
+            MobileNavBar._capsuleClearance
+        : barWidth - MobileNavBar._capsuleEndMargin;
+    final freeSpan = math.max(0.0, rightBound - leftBound);
+    final capsuleWidth = contentWidth
+        .clamp(
+          0.0,
+          math.min(
+            freeSpan,
+            barWidth * MobileNavBar._indicatorMaxWidthFraction,
+          ),
+        )
+        .toDouble();
+    final maxLeft = math.max(leftBound, rightBound - capsuleWidth);
     final left = (slotCentre - capsuleWidth / 2).clamp(
-      MobileNavBar._capsuleEndMargin,
+      leftBound,
       maxLeft,
     );
     return (left, left + capsuleWidth);
@@ -221,8 +287,7 @@ class _MobileNavBarState extends State<MobileNavBar>
   /// touching the controller during build would setState mid-build.
   void _retarget() {
     final (curLeft, curRight) = _edgesAt(_anim.value, _reduceMotion);
-    final (toLeft, toRight) =
-        _targetEdges(context, _barWidth, widget.current);
+    final (toLeft, toRight) = _targetEdges(context, _barWidth, widget.current);
     _fromLeft = curLeft;
     _fromRight = curRight;
     _toLeft = toLeft;
@@ -246,8 +311,9 @@ class _MobileNavBarState extends State<MobileNavBar>
     return Padding(
       // The pill floats: clear of the screen's edges, clear of the
       // gesture bar, the page showing through around it. The side
-      // margins are MidoriSU's compact proportions (beta107 item 2):
-      // the bar spans ~80% of the screen, not nearly the full width.
+      // margins are 16dp (beta108 item 1): beta107's 40dp compact
+      // margins left slots narrower than the capsules, so the capsule
+      // covered the neighbouring icon.
       padding: EdgeInsets.fromLTRB(
         MobileNavBar._barSideMargin,
         0,
@@ -340,8 +406,7 @@ class _MobileNavBarState extends State<MobileNavBar>
                 final labelOpacity = reduceMotion
                     ? 1.0
                     : (displayProgress * 1.4).clamp(0.0, 1.0);
-                final (_, selectedIcon, labelKey) =
-                    _navLook(widget.current);
+                final (_, selectedIcon, labelKey) = _navLook(widget.current);
                 final labelText = tr(labelKey);
                 final labelWidth = _labelWidth(labelText, context);
                 // The capsule is mid-morph while the label reveals,
@@ -358,7 +423,7 @@ class _MobileNavBarState extends State<MobileNavBar>
                         0.0,
                         capsuleWidth -
                             _selectedIconSize -
-                            6 * labelReveal,
+                            _iconLabelGap * labelReveal,
                       ),
                     )
                     .toDouble();
@@ -382,51 +447,62 @@ class _MobileNavBarState extends State<MobileNavBar>
                           color: LiquidGlass.solidGoldOf(context),
                         ),
                         child: Center(
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              Transform.scale(
-                                scale: iconPop,
-                                child: Icon(
-                                  selectedIcon,
-                                  size: _selectedIconSize,
-                                  color: LiquidGlass.onSolidGold,
+                          // Beta108 item 1: the capsule's width is
+                          // capped to the free span between the
+                          // neighbour icons, so on a narrow phone (or
+                          // at a large text scale) the content is
+                          // wider than the capsule. It scales down
+                          // here rather than spilling over the icon
+                          // beside it; at normal widths the fit is a
+                          // no-op and the layout is untouched.
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Transform.scale(
+                                  scale: iconPop,
+                                  child: Icon(
+                                    selectedIcon,
+                                    size: _selectedIconSize,
+                                    color: LiquidGlass.onSolidGold,
+                                  ),
                                 ),
-                              ),
-                              // The gap grows with the label, so the
-                              // icon is centred while the label is
-                              // hidden and slides left as it appears.
-                              SizedBox(width: 6 * labelReveal),
-                              // The label grows into its space instead
-                              // of fading in at full width: as it
-                              // widens, the centred Row pushes the icon
-                              // left — the slide. Clipped to the
-                              // revealed width, fading in and sliding
-                              // in from the right, so it emerges beside
-                              // the icon rather than popping in.
-                              ClipRect(
-                                child: SizedBox(
-                                  width: labelShownWidth,
-                                  child: Opacity(
-                                    opacity: labelOpacity,
-                                    child: Transform.translate(
-                                      offset: Offset(
-                                        8 * (1 - labelReveal),
-                                        0,
-                                      ),
-                                      child: Text(
-                                        labelText,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: _selectedLabelStyle.copyWith(
-                                          color: LiquidGlass.onSolidGold,
+                                // The gap grows with the label, so the
+                                // icon is centred while the label is
+                                // hidden and slides left as it appears.
+                                SizedBox(width: _iconLabelGap * labelReveal),
+                                // The label grows into its space instead
+                                // of fading in at full width: as it
+                                // widens, the centred Row pushes the icon
+                                // left — the slide. Clipped to the
+                                // revealed width, fading in and sliding
+                                // in from the right, so it emerges beside
+                                // the icon rather than popping in.
+                                ClipRect(
+                                  child: SizedBox(
+                                    width: labelShownWidth,
+                                    child: Opacity(
+                                      opacity: labelOpacity,
+                                      child: Transform.translate(
+                                        offset: Offset(
+                                          8 * (1 - labelReveal),
+                                          0,
+                                        ),
+                                        child: Text(
+                                          labelText,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: _selectedLabelStyle.copyWith(
+                                            color: LiquidGlass.onSolidGold,
+                                          ),
                                         ),
                                       ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),

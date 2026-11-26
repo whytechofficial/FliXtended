@@ -22,13 +22,18 @@ bool isValidRemoteLogoSvg(String source) {
 
 /// Displays the Remote Config logo when available and a bundled asset when it
 /// is not. Seasonal theme logos take precedence over the general app logo.
+///
+/// Beta108 item 5: the bundled fallback is the current vector F (v5), and
+/// it is tinted with the theme accent by default — gold when Material 3
+/// theming is off, the dynamic colour when it is on — so the mark follows
+/// the theme wherever it appears. The remote logo is never tinted.
 class AppLogo extends StatelessWidget {
   const AppLogo({
     super.key,
     this.width,
     this.height,
     this.fit = BoxFit.contain,
-    this.fallbackAsset = 'assets/images/logo.png',
+    this.fallbackAsset = 'assets/images/flixtended_mark.svg',
     this.fallbackColor,
   });
 
@@ -73,14 +78,21 @@ class AppLogo extends StatelessWidget {
 
   Widget _fallback() {
     if (fallbackAsset.toLowerCase().endsWith('.svg')) {
-      return SvgPicture.asset(
-        fallbackAsset,
-        width: width,
-        height: height,
-        fit: fit,
-        colorFilter: fallbackColor == null
-            ? null
-            : ColorFilter.mode(fallbackColor!, BlendMode.srcIn),
+      // The bundled mark is a single-colour silhouette; without an
+      // explicit colour it takes the theme accent, so it follows the
+      // theme (gold by default, the dynamic colour with Material 3
+      // theming on) instead of a fixed gold.
+      return Builder(
+        builder: (context) => SvgPicture.asset(
+          fallbackAsset,
+          width: width,
+          height: height,
+          fit: fit,
+          colorFilter: ColorFilter.mode(
+            fallbackColor ?? Theme.of(context).colorScheme.primary,
+            BlendMode.srcIn,
+          ),
+        ),
       );
     }
     return Image.asset(

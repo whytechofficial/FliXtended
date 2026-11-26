@@ -156,10 +156,17 @@ class PlaybackLoadingScreen extends StatelessWidget {
                     end: wide ? side : AppSpace.lg,
                     top: AppSpace.md,
                   ),
+                  // Beta108 item 5: the old ribbon F is gone — the current
+                  // vector F, in the theme accent (gold by default, the
+                  // dynamic colour when Material 3 theming is on).
                   child: SvgPicture.asset(
-                    'assets/images/fq_mark.svg',
+                    'assets/images/flixtended_mark.svg',
                     width: 25,
                     height: 31,
+                    colorFilter: ColorFilter.mode(
+                      Theme.of(context).colorScheme.primary,
+                      BlendMode.srcIn,
+                    ),
                   ),
                 ),
               ),

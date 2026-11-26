@@ -143,7 +143,10 @@ class _AnimatedSplashState extends State<AnimatedSplash>
                           width: 216,
                           height: 288,
                           child: CustomPaint(
-                            painter: _FLogoPainter(t: t),
+                            painter: _FLogoPainter(
+                              t: t,
+                              accent: Theme.of(context).colorScheme.primary,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 26),
@@ -197,9 +200,13 @@ Path _poly(List<Offset> points) {
 /// sheen/sweep of any kind (beta86's white sweep caused the white-flash
 /// defect; beta87 removed it and it stays removed).
 class _FLogoPainter extends CustomPainter {
-  _FLogoPainter({required this.t});
+  _FLogoPainter({required this.t, required this.accent});
 
   final double t;
+
+  /// The theme accent the launch mark follows — gold by default, the
+  /// dynamic colour when Material 3 theming is on (beta108 item 5).
+  final Color accent;
 
   // Three bars of the F, 108-viewport coordinates (see
   // android/app/src/main/res/drawable/ic_launcher_foreground.xml).
@@ -208,11 +215,19 @@ class _FLogoPainter extends CustomPainter {
     [Offset(20, 65.1), Offset(68, 41.1), Offset(68, 51.2), Offset(20, 75.2)],
     [Offset(20, 81.2), Offset(44, 69.2), Offset(44, 87.2), Offset(20, 99.2)],
   ];
-  static const _golds = <Color>[
-    Color(0xFFE8C15A),
-    Color(0xFFD4AF37),
-    Color(0xFFB08A2E),
-  ];
+
+  /// The stepped metallic shades, derived from the accent so the F keeps
+  /// its depth in any theme colour: the top bar at full lightness, the
+  /// middle and bottom a step darker each. (The old fixed golds were
+  /// #E8C15A / #D4AF37 / #B08A2E — the same relative steps from #D89838.)
+  List<Color> get _shades {
+    final hsl = HSLColor.fromColor(accent);
+    return <Color>[
+      accent,
+      hsl.withLightness((hsl.lightness * 0.85).clamp(0.0, 1.0)).toColor(),
+      hsl.withLightness((hsl.lightness * 0.70).clamp(0.0, 1.0)).toColor(),
+    ];
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -236,11 +251,12 @@ class _FLogoPainter extends CustomPainter {
       canvas.translate(ox + dx * s, oy + dy * s);
       canvas.scale(s, s);
       canvas.drawPath(
-          _poly(_bars[i]), Paint()..color = _golds[i].withValues(alpha: p));
+          _poly(_bars[i]), Paint()..color = _shades[i].withValues(alpha: p));
       canvas.restore();
     }
   }
 
   @override
-  bool shouldRepaint(covariant _FLogoPainter old) => old.t != t;
+  bool shouldRepaint(covariant _FLogoPainter old) =>
+      old.t != t || old.accent != accent;
 }

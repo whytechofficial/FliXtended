@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <!-- FliXtended F mark, v5 geometry (three slanted bars, 108 viewport —
+       same polygons as android/app/src/main/res/drawable/icon.xml and the
+       splash painter, unscaled). Single-colour silhouette: callers tint it
+       with the theme accent (colorScheme.primary) via a srcIn colour
+       filter, so the mark follows the theme — gold by default, the
+       dynamic colour when Material 3 theming is on. -->
+  <path fill="#FFFFFF" d="M20,45 L86,12 L86,22.1 L20,55.1 Z"/>
+  <path fill="#FFFFFF" d="M20,65.1 L68,41.1 L68,51.2 L20,75.2 Z"/>
+  <path fill="#FFFFFF" d="M20,81.2 L44,69.2 L44,87.2 L20,99.2 Z"/>
+</svg>

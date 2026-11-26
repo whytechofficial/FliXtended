@@ -266,7 +266,11 @@ class _SettingsState extends State<Settings> {
                         // add keys to the JSON assets without running
                         // the codegen regen — the translation catalog
                         // test fails when assets and generated code
-                        // drift). ON is the default: full glass feel.
+                        // drift). OFF is the default (beta108 item 2e,
+                        // Aadil: blur ships off, turning it on is the
+                        // user's own choice): solid Material 3
+                        // surfaces. ON brings the full glass feel —
+                        // the frosted blur on the circled surfaces.
                         // OFF keeps every pill, circle and shape
                         // exactly as it is, only the blur goes (solid
                         // surfaces) — the escape hatch for low-end

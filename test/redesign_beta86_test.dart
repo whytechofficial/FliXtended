@@ -263,7 +263,7 @@ void main() {
       );
     });
 
-    testWidgets('a selected chip is a gold-tinted capsule, never a stroke',
+    testWidgets('a selected chip is solid gold, never a stroke',
         (tester) async {
       await tester.pumpWidget(
         Builder(
@@ -285,9 +285,10 @@ void main() {
       );
       final chip = tester.widget<GlassChip>(find.byType(GlassChip));
       expect(chip.selected, isTrue);
-      // Beta96: the selection is the gold tint fill only. Beta107: the
-      // chip is flat by default — the tint sits over the tonal surface,
-      // and there is no border at all (no hairline, no stroke).
+      // Beta108 item 2: the selection is SOLID opaque gold — the old
+      // 22% tint over charcoal read brown, so the tint is gone. The
+      // chip is flat by default, and there is no border at all (no
+      // hairline, no stroke).
       final fills = tester.widgetList<ColoredBox>(
         find.descendant(
           of: find.byType(GlassChip),
@@ -295,7 +296,10 @@ void main() {
         ),
       );
       expect(fills, hasLength(1));
-      expect(fills.single.color, LiquidGlass.gold.withValues(alpha: 0.22));
+      expect(
+        fills.single.color,
+        LiquidGlass.solidGoldOf(tester.element(find.byType(GlassChip))),
+      );
       expect(find.byType(BackdropFilter), findsNothing);
       final decorations = tester
           .widgetList<Container>(
@@ -351,7 +355,7 @@ void main() {
   });
 
   group('beta86: filter chips are glass', () {
-    testWidgets('chips render as glass, selection reads in the tint',
+    testWidgets('selection reads as solid gold with dark ink',
         (tester) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -367,14 +371,16 @@ void main() {
         ),
       );
       expect(find.byType(GlassChip), findsNWidgets(2));
-      // Selection reads through the gold tint and the stronger gold
-      // edge, not gold text: the accent stays reserved for the kicker
-      // and progress (home_screen_test enforces that).
+      // Beta108 item 2: the selected pill is solid gold with dark ink
+      // on it, and the unselected pill keeps the normal foreground —
+      // the two no longer read the same. The accent stays reserved
+      // for the kicker, progress and wordmark (home_screen_test
+      // enforces that).
       final selectedText = tester.widget<Text>(find.text('All'));
-      expect(selectedText.style?.color, isNot(LiquidGlass.gold));
+      expect(selectedText.style?.color, LiquidGlass.onSolidGold);
       final unselectedText = tester.widget<Text>(find.text('Movies'));
       expect(unselectedText.style?.color,
-          selectedText.style?.color);
+          isNot(LiquidGlass.onSolidGold));
       final chips = tester.widgetList<GlassChip>(find.byType(GlassChip));
       expect(chips.first.selected, isTrue);
       expect(chips.last.selected, isFalse);

@@ -47,6 +47,36 @@ class AppColor {
       seedColor: gold,
       brightness: brightness,
     );
+    // Beta108 item 2: the tonal surfaces are NEUTRAL, not seeded.
+    // fromSeed tints every surface with the gold seed — in dark mode
+    // surfaceContainer came out #251F17, a warm brown, while the page
+    // is the neutral charcoal #111315, so the unselected pills read
+    // brown and competed with the dark background instead of reading
+    // as the background a little lighter. The page and the palette
+    // lifts are already neutral, so the scheme's surfaces follow the
+    // same charcoal family: a step lighter than the page in dark
+    // mode, a step darker in light mode, at the same lightness steps
+    // the seed produced. Only the brand default is neutralised — a
+    // user-picked colour keeps its own tonal family, and the dynamic
+    // (wallpaper) schemes keep theirs. primaryContainer is left
+    // seeded on purpose: it only paints switch tracks, never pills.
+    final neutral = isDark
+        ? (
+            surface: const Color(0xFF111315),
+            lowest: const Color(0xFF0C0D0F),
+            low: const Color(0xFF141619),
+            container: const Color(0xFF1D2023),
+            high: const Color(0xFF24272C),
+            highest: const Color(0xFF2B2F34),
+          )
+        : (
+            surface: const Color(0xFFFCFCFD),
+            lowest: const Color(0xFFFFFFFF),
+            low: const Color(0xFFF4F4F6),
+            container: const Color(0xFFECECEF),
+            high: const Color(0xFFE3E3E7),
+            highest: const Color(0xFFD9D9DE),
+          );
     return goldScheme.copyWith(
       // Keep the exact brand gold as the accent rather than the seed's
       // tinted derivative, so progress, selection marks, the selected
@@ -55,6 +85,12 @@ class AppColor {
       onPrimary: ThemeData.estimateBrightnessForColor(gold) == Brightness.dark
           ? Colors.white
           : Colors.black,
+      surface: neutral.surface,
+      surfaceContainerLowest: neutral.lowest,
+      surfaceContainerLow: neutral.low,
+      surfaceContainer: neutral.container,
+      surfaceContainerHigh: neutral.high,
+      surfaceContainerHighest: neutral.highest,
     );
   }
 }

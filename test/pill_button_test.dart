@@ -155,6 +155,9 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     sharedPrefsSingleton = await SharedPreferences.getInstance();
     final settings = SettingsProvider();
+    // Glass ON: the beta107 approved look — the title gold as a
+    // strong translucent tint (0.70) over the blurred artwork.
+    settings.glassmorphismEnabled = true;
     const seed = Color(0xFFC5A577);
     final scheme = ColorScheme.fromSeed(
         seedColor: seed, brightness: Brightness.light);
@@ -191,6 +194,55 @@ void main() {
     expect(hsl.saturation, greaterThan(0.5));
     expect(hsl.lightness, inInclusiveRange(0.45, 0.65));
     expect(find.byType(BackdropFilter), findsOneWidget);
+  });
+
+  testWidgets(
+      'beta108: hero Play button is solid gold with glass off (the default)',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    sharedPrefsSingleton = await SharedPreferences.getInstance();
+    final settings = SettingsProvider();
+    // Glass OFF is the shipped default (beta108 item 2e): no stored
+    // value, so the provider starts off. The hero button is solid
+    // gold instead of the translucent glass tint — the same gold,
+    // black label, no blur behind it.
+    expect(settings.glassmorphismEnabled, isFalse);
+    const seed = Color(0xFFC5A577);
+    final scheme = ColorScheme.fromSeed(
+        seedColor: seed, brightness: Brightness.light);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<SettingsProvider>.value(
+        value: settings,
+        child: MaterialApp(
+          theme: ThemeData(colorScheme: scheme),
+          home: Scaffold(
+            body: Center(
+              child: PillButton(
+                label: 'Play',
+                icon: PhosphorIcons.play(PhosphorIconsStyle.fill),
+                glass: true,
+                primary: true,
+                onArtwork: true,
+                onPressed: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final glass = tester.widget<LiquidGlass>(find.byType(LiquidGlass));
+    final tint = glass.tint!;
+    final context = tester.element(find.byType(PillButton));
+    expect(tint, LiquidGlass.solidGoldOf(context));
+    expect((tint.a * 255).round(), 255);
+    final hsl = HSLColor.fromColor(tint);
+    expect(hsl.hue, inInclusiveRange(30, 50));
+    expect(hsl.saturation, greaterThan(0.5));
+    expect(hsl.lightness, inInclusiveRange(0.45, 0.65));
+    expect(find.byType(BackdropFilter), findsNothing);
+    final label = tester.widget<Text>(find.text('Play'));
+    expect(label.style?.color, const Color(0xFF000000));
   });
 
   testWidgets('glass off + light mode: white round-button icon goes dark',

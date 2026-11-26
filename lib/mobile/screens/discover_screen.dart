@@ -918,7 +918,7 @@ class _SortGrid extends StatelessWidget {
                                     options[i].$2,
                                     size: 20,
                                     color: i == selected
-                                        ? palette.foreground
+                                        ? LiquidGlass.onSolidGold
                                         : palette.secondaryText,
                                   ),
                                   const SizedBox(width: 10),
@@ -928,7 +928,12 @@ class _SortGrid extends StatelessWidget {
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                       style: AppType.cardTitle.copyWith(
-                                        color: palette.foreground,
+                                        // Beta108 item 2: a selected
+                                        // option is solid gold, so its
+                                        // label goes dark on it.
+                                        color: i == selected
+                                            ? LiquidGlass.onSolidGold
+                                            : palette.foreground,
                                         // Figtree sits low in its line; even
                                         // leading centres the glyphs on the
                                         // icon's line instead of below it.
@@ -1204,7 +1209,13 @@ class _ServiceTile extends StatelessWidget {
                                     name,
                                     textAlign: TextAlign.center,
                                     style: AppType.cardTitle.copyWith(
-                                      color: palette.foreground,
+                                      // Beta108 item 2: a selected
+                                      // service is solid gold, so a
+                                      // text name goes dark on it.
+                                      // A logo image is untouched.
+                                      color: selected
+                                          ? LiquidGlass.onSolidGold
+                                          : palette.foreground,
                                     ),
                                   )
                                 : _ServiceLogo(
@@ -1225,7 +1236,11 @@ class _ServiceTile extends StatelessWidget {
                   child: Text(
                     'KIDS',
                     style: TextStyle(
-                      color: palette.foreground,
+                      // Beta108 item 2: dark on the solid gold when
+                      // this service is selected, like the name.
+                      color: selected
+                          ? LiquidGlass.onSolidGold
+                          : palette.foreground,
                       fontFamily: AppType.bold,
                       fontSize: 9,
                       height: 1,

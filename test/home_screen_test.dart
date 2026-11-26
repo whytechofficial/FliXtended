@@ -470,7 +470,7 @@ void main() {
   });
 
   for (final mode in <String>['dark', 'amoled', 'light']) {
-    testWidgets('$mode: the accent only on the kicker and progress',
+    testWidgets('$mode: the accent on the kicker, progress and wordmark',
         (tester) async {
       await tester.pumpWidget(
         _app(
@@ -487,13 +487,15 @@ void main() {
       final accent = Theme.of(
         tester.element(find.byType(HomeScreen)),
       ).colorScheme.primary;
-      // No text in the accent: the heroes' labels are white beside the
+      // Beta108 item 5: the FLIXTENDED wordmark follows the theme
+      // accent, like the TV rail's — and nothing else on Home is
+      // accent text. The heroes' labels stay white beside the
       // accented mark.
       final accentTexts = tester
           .widgetList<Text>(find.byType(Text))
           .where((text) => text.style?.color == accent)
           .map((text) => text.data);
-      expect(accentTexts, isEmpty);
+      expect(accentTexts, <String?>['FLIXTENDED']);
       expect(find.text('CONTINUE_WATCHING'), findsOneWidget);
       expect(find.text('FLIXTENDED'), findsOneWidget);
       final accentIcons = tester

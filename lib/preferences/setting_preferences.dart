@@ -64,7 +64,9 @@ class SettingsPreferences {
   /// blur on every [LiquidGlass] surface; false keeps the exact same
   /// pills, circles and shapes with a solid surface instead — the
   /// escape hatch for low-end phones and for light mode, where glass
-  /// can read washed out. Default true: glass is the app's identity.
+  /// can read washed out. Default false (beta108 item 2e, Aadil:
+  /// "we will ship the blur off by default"): blur is the user's
+  /// own choice, turned on per user in Settings.
   static const GLASSMORPHISM_ENABLED = 'glassmorphism_enabled';
 
   setGlassmorphismEnabled(bool value) async {
@@ -72,7 +74,7 @@ class SettingsPreferences {
   }
 
   Future<bool> getGlassmorphismEnabled() async {
-    return sharedPrefsSingleton.getBool(GLASSMORPHISM_ENABLED) ?? true;
+    return sharedPrefsSingleton.getBool(GLASSMORPHISM_ENABLED) ?? false;
   }
 
   /// Beta100 item 1: the Firebase Analytics opt-out. True counts

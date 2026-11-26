@@ -76,11 +76,12 @@ class ChoicePill extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     final selected = spec.selected;
-    // The label stays in the foreground in both states: selection reads
-    // through the gold-tinted glass and the stronger gold edge, and the
-    // accent stays reserved for the kicker and progress (the accent
-    // tests on Home and New & Hot enforce that).
-    final foreground = palette.foreground;
+    // Beta108 item 2: a selected pill is solid gold, so its label,
+    // icon and caret go dark on it (LiquidGlass.onSolidGold); an
+    // unselected pill keeps the foreground on the tonal surface. The
+    // old foreground-in-both-states only read while the selected
+    // fill was a translucent tint — white on solid gold does not.
+    final foreground = selected ? LiquidGlass.onSolidGold : palette.foreground;
     final icon = spec.icon;
     return Semantics(
       button: true,

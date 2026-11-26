@@ -368,16 +368,70 @@ void main() {
     }
   });
 
-  // Beta107 item 2: the bar is MidoriSU's compact floating pill —
-  // ~40dp in from each screen edge, not nearly full-width. Measured
-  // off his screenshots: MidoriSU's bar spans ~77% of the screen,
-  // ours used to span ~91% (16dp margins).
-  testWidgets('the bar is a compact pill with clear side margins',
-      (tester) async {
+  // Beta108 item 1: the bar is wide again — 16dp in from each screen
+  // edge, as before beta107. Beta107's 40dp compact margins left
+  // 62.6dp slots on a 393dp screen, narrower than the capsules, so
+  // the capsule sat on top of the neighbouring icon. The compact bar
+  // is reverted on purpose: the bar reads a touch wider, and the
+  // capsule clears its neighbours instead of covering them.
+  testWidgets('the bar is a wide pill with 16dp side margins', (tester) async {
     await _pumpShell(tester, size: const Size(390, 844));
     final bar = tester.getRect(find.byType(LiquidGlassPill));
-    expect(bar.left, closeTo(40, 1.0));
-    expect(bar.right, closeTo(390 - 40, 1.0));
+    expect(bar.left, closeTo(16, 1.0));
+    expect(bar.right, closeTo(390 - 16, 1.0));
+  });
+
+  // Beta108 item 1: the settled capsule never touches or covers a
+  // neighbouring unselected icon — a visible little gap on both sides,
+  // at every tab (Home covered the next icon, My Flix covered Search,
+  // New & Hot covered Discover, Discover almost touched Search).
+  // The capsule's width is capped to the free span between the
+  // neighbour icons' near edges, so the gap holds even for the
+  // longest label (New & Hot) and on a narrow phone, where the
+  // capsule's content scales down instead of overlapping.
+  testWidgets('the capsule clears the neighbouring icons at every tab',
+      (tester) async {
+    await _pumpShell(tester, size: const Size(393, 852));
+    for (final tab in MobileTab.values) {
+      if (tab != MobileTab.home) {
+        await tester.tap(_navItem(tab));
+        await tester.pumpAndSettle();
+      }
+      final capsule = capsuleRect(tester);
+      for (final other in MobileTab.values) {
+        if (other == tab) continue;
+        final icon = tester.getRect(_navItem(other));
+        final gap = icon.right <= capsule.left
+            ? capsule.left - icon.right
+            : icon.left - capsule.right;
+        expect(gap, greaterThanOrEqualTo(6),
+            reason: '$tab capsule vs $other icon');
+      }
+    }
+  });
+
+  // Beta108 item 1, narrow phone: the same clearance holds at 320dp,
+  // where the capsule narrows and its content scales down instead of
+  // spilling over the icon beside it.
+  testWidgets('the capsule clears its neighbours on a narrow phone',
+      (tester) async {
+    await _pumpShell(tester, size: const Size(320, 700));
+    for (final tab in MobileTab.values) {
+      if (tab != MobileTab.home) {
+        await tester.tap(_navItem(tab));
+        await tester.pumpAndSettle();
+      }
+      final capsule = capsuleRect(tester);
+      for (final other in MobileTab.values) {
+        if (other == tab) continue;
+        final icon = tester.getRect(_navItem(other));
+        final gap = icon.right <= capsule.left
+            ? capsule.left - icon.right
+            : icon.left - capsule.right;
+        expect(gap, greaterThanOrEqualTo(6),
+            reason: '$tab capsule vs $other icon');
+      }
+    }
   });
 
   // Beta107 item 3: the icon slides left inside the capsule as the
@@ -413,8 +467,7 @@ void main() {
       final offset = capsule.center.dx - icon.dx;
       if (firstOffset.isNaN) firstOffset = offset;
       if (offset > maxOffset) maxOffset = offset;
-      final labelWidth =
-          tester.getSize(find.text('search')).width;
+      final labelWidth = tester.getSize(find.text('search')).width;
       if (labelWidth > 1 && labelWidth < 60) labelGrew = true;
     }
     await tester.pumpAndSettle();
@@ -450,8 +503,7 @@ void main() {
       find.descendant(
         of: find.byType(MobileNavBar),
         matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is Container && widget.decoration is BoxDecoration,
+          (widget) => widget is Container && widget.decoration is BoxDecoration,
         ),
       ),
     );
@@ -459,8 +511,7 @@ void main() {
     for (final container in fills) {
       final color = (container.decoration as BoxDecoration).color;
       if (color != null) {
-        expect(color.a, 1.0,
-            reason: 'every fill in the solid bar is opaque');
+        expect(color.a, 1.0, reason: 'every fill in the solid bar is opaque');
       }
     }
   });
@@ -489,8 +540,7 @@ void main() {
     // Stretched: wider mid-flight than at either end.
     expect(
       maxWidth,
-      greaterThan(
-          [start.width, end.width].reduce((a, b) => a > b ? a : b) + 1),
+      greaterThan([start.width, end.width].reduce((a, b) => a > b ? a : b) + 1),
     );
     // Bounced: the centre passed the destination before settling.
     expect(maxCentre, greaterThan(end.center.dx + 0.5));
@@ -512,8 +562,7 @@ void main() {
       MaterialApp(
         home: Builder(
           builder: (context) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(disableAnimations: true),
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
             child: Scaffold(
               bottomNavigationBar: StatefulBuilder(
                 builder: (context, setState) => MobileNavBar(
@@ -604,8 +653,7 @@ void main() {
       );
     });
 
-    testWidgets('the rail switches tabs',
-        (tester) async {
+    testWidgets('the rail switches tabs', (tester) async {
       final shell = await _pumpShell(tester, size: tablet);
       await tester.tap(_navItem(MobileTab.discover, bar: MobileNavRail));
       await tester.pumpAndSettle();

@@ -12,6 +12,7 @@ import '../../mobile/widgets/details_parts.dart';
 import '../../mobile/widgets/page_kit.dart';
 import '../../video_providers/names.dart';
 import '../../video_providers/scraper_api.dart';
+import '../../widgets/liquid_glass.dart';
 
 class ProviderChooseScreen extends StatefulWidget {
   const ProviderChooseScreen({super.key});
@@ -80,95 +81,126 @@ class _ProviderChooseScreenState extends State<ProviderChooseScreen> {
     final gutter = AppSpace.gutter(context);
     return Scaffold(
       backgroundColor: palette.page,
-      appBar: PageAppBar(
-        title: tr('provider_precedence'),
-        actions: [
-          IconButton(
-            tooltip: tr('refresh'),
-            onPressed: _refreshing ? null : _loadProviders,
-            icon: Icon(PhosphorIcons.arrowsClockwise()),
-          ),
-        ],
-      ),
-      body: SkeletonSwitcher(
-        loading: _loading,
-        skeleton: const ListSkeleton(
-          introLines: 3,
-          rows: 7,
-          leadingWidth: 36,
-          leadingHeight: 36,
-          circle: true,
-          scrolls: true,
-        ),
-        child: RefreshIndicator(
-          color: palette.foreground,
-          backgroundColor: palette.raisedSurface,
-          onRefresh: _loadProviders,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.only(
-              top: AppSpace.xs,
-              bottom: AppSpace.xxxl + MediaQuery.paddingOf(context).bottom,
+      // Beta108 item 3(b): the standing header model, like Settings —
+      // back circle, centre title pill, refresh in its own circle.
+      // The title used to be bare text and the refresh a bare icon.
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: <Widget>[
+            Padding(
+              padding: EdgeInsets.fromLTRB(gutter, AppSpace.sm, gutter, 0),
+              child: GlassHeaderRow(
+                title: tr('provider_precedence'),
+                trailing: GlassRoundButton(
+                  icon: PhosphorIcons.arrowsClockwise(),
+                  size: 40,
+                  tooltip: tr('refresh'),
+                  onPressed: _refreshing ? null : _loadProviders,
+                ),
+              ),
             ),
-            children: [
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: gutter),
-                child: Text(
-                  tr('provider_precedence_help'),
-                  style: AppType.body.copyWith(color: palette.mutedText),
+            Expanded(
+              child: SkeletonSwitcher(
+                loading: _loading,
+                skeleton: const ListSkeleton(
+                  introLines: 3,
+                  rows: 7,
+                  leadingWidth: 36,
+                  leadingHeight: 36,
+                  circle: true,
+                  scrolls: true,
                 ),
-              ),
-              if (_discoveryError != null)
-                Padding(
-                  padding: EdgeInsets.fromLTRB(gutter, AppSpace.lg, gutter, 0),
-                  child: DetailsMessage(
-                    message: tr('check_connection'),
-                    onRetry: _loadProviders,
-                  ),
-                ),
-              KickerHeading(
-                plural('video_source_count', _providers.length),
-              ),
-              ReorderableListView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                buildDefaultDragHandles: false,
-                itemCount: _providers.length,
-                onReorder: _reorder,
-                proxyDecorator: (child, _, __) => Material(
-                  color: palette.raisedSurface,
-                  elevation: 0,
-                  child: child,
-                ),
-                itemBuilder: (context, index) {
-                  final provider = _providers[index];
-                  final alias = provider.alias?.trim();
-                  final content = provider.content?.trim() ?? '';
-                  return ReorderableDelayedDragStartListener(
-                    key: ValueKey(provider.codeName),
-                    index: index,
-                    child: ListRow(
-                      label: alias == null || alias.isEmpty
-                          ? '${tr('video_source')} ${index + 1}'
-                          : alias,
-                      subtitle: content.isEmpty ? null : content,
-                      trailing: ReorderableDragStartListener(
-                        index: index,
-                        child: Padding(
-                          padding: const EdgeInsets.all(AppSpace.sm),
-                          child: Icon(
-                            PhosphorIcons.dotsSixVertical(),
-                            color: palette.mutedText,
+                child: RefreshIndicator(
+                  color: palette.foreground,
+                  backgroundColor: palette.raisedSurface,
+                  onRefresh: _loadProviders,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: EdgeInsets.only(
+                      top: AppSpace.xs,
+                      bottom:
+                          AppSpace.xxxl + MediaQuery.paddingOf(context).bottom,
+                    ),
+                    children: [
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: gutter),
+                        child: Text(
+                          tr('provider_precedence_help'),
+                          style:
+                              AppType.body.copyWith(color: palette.mutedText),
+                        ),
+                      ),
+                      if (_discoveryError != null)
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(
+                              gutter, AppSpace.lg, gutter, 0),
+                          child: DetailsMessage(
+                            message: tr('check_connection'),
+                            onRetry: _loadProviders,
+                          ),
+                        ),
+                      KickerHeading(
+                        plural('video_source_count', _providers.length),
+                      ),
+                      // Beta108 item 3(b): the list sits in its own
+                      // grouped card, so it reads as a list on the
+                      // page instead of bare rows on the background.
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: gutter),
+                        child: PlainGroupCard(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: gutter,
+                            vertical: AppSpace.xs,
+                          ),
+                          child: ReorderableListView.builder(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            buildDefaultDragHandles: false,
+                            itemCount: _providers.length,
+                            onReorder: _reorder,
+                            proxyDecorator: (child, _, __) => Material(
+                              color: palette.raisedSurface,
+                              elevation: 0,
+                              child: child,
+                            ),
+                            itemBuilder: (context, index) {
+                              final provider = _providers[index];
+                              final alias = provider.alias?.trim();
+                              final content = provider.content?.trim() ?? '';
+                              return ReorderableDelayedDragStartListener(
+                                key: ValueKey(provider.codeName),
+                                index: index,
+                                child: ListRow(
+                                  flush: true,
+                                  label: alias == null || alias.isEmpty
+                                      ? '${tr('video_source')} ${index + 1}'
+                                      : alias,
+                                  subtitle: content.isEmpty ? null : content,
+                                  trailing: ReorderableDragStartListener(
+                                    index: index,
+                                    child: Padding(
+                                      padding:
+                                          const EdgeInsets.all(AppSpace.sm),
+                                      child: Icon(
+                                        PhosphorIcons.dotsSixVertical(),
+                                        color: palette.mutedText,
+                                      ),
+                                    ),
+                                  ),
+                                  leadingNumber: index + 1,
+                                ),
+                              );
+                            },
                           ),
                         ),
                       ),
-                      leadingNumber: index + 1,
-                    ),
-                  );
-                },
+                    ],
+                  ),
+                ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

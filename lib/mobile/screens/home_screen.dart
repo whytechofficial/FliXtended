@@ -649,7 +649,7 @@ class _HomeHeader extends StatelessWidget {
                         children: <Widget>[
                           AppLogo(
                             fallbackAsset:
-                                'assets/images/flixtended_ribbon_mark.png',
+                                'assets/images/flixtended_mark.svg',
                             height: 26,
                           ),
                           const SizedBox(width: 8),
@@ -663,7 +663,13 @@ class _HomeHeader extends StatelessWidget {
                                 'FLIXTENDED',
                                 textScaler: TextScaler.noScaling,
                                 style: TextStyle(
-                                  color: palette.foreground,
+                                  // Beta108 item 5: the wordmark follows
+                                  // the theme accent, like the TV rail's —
+                                  // gold by default, the dynamic colour
+                                  // with Material 3 theming on.
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .primary,
                                   fontFamily: 'FigtreeBlack',
                                   fontSize: 20,
                                   height: 1,

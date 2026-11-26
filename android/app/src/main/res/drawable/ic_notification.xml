@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Monochrome version of assets/images/fq_svg.svg, centered in a 24 dp icon. -->
+<!-- Monochrome version of the FliXtended F mark (v5 geometry, same three
+     bars as assets/images/flixtended_mark.svg), centered in a 24 dp icon. -->
 
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"

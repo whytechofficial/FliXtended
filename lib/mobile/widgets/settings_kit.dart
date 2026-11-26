@@ -236,6 +236,14 @@ class ChoiceRow<T> extends StatelessWidget {
 }
 
 /// The heading at the top of a settings sheet.
+///
+/// Beta108 item 3(a): the header is distinct from the options — the
+/// bold title, then a divider, then the options. The header used to
+/// run straight into the options with nothing between them, so the
+/// sheet read as one flat list with no difference between header and
+/// options. Shared by every title-led sheet (Theme mode, App mode,
+/// colour picker, changelogs, ...), so the treatment is the same
+/// everywhere.
 class SheetTitle extends StatelessWidget {
   const SheetTitle(this.title, {super.key});
 
@@ -243,16 +251,32 @@ class SheetTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     final gutter = AppSpace.gutter(context);
-    return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(gutter, 0, gutter, AppSpace.md),
-      child: Text(
-        title,
-        style: AppType.sectionHeader.copyWith(
-          fontFamily: AppType.bold,
-          color: AppPalette.of(context).foreground,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Padding(
+          padding:
+              EdgeInsetsDirectional.fromSTEB(gutter, 0, gutter, AppSpace.sm),
+          child: Text(
+            title,
+            style: AppType.sectionHeader.copyWith(
+              fontFamily: AppType.bold,
+              color: palette.foreground,
+            ),
+          ),
         ),
-      ),
+        Divider(
+          height: 1,
+          thickness: 1,
+          color: palette.hairline,
+          indent: gutter,
+          endIndent: gutter,
+        ),
+        const SizedBox(height: AppSpace.sm),
+      ],
     );
   }
 }

@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../models/wellness_recap.dart';
 import '../../../models/wellness_recap_story.dart';
@@ -537,11 +538,16 @@ class _Header extends StatelessWidget {
       children: [
         ClipRRect(
           borderRadius: BorderRadius.circular(6),
-          child: Image.asset(
-            'assets/images/logo.png',
+          // Beta108 item 5: the current vector F in the theme accent,
+          // not the fixed-gold logo.png.
+          child: SvgPicture.asset(
+            'assets/images/flixtended_mark.svg',
             width: 26,
             height: 26,
-            fit: BoxFit.cover,
+            colorFilter: ColorFilter.mode(
+              Theme.of(context).colorScheme.primary,
+              BlendMode.srcIn,
+            ),
           ),
         ),
         const SizedBox(width: 8),

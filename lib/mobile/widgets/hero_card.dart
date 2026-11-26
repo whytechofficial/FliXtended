@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../catalog/home_hero.dart';
@@ -280,9 +281,13 @@ class _HeroKicker extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        Image.asset(
-          'assets/images/flixtended_ribbon_mark.png',
+        // Beta108 item 5: the current vector F, in the accent the
+        // kicker already receives (the theme accent) — the old ribbon
+        // mark is gone, and the mark follows the theme.
+        SvgPicture.asset(
+          'assets/images/flixtended_mark.svg',
           height: 18,
+          colorFilter: ColorFilter.mode(accent, BlendMode.srcIn),
         ),
         const SizedBox(width: 6),
         Flexible(

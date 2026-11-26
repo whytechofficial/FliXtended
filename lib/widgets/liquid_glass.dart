@@ -28,11 +28,23 @@ import '../provider/settings_provider.dart';
 /// (the bottom nav pill, beta106) keeps its exact opaque colours,
 /// hairline and shadow.
 ///
+/// Beta108 item 2 (Aadil, Nov 26, "Material D3 first, then we will
+/// add blur into it"): the order is M3 first, blur as a layer on top.
+/// Glass appears ONLY when the glassmorphism toggle is on — a glass
+/// surface with the toggle off falls back to the flat panel (see
+/// [glass]) — and the toggle ships OFF by default, so a fresh install
+/// is plain M3 and blur is the individual user's choice. The player
+/// is exempt from the toggle the other way: its blur is gone
+/// entirely, toggle on or off (beta108 item 4, fork). Selected pills
+/// are solid gold, not a tint (see [GlassChip]); unselected pills are
+/// the background's own colour family, a step lighter (see
+/// [AppColor.flixtendedDefault]).
+///
 /// Before beta107 this widget was glass by default (the Instagram/
 /// Telegram model: translucent fill + backdrop blur + faint neutral
 /// hairline + soft shadow, beta96; light blur sigma 3, home sigma 6,
 /// beta104). That model is gone app-wide by his call — the glass look
-/// survives only where he circled it.
+/// survives only where he circled it, and only with the toggle on.
 class LiquidGlass extends StatelessWidget {
   const LiquidGlass({
     required this.child,
@@ -517,17 +529,25 @@ class GlassCard extends StatelessWidget {
 }
 
 /// A glass chip: [LiquidGlass] in the pill shape at chip blur, for filter
-/// chips, toggle pills and other small pills. Selected stays clearly
-/// readable: an accent-tinted glass capsule — the tint fill only, never
-/// a stronger edge (beta96: selected states are soft translucent-fill
-/// capsules, never strokes, so the border stays the faint neutral
-/// hairline). The caller's text in the accent matches the tint — the
-/// accent (beta90 item 5), so a selected chip's fill and text both
-/// follow M3 monochrome instead of staying gold.
+/// chips, toggle pills and other small pills.
+///
+/// Beta108 item 2: ONE selected colour, everywhere — a selected chip
+/// is SOLID opaque gold (the shared [LiquidGlass.solidGoldOf], the
+/// same gold as the nav capsule and the hero button), with dark ink
+/// on it (see the callers: a selected chip's label and icon take
+/// [LiquidGlass.onSolidGold]). The old 22% accent tint over the
+/// tonal surface is what read brown: a translucent gold over dark
+/// charcoal is brown, not gold, and the tint's warmth was the brown
+/// in the selected pills. An unselected chip is the flat tonal
+/// surface — the background's own colour family, a step lighter
+/// (see [AppColor.flixtendedDefault]) — with the foreground label.
+/// Selected states are soft solid-fill capsules, never strokes, so
+/// the border stays the faint neutral hairline (beta96) — and a flat
+/// M3 chip carries no border at all (the tonal fill is the edge).
 ///
 /// Beta107: flat by default (M3 tonal chip); pass [glass] to keep the
-/// glass. A selected flat chip is the accent tint over the tonal
-/// surface — the M3 selected filter chip.
+/// glass. A selected chip is solid gold with the glass on or off —
+/// the glass only blurs what is behind the chip, never its fill.
 class GlassChip extends StatelessWidget {
   const GlassChip({
     required this.child,
@@ -554,9 +574,12 @@ class GlassChip extends StatelessWidget {
         blurSigma: blurSigma,
         blur: blur,
         glass: glass,
-        tint: selected
-            ? LiquidGlass.accentOf(context).withValues(alpha: 0.22)
-            : null,
+        // Beta108 item 2: the selected fill is the solid gold itself,
+        // opaque — a translucent gold over dark charcoal reads brown.
+        // The tint is drawn over the flat tonal surface, so an opaque
+        // tint IS the solid fill; the caller's label and icon go dark
+        // on it (LiquidGlass.onSolidGold).
+        tint: selected ? LiquidGlass.solidGoldOf(context) : null,
         child: child,
       );
 }
@@ -740,8 +763,7 @@ class GlassHeaderRow extends StatelessWidget {
     final subtitle = this.subtitle;
     return Row(
       children: <Widget>[
-        leading ??
-            GlassBackButton(size: buttonSize),
+        leading ?? GlassBackButton(size: buttonSize),
         const SizedBox(width: 10),
         Expanded(
           child: SizedBox(
@@ -1064,7 +1086,8 @@ InputDecoration glassFieldDecoration(
     contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
     border: border(hairline),
     enabledBorder: border(hairline),
-    focusedBorder: border(LiquidGlass.accentOf(context).withValues(alpha: 0.65), 1.5),
+    focusedBorder:
+        border(LiquidGlass.accentOf(context).withValues(alpha: 0.65), 1.5),
     errorBorder: border(error),
     focusedErrorBorder: border(error, 1.5),
     disabledBorder:

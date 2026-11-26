@@ -353,10 +353,12 @@ class TogglePill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
-    // The label stays in the foreground in both states, as on a filter
-    // chip: selection reads through the gold-tinted glass and the
-    // stronger gold edge, not through gold text.
-    final foreground = palette.foreground;
+    // Beta108 item 2: a selected pill is solid gold, so its label and
+    // check go dark on it (LiquidGlass.onSolidGold); an unselected
+    // pill keeps the foreground on the tonal surface. The old
+    // foreground-in-both-states only read while the selected fill was
+    // a translucent tint — white on solid gold does not.
+    final foreground = selected ? LiquidGlass.onSolidGold : palette.foreground;
     final marked = selected && check;
     void tap() {
       HapticFeedback.selectionClick();

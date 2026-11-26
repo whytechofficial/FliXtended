@@ -96,13 +96,19 @@ class PillButton extends StatelessWidget {
       // surface instead, like the primary button's black label. Glass on,
       // or dark mode, keeps the white label: the fill is translucent over
       // dark artwork there, or dark itself.
+      //
+      // Beta108 item 2: with glass off a PRIMARY button is solid gold
+      // (see the tint below), so its label goes dark on it — white on
+      // solid gold does not read.
       foreground = onArtwork
           ? (primary
               ? const Color(0xFF000000)
               : (!glassEnabled && !dark
                   ? palette.foreground
                   : const Color(0xFFFFFFFF)))
-          : palette.foreground;
+          : (primary && !glassEnabled
+              ? LiquidGlass.onSolidGold
+              : palette.foreground);
       background = Colors.transparent;
     } else if (onArtwork) {
       background = primary ? const Color(0xF2FFFFFF) : const Color(0x38FFFFFF);
@@ -187,6 +193,14 @@ class PillButton extends StatelessWidget {
     // it reads over the poster; the label stays black on the gold, as
     // on the beta106 solid gold button. On the page the primary button
     // keeps its light gold wash, like the selected "All" pill.
+    //
+    // Beta108 item 2: with glass OFF (the shipped default) a primary
+    // button is SOLID gold instead — the opaque tint over the flat
+    // tonal surface, the same solid gold as the selected pills and
+    // the nav capsule, black label. A translucent gold over a dark
+    // surface reads brown, and the toggle-off state must read gold
+    // exactly like the toggle-on state does. Glass on keeps the
+    // beta107 tints above, which he approved.
     final heroPrimary = primary && onArtwork;
     return LiquidGlass(
       borderRadius: BorderRadius.circular(999),
@@ -196,11 +210,13 @@ class PillButton extends StatelessWidget {
       glass: true,
       snowCap: snowCap,
       tint: primary
-          ? (heroPrimary
-              ? LiquidGlass.solidGoldOf(context).withValues(alpha: 0.70)
-              : LiquidGlass.accentOf(context).withValues(alpha: 0.22))
+          ? (!glassEnabled
+              ? LiquidGlass.solidGoldOf(context)
+              : heroPrimary
+                  ? LiquidGlass.solidGoldOf(context).withValues(alpha: 0.70)
+                  : LiquidGlass.accentOf(context).withValues(alpha: 0.22))
           : null,
-      borderColor: primary && !heroPrimary
+      borderColor: primary && !heroPrimary && glassEnabled
           ? LiquidGlass.accentOf(context).withValues(alpha: 0.5)
           : null,
       child: button,

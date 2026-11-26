@@ -12,11 +12,14 @@ void main() {
   /// DEFAULT [LiquidGlass] / [GlassCard] / [GlassChip] /
   /// [LiquidGlassPill] is a flat opaque M3 tonal surface
   /// ([ColorScheme.surfaceContainer]) with no BackdropFilter, no
-  /// translucent fill, no hairline and no shadow. A [tint] wash still
-  /// applies over the flat fill (a selected chip's accent tint), and a
-  /// caller-passed borderColor still draws its edge. The [solid] panel
-  /// (the bottom nav pill, beta106) keeps its exact opaque colours,
-  /// hairline and shadow.
+  /// translucent fill, no hairline and no shadow. A selected chip is
+  /// the SOLID gold fill (beta108 item 2 — the old 22% accent tint
+  /// read brown over dark charcoal), and a caller-passed borderColor
+  /// still draws its edge. The [solid] panel (the bottom nav pill,
+  /// beta106) keeps its exact opaque colours, hairline and shadow.
+  /// Beta108 item 2e: the glass toggle ships OFF by default — these
+  /// pumps have no SettingsProvider, so the no-provider fallback
+  /// (glass on) applies wherever a test needs the glass path.
   ///
   /// Before beta107 this widget was glass by default (the Instagram/
   /// Telegram model, beta96: translucent fill + backdrop blur + faint
@@ -240,12 +243,13 @@ void main() {
     expect(panelBorder(tester, GlassCard), isNull);
   });
 
-  testWidgets('beta107: selected chip is a tinted flat capsule, never a stroke',
+  testWidgets('beta108: selected chip is a solid gold capsule, never a stroke',
       (tester) async {
     await pumpChip(tester, brightness: Brightness.dark, selected: true);
     expectNoPaintedHighlight(tester, GlassChip);
-    // No blur by default, and the selection is the accent tint fill
-    // only, over the flat tonal surface.
+    // No blur by default, and the selection is the SOLID gold fill
+    // over the flat tonal surface — not the old 22% accent tint,
+    // which read brown over dark charcoal (beta108 item 2).
     expect(
       find.descendant(
         of: find.byType(GlassChip),
@@ -264,14 +268,10 @@ void main() {
       ),
     );
     expect(fills, hasLength(1));
-    expect(
-      fills.single.color,
-      ThemeData(brightness: Brightness.dark)
-          .colorScheme
-          .primary
-          .withValues(alpha: 0.22),
-    );
-    // And no border on the flat chip — the tint is the selection.
+    final context = tester.element(find.byType(GlassChip));
+    expect(fills.single.color, LiquidGlass.solidGoldOf(context));
+    expect(fills.single.color.a, 1.0);
+    // And no border on the flat chip — the solid fill is the selection.
     expect(panelBorder(tester, GlassChip), isNull);
   });
 
@@ -296,7 +296,7 @@ void main() {
     expect(panelBorder(tester, GlassChip), isNull);
   });
 
-  testWidgets('beta107: glass:true selected chip keeps the tint + hairline',
+  testWidgets('beta108: glass:true selected chip keeps the solid gold fill',
       (tester) async {
     await pumpChip(
       tester,
@@ -312,15 +312,14 @@ void main() {
       ),
     );
     expect(fills, hasLength(1));
-    expect(
-      fills.single.color,
-      ThemeData(brightness: Brightness.dark)
-          .colorScheme
-          .primary
-          .withValues(alpha: 0.22),
-    );
-    // And the border stays the faint neutral hairline — no stronger
-    // accent edge on the selected chip.
+    // Solid gold with the glass on or off — the glass only blurs what
+    // is behind the chip, never its fill.
+    final context = tester.element(find.byType(GlassChip));
+    expect(fills.single.color, LiquidGlass.solidGoldOf(context));
+    expect(fills.single.color.a, 1.0);
+    // And the border stays the faint neutral hairline in the
+    // decoration — no stronger accent edge on the selected chip —
+    // even though the opaque fill covers it at the very edge.
     expectUniformFaintBorder(tester, GlassChip);
     expect(
       panelBorder(tester, GlassChip)!.top.color,
