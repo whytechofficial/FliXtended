@@ -358,4 +358,105 @@ void main() {
     );
     expect(find.byType(BackdropFilter), findsOneWidget);
   });
+
+  // Beta106 item 1: the shared solid gold is the accent's own hue
+  // lifted to the vivid mid-tone the icon golds live at — one gold
+  // in both themes, never the accent's own tones (a dark bronze in
+  // light, a pale beige as a container). A near-grey accent
+  // (monochrome) stays grey.
+  testWidgets('beta106: solidGoldOf is one vivid gold in both themes',
+      (tester) async {
+    const seed = Color(0xFFC5A577);
+    Color? goldLight;
+    Color? goldDark;
+    Color? greyGold;
+    // Each pump settles the AnimatedTheme transition first, so the
+    // captured gold is the pumped theme's, not the previous one's.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(
+              seedColor: seed, brightness: Brightness.light),
+        ),
+        home: Builder(
+          builder: (context) {
+            goldLight = LiquidGlass.solidGoldOf(context);
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(
+              seedColor: seed, brightness: Brightness.dark),
+        ),
+        home: Builder(
+          builder: (context) {
+            goldDark = LiquidGlass.solidGoldOf(context);
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          colorScheme: const ColorScheme.light(primary: Color(0xFF808080)),
+        ),
+        home: Builder(
+          builder: (context) {
+            greyGold = LiquidGlass.solidGoldOf(context);
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // Both themes land on the same yellow gold: hue in the gold band,
+    // vivid, mid-tone — far from the light primary's bronze and the
+    // container's pale beige.
+    for (final gold in <Color>[goldLight!, goldDark!]) {
+      final hsl = HSLColor.fromColor(gold);
+      expect(hsl.hue, inInclusiveRange(30, 50));
+      expect(hsl.saturation, greaterThan(0.5));
+      expect(hsl.lightness, inInclusiveRange(0.45, 0.65));
+    }
+    // And the two themes agree with each other at a glance: same
+    // hue, same vividness, same tone (the accent's hue differs a
+    // touch between the seed's light and dark tones, so the golds
+    // are close, not bit-identical).
+    final hslLight = HSLColor.fromColor(goldLight!);
+    final hslDark = HSLColor.fromColor(goldDark!);
+    expect((hslLight.hue - hslDark.hue).abs(), lessThan(5));
+    expect((hslLight.saturation - hslDark.saturation).abs(),
+        lessThan(0.05));
+    expect((hslLight.lightness - hslDark.lightness).abs(), lessThan(0.05));
+    // A near-grey accent stays grey: no invented colour.
+    expect(greyGold, const Color(0xFF808080));
+  });
+
+  // Beta106 item 3: a solid pill is opaque with no BackdropFilter,
+  // whatever the glass toggle says — the nav panel's form.
+  testWidgets('beta106: a solid pill is opaque, no filter, toggle-proof',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.light),
+        home: const Scaffold(
+          body: LiquidGlassPill(
+            solid: true,
+            child: Text('x'),
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(BackdropFilter), findsNothing);
+    expect(panelDecoration(tester, LiquidGlassPill).color,
+        const Color(0xFFF1F1F3));
+    expectUniformFaintBorder(tester, LiquidGlassPill);
+  });
 }

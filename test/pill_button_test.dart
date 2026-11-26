@@ -115,6 +115,80 @@ void main() {
         const Color(0xFFFFFFFF));
   });
 
+  // Beta106 item 1: the primary glass button on artwork is SOLID gold —
+  // the same shared gold as the nav capsule — not the accent at 0.55,
+  // which came out brown over dark artwork. No blur runs under the
+  // opaque fill either.
+  testWidgets('glass on + light mode: hero Play button is solid gold',
+      (tester) async {
+    await pumpArtworkButton(
+      tester,
+      PillButton(
+        label: 'Play',
+        icon: PhosphorIcons.play(PhosphorIconsStyle.fill),
+        glass: true,
+        primary: true,
+        onArtwork: true,
+        onPressed: () {},
+      ),
+      glassOff: false,
+    );
+    final context = tester.element(find.byType(PillButton));
+    final gold = LiquidGlass.solidGoldOf(context);
+    // The LiquidGlass tint around the button is the solid gold, opaque.
+    final glass = tester.widget<LiquidGlass>(find.byType(LiquidGlass));
+    expect(glass.tint, gold);
+    expect(glass.tint!.a, 1.0);
+    // And no BackdropFilter blurs the poster under an opaque button.
+    expect(find.byType(BackdropFilter), findsNothing);
+    // The label stays black on the gold.
+    expect(tester.widget<Text>(find.text('Play')).style!.color,
+        const Color(0xFF000000));
+  });
+
+  // Beta106 item 1, brand theme: the gold reads as a yellow gold, not
+  // the accent's dark bronze and not a pale beige.
+  testWidgets('brand theme: hero Play button is a yellow gold, not brown',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    sharedPrefsSingleton = await SharedPreferences.getInstance();
+    final settings = SettingsProvider();
+    const seed = Color(0xFFC5A577);
+    final scheme = ColorScheme.fromSeed(
+        seedColor: seed, brightness: Brightness.light);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<SettingsProvider>.value(
+        value: settings,
+        child: MaterialApp(
+          theme: ThemeData(colorScheme: scheme),
+          home: Scaffold(
+            body: Center(
+              child: PillButton(
+                label: 'Play',
+                icon: PhosphorIcons.play(PhosphorIconsStyle.fill),
+                glass: true,
+                primary: true,
+                onArtwork: true,
+                onPressed: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final glass = tester.widget<LiquidGlass>(find.byType(LiquidGlass));
+    final tint = glass.tint!;
+    expect(tint.a, 1.0);
+    // A yellow gold: hue in the gold band, vivid, mid-tone — not the
+    // accent's dark bronze (#7E570E) and not a pale beige.
+    final hsl = HSLColor.fromColor(tint);
+    expect(hsl.hue, inInclusiveRange(30, 50));
+    expect(hsl.saturation, greaterThan(0.5));
+    expect(hsl.lightness, inInclusiveRange(0.45, 0.65));
+    expect(find.byType(BackdropFilter), findsNothing);
+  });
+
   testWidgets('glass off + light mode: white round-button icon goes dark',
       (tester) async {
     await pumpArtworkButton(

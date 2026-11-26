@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
@@ -7,6 +10,11 @@ import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
 import '../../widgets/liquid_glass.dart';
 import 'mobile_tabs.dart';
+
+/// Linear interpolation between two doubles (dart:ui's [lerpDouble]
+/// is not exported to this file; the one-liner keeps the indicator
+/// math free of an extra import).
+double _lerp(double a, double b, double t) => a + (b - a) * t;
 
 /// The selected tab's label inside the capsule, and the icon beside it.
 /// Shared by the bar (which measures the label for the capsule's width)
@@ -19,14 +27,21 @@ const _selectedLabelStyle = TextStyle(
 
 const _selectedIconSize = 24.0;
 
-/// The phone's bottom bar: a floating liquid-glass pill, the page showing
-/// faintly through it. The current tab sits in a solid primary-container
-/// capsule that slides (and resizes) between tabs — the MidoriSU model:
-/// icon + label inside the capsule, bare icons elsewhere. The capsule
-/// reads the theme's primary-container, so it is gold-toned in the brand
-/// charcoal+gold theme and the wallpaper blue when Material You dynamic
-/// colour is on — never a hardcoded accent.
-class MobileNavBar extends StatelessWidget {
+/// The phone's bottom bar: a floating SOLID pill — no blur, the page
+/// never shows through it (beta106: Aadil, "we don't need blur on the
+/// pill... that's the whole point we have to lose the blur"). The
+/// current tab sits in a solid gold capsule — the MidoriSU model: icon
+/// + label inside the capsule, bare icons elsewhere. The capsule is
+/// the shared solid gold (see [LiquidGlass.solidGoldOf]), so it reads
+/// as the same gold as the selected "All" pill in both themes.
+///
+/// The indicator moves on Material 3 Expressive's motion: a spring
+/// drives it between tabs, the pill STRETCHES toward its destination
+/// (its leading edge travels first, the trailing edge follows) and
+/// settles with a small overshoot bounce, while the newly selected
+/// icon pops and its label fades in as the capsule arrives. Reduced
+/// motion falls back to a plain 250ms slide with no stretch or pop.
+class MobileNavBar extends StatefulWidget {
   const MobileNavBar({
     required this.current,
     required this.onSelect,
@@ -48,6 +63,58 @@ class MobileNavBar extends StatelessWidget {
   /// translated label cannot crowd the neighbouring icons off the bar.
   static const _indicatorMaxWidthFraction = 0.44;
 
+  @override
+  State<MobileNavBar> createState() => _MobileNavBarState();
+}
+
+class _MobileNavBarState extends State<MobileNavBar>
+    with SingleTickerProviderStateMixin {
+  /// Material 3 Expressive's nav-indicator spring: underdamped, so the
+  /// pill overshoots its destination a touch and settles with a bounce.
+  /// Stiffness 500 / damping 30 (ratio ~0.67) settles in ~300ms.
+  static const _indicatorSpring =
+      SpringDescription(mass: 1, stiffness: 500, damping: 30);
+
+  /// How far the trailing edge lags the leading edge while the pill
+  /// travels (as a share of the spring's progress): the lag is what
+  /// stretches the pill toward its destination.
+  static const _trailLag = 0.18;
+
+  /// The animation's progress, 0 at the old tab, 1 at the new one; the
+  /// spring overshoots past 1 a touch before settling. Unbounded so
+  /// the overshoot is not clamped away.
+  late final AnimationController _anim =
+      AnimationController.unbounded(vsync: this)..value = 1;
+
+  /// The indicator's animation endpoints, in bar coordinates.
+  double _fromLeft = 0, _fromRight = 0, _toLeft = 0, _toRight = 0;
+
+  /// Whether the indicator is travelling right on screen (the leading
+  /// edge is the right one) or left.
+  bool _movingRight = true;
+
+  /// The tab the running (or last) animation targets.
+  MobileTab? _targetTab;
+
+  double _barWidth = 0;
+  bool _geometryReady = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _anim.addListener(() {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _anim.dispose();
+    super.dispose();
+  }
+
+  bool get _reduceMotion => MediaQuery.of(context).disableAnimations;
+
   double _labelWidth(String text, BuildContext context) {
     final painter = TextPainter(
       text: TextSpan(text: text, style: _selectedLabelStyle),
@@ -57,64 +124,197 @@ class MobileNavBar extends StatelessWidget {
     return painter.width;
   }
 
+  /// The capsule's edges for [tab], in bar coordinates. The capsule
+  /// fits the tab's content — icon + gap + label + padding — and is
+  /// clamped inside the bar: centred on its slot it used to start
+  /// before the bar's left edge / end past its right edge on the end
+  /// tabs, and the pill clipped it (beta106 item 2).
+  (double left, double right) _targetEdges(
+      BuildContext context, double barWidth, MobileTab tab) {
+    final tabs = MobileTab.values;
+    final itemWidth = barWidth / tabs.length;
+    final index = tabs.indexOf(tab);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final slotCentre = rtl
+        ? barWidth - itemWidth * (index + 0.5)
+        : itemWidth * (index + 0.5);
+    final (_, _, labelKey) = _navLook(tab);
+    final labelWidth = _labelWidth(tr(labelKey), context);
+    final capsuleWidth =
+        (_selectedIconSize + 6 + labelWidth + 2 * MobileNavBar._indicatorPadding)
+            .clamp(0.0, barWidth * MobileNavBar._indicatorMaxWidthFraction);
+    final left =
+        (slotCentre - capsuleWidth / 2).clamp(0.0, barWidth - capsuleWidth);
+    return (left, left + capsuleWidth);
+  }
+
+  /// The indicator's edges at spring progress [p]: the leading edge
+  /// rides the spring (and overshoots the destination a touch before
+  /// settling), the trailing edge follows a beat later, so the pill
+  /// stretches toward its destination mid-travel. Reduced motion is a
+  /// plain slide: both edges ride the same eased progress, no stretch.
+  (double left, double right) _edgesAt(double p, bool reduceMotion) {
+    if (reduceMotion) {
+      final q = p.clamp(0.0, 1.0);
+      return (
+        _lerp(_fromLeft, _toLeft, q),
+        _lerp(_fromRight, _toRight, q),
+      );
+    }
+    final lead = p;
+    final trailQ = ((p - _trailLag) / (1 - _trailLag)).clamp(0.0, 1.0);
+    final trail = trailQ * trailQ * (3 - 2 * trailQ);
+    if (_movingRight) {
+      return (
+        _lerp(_fromLeft, _toLeft, trail),
+        _lerp(_fromRight, _toRight, lead),
+      );
+    }
+    return (
+      _lerp(_fromLeft, _toLeft, lead),
+      _lerp(_fromRight, _toRight, trail),
+    );
+  }
+
+  /// Retargets the indicator at the newly selected tab, from wherever
+  /// it currently is — a mid-flight retarget restarts the spring from
+  /// the live edges, so a fast double-tap never jumps. Only ever
+  /// called outside build (post-frame or from the animation itself):
+  /// touching the controller during build would setState mid-build.
+  void _retarget() {
+    final (curLeft, curRight) = _edgesAt(_anim.value, _reduceMotion);
+    final (toLeft, toRight) =
+        _targetEdges(context, _barWidth, widget.current);
+    _fromLeft = curLeft;
+    _fromRight = curRight;
+    _toLeft = toLeft;
+    _toRight = toRight;
+    _movingRight = (toLeft + toRight) / 2 > (curLeft + curRight) / 2;
+    _targetTab = widget.current;
+    _anim.value = 0;
+    if (_reduceMotion) {
+      _anim.animateTo(1,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOutCubic);
+    } else {
+      _anim.animateWith(SpringSimulation(_indicatorSpring, 0, 1, 0));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    final scheme = Theme.of(context).colorScheme;
     final tabs = MobileTab.values;
-    final selectedIndex = tabs.indexOf(current);
-    final rtl = Directionality.of(context) == TextDirection.rtl;
     return Padding(
       // The pill floats: clear of the screen's edges, clear of the
       // gesture bar, the page showing through around it.
       padding: EdgeInsets.fromLTRB(16, 0, 16, 8 + media.padding.bottom),
       child: LiquidGlassPill(
-        // Beta104 (corrected, then lowered again): the home screen
-        // KEEPS its light blur — Aadil, Nov 26: first "eight or
-        // seven", then "bring it a little further down". The nav pill
-        // is a home-screen surface, so it opts out of the light
-        // standard's clamp and blurs at the home standard (6)
-        // instead. Its effective sigma is the default 6, as before.
-        maxSigma: LiquidGlass.homeBlurSigma,
+        // Beta106: the nav panel is SOLID — no blur at all (Aadil:
+        // "we don't need blur on the pill... that's the whole point
+        // we have to lose the blur"). The glass toggle no longer
+        // affects this surface; the rest of the app keeps its blur.
+        solid: true,
+        blur: false,
         // Beta93 item 4: Christmas snow settles on the nav pill.
         snowCap: true,
         child: SizedBox(
-          height: height,
+          height: MobileNavBar.height,
           child: MediaQuery.withClampedTextScaling(
             maxScaleFactor: 1.3,
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final barWidth = constraints.maxWidth;
-                final itemWidth = barWidth / tabs.length;
-                // The selected slot's centre, in physical pixels, so
-                // the capsule tracks it in both directions.
-                final slotCentre = rtl
-                    ? barWidth - itemWidth * (selectedIndex + 0.5)
-                    : itemWidth * (selectedIndex + 0.5);
-                // The capsule fits the selected tab's content — icon +
-                // gap + label + padding — so it reads as one capsule
-                // holding the tab, MidoriSU-style, instead of a fixed
-                // pill the label spills out of.
-                final (_, _, labelKey) = _navLook(current);
-                final labelWidth = _labelWidth(tr(labelKey), context);
-                final capsuleWidth =
-                    (_selectedIconSize + 6 + labelWidth + 2 * _indicatorPadding)
-                        .clamp(0.0, barWidth * _indicatorMaxWidthFraction);
+                final (toLeft, toRight) =
+                    _targetEdges(context, barWidth, widget.current);
+                if (!_geometryReady || (barWidth - _barWidth).abs() > 0.5) {
+                  // First layout, or a size change (rotation): snap
+                  // the indicator onto the current tab. Field
+                  // assignments only — the animation controller is
+                  // never touched during build.
+                  _barWidth = barWidth;
+                  _fromLeft = _toLeft = toLeft;
+                  _fromRight = _toRight = toRight;
+                  _targetTab = widget.current;
+                  _geometryReady = true;
+                } else if (_targetTab != widget.current) {
+                  // The tab changed: retarget after this frame, never
+                  // during build. The guard re-checks then, so a
+                  // second build before the frame runs can't
+                  // double-start the spring.
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted && _targetTab != widget.current) {
+                      _retarget();
+                    }
+                  });
+                }
+                final p = _anim.value;
+                final (left, right) = _edgesAt(p, _reduceMotion);
+                // The spring's overshoot may carry the leading edge
+                // past the bar on the end tabs; the pill clips it, so
+                // clamp the edges inside instead.
+                final clampedLeft = left.clamp(0.0, barWidth);
+                final clampedRight = right.clamp(clampedLeft, barWidth);
+                final progress = p.clamp(0.0, 1.0);
+                // The newly selected icon pops as the capsule arrives,
+                // and its label fades in with it; settled, both are 1.
+                // Reduced motion is a plain slide: no pop, no fade.
+                final reduceMotion = _reduceMotion;
+                final iconPop = reduceMotion
+                    ? 1.0
+                    : 1 + 0.18 * math.sin(math.pi * progress);
+                final labelOpacity = reduceMotion
+                    ? 1.0
+                    : (progress * 1.4).clamp(0.0, 1.0);
+                final (_, selectedIcon, labelKey) =
+                    _navLook(widget.current);
                 return Stack(
                   children: <Widget>[
-                    // The solid capsule slides (and resizes) between
-                    // tabs on the redesign's 250ms motion.
-                    AnimatedPositioned(
-                      duration: const Duration(milliseconds: 250),
-                      curve: Curves.easeOutCubic,
-                      left: slotCentre - capsuleWidth / 2,
-                      top: (height - _indicatorHeight) / 2,
-                      width: capsuleWidth,
-                      height: _indicatorHeight,
+                    // The solid gold capsule, riding the spring. It
+                    // carries the selected tab's icon + label, so the
+                    // content is always centred on the capsule itself
+                    // — never on the slot, which the clamped capsule
+                    // can sit off-centre from on the end tabs.
+                    Positioned(
+                      left: clampedLeft,
+                      top: (MobileNavBar.height -
+                              MobileNavBar._indicatorHeight) /
+                          2,
+                      width: clampedRight - clampedLeft,
+                      height: MobileNavBar._indicatorHeight,
                       child: Container(
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(999),
-                          color: scheme.primaryContainer,
+                          color: LiquidGlass.solidGoldOf(context),
+                        ),
+                        child: Center(
+                          child: Opacity(
+                            opacity: labelOpacity,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Transform.scale(
+                                  scale: iconPop,
+                                  child: Icon(
+                                    selectedIcon,
+                                    size: _selectedIconSize,
+                                    color: LiquidGlass.onSolidGold,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    tr(labelKey),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: _selectedLabelStyle.copyWith(
+                                      color: LiquidGlass.onSolidGold,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -124,10 +324,9 @@ class MobileNavBar extends StatelessWidget {
                           Expanded(
                             child: _NavItem(
                               tab: tab,
-                              selected: tab == current,
-                              onTap: () => onSelect(tab),
+                              selected: tab == widget.current,
+                              onTap: () => widget.onSelect(tab),
                               compact: true,
-                              selectedCapsuleWidth: capsuleWidth,
                             ),
                           ),
                       ],
@@ -223,21 +422,18 @@ class _NavItem extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.compact = false,
-    this.selectedCapsuleWidth,
   });
 
   final MobileTab tab;
   final bool selected;
   final VoidCallback onTap;
 
-  /// MidoriSU-style item for the bottom bar: the selected tab is icon +
-  /// label inside the sliding capsule, unselected tabs are bare icons.
-  /// False keeps the old icon-over-label column (the tablet rail).
+  /// MidoriSU-style item for the bottom bar: the selected tab's icon +
+  /// label ride inside the sliding capsule (see [MobileNavBar]), so a
+  /// selected item draws nothing of its own — its slot stays an empty
+  /// tap target. Unselected tabs are bare icons. False keeps the old
+  /// icon-over-label column (the tablet rail).
   final bool compact;
-
-  /// The sliding capsule's width, so the selected item's row can paint
-  /// past its own slot to sit inside it.
-  final double? selectedCapsuleWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -247,32 +443,9 @@ class _NavItem extends StatelessWidget {
     final Widget content;
     if (compact) {
       if (selected) {
-        // Icon + label, side by side in the capsule's on-container
-        // colour — never the accent, which lives on the capsule fill.
-        final color = Theme.of(context).colorScheme.onPrimaryContainer;
-        content = OverflowBox(
-          // minWidth 0: the slot's tight width can exceed the capsule
-          // (a short label on a wide screen), and an OverflowBox with
-          // minWidth > maxWidth throws non-normalized constraints.
-          minWidth: 0,
-          maxWidth: selectedCapsuleWidth ?? double.infinity,
-          alignment: Alignment.center,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Icon(selectedIcon, size: _selectedIconSize, color: color),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: _selectedLabelStyle.copyWith(color: color),
-                ),
-              ),
-            ],
-          ),
-        );
+        // Empty: the capsule above carries this tab's icon + label.
+        // SizedBox.expand keeps the whole slot tappable.
+        content = const SizedBox.expand();
       } else {
         // A bare icon, no label underneath — MidoriSU-style.
         content = Center(
@@ -309,13 +482,92 @@ class _NavItem extends StatelessWidget {
       selected: selected,
       label: label,
       excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: _PressScale(
         onTap: () {
           HapticFeedback.selectionClick();
           onTap();
         },
         child: content,
+      ),
+    );
+  }
+}
+
+/// A press squash for a nav item (Material 3 Expressive): the item
+/// scales down slightly while held and springs back just past 1.0 on
+/// release. A paint-time scale only — the slot's size never changes,
+/// so no test or layout depends on it.
+class _PressScale extends StatefulWidget {
+  const _PressScale({required this.onTap, required this.child});
+
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  State<_PressScale> createState() => _PressScaleState();
+}
+
+class _PressScaleState extends State<_PressScale>
+    with SingleTickerProviderStateMixin {
+  // Eager in initState, never lazy: dispose() touches the controller,
+  // and a lazily-created one would initialise during dispose — after
+  // the element is deactivated — and throw looking up TickerMode.
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 120),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Reduced motion: still tappable, but no squash.
+    if (MediaQuery.of(context).disableAnimations) {
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: widget.child,
+      );
+    }
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => _controller.animateTo(
+        1,
+        duration: const Duration(milliseconds: 100),
+        curve: Curves.easeIn,
+      ),
+      onTapUp: (_) {
+        // easeOutBack overshoots 0 on the way back, so the scale
+        // pushes just past 1.0 before settling.
+        _controller.animateTo(
+          0,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutBack,
+        );
+        widget.onTap();
+      },
+      onTapCancel: () => _controller.animateTo(
+        0,
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+      ),
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, child) => Transform.scale(
+          scale: 1 - 0.07 * _controller.value,
+          child: child,
+        ),
+        child: widget.child,
       ),
     );
   }

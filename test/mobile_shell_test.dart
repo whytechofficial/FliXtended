@@ -6,6 +6,7 @@ import 'package:flixquest/mobile/app/mobile_tabs.dart';
 import 'package:flixquest/models/default_home.dart';
 import 'package:flixquest/provider/settings_provider.dart';
 import 'package:flixquest/services/app_session_state_store.dart';
+import 'package:flixquest/widgets/liquid_glass.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -266,16 +267,17 @@ void main() {
     expect(find.text('home 0 resets 1'), findsOneWidget);
   });
 
-  // Beta105 (MidoriSU model): the selected tab is a solid
-  // primary-container capsule holding icon + label, in on-primary-container;
-  // unselected tabs are bare icons with no label. The old pale accent
-  // capsule and the ink selected tab are gone.
-  testWidgets('the selected tab is a solid primary-container capsule',
-      (tester) async {
+  // Beta106 (gold, MidoriSU model): the selected tab is a solid gold
+  // capsule holding icon + label, in black on the gold; unselected
+  // tabs are bare icons with no label. The gold is the shared solid
+  // gold (the accent's hue lifted to a vivid mid-tone), never the
+  // theme's primary-container — that read as pale beige in light
+  // mode, and the hero button's bronze read as brown.
+  testWidgets('the selected tab is a solid gold capsule', (tester) async {
     await _pumpShell(tester);
-    final theme = Theme.of(tester.element(find.byType(MobileNavBar)));
-    final scheme = theme.colorScheme;
-    // One solid capsule in the bar, exactly the theme's primary-container.
+    final context = tester.element(find.byType(MobileNavBar));
+    final gold = LiquidGlass.solidGoldOf(context);
+    // One solid capsule in the bar, exactly the shared solid gold.
     expect(
       find.descendant(
         of: find.byType(MobileNavBar),
@@ -283,23 +285,21 @@ void main() {
           (widget) =>
               widget is Container &&
               widget.decoration is BoxDecoration &&
-              (widget.decoration as BoxDecoration).color ==
-                  scheme.primaryContainer,
+              (widget.decoration as BoxDecoration).color == gold,
         ),
       ),
       findsOneWidget,
     );
-    // The selected tab reads on the capsule: icon + label in
-    // on-primary-container, never the accent. The label is the bar's
-    // only Text — unselected tabs carry none.
+    // The selected tab reads on the capsule: icon + label in black on
+    // the gold, never the accent and never on-primary-container. The
+    // label is the bar's only Text — unselected tabs carry none.
     final label = tester.widget<Text>(
       find.descendant(
         of: find.byType(MobileNavBar),
         matching: find.byType(Text),
       ),
     );
-    expect(label.style?.color, scheme.onPrimaryContainer);
-    expect(label.style?.color, isNot(scheme.primary));
+    expect(label.style?.color, LiquidGlass.onSolidGold);
     final icons = tester.widgetList<Icon>(
       find.descendant(
         of: find.byType(MobileNavBar),
@@ -307,10 +307,10 @@ void main() {
       ),
     );
     expect(icons, hasLength(5));
-    expect(icons.first.color, scheme.onPrimaryContainer);
+    expect(icons.first.color, LiquidGlass.onSolidGold);
     for (final icon in icons.skip(1)) {
-      expect(icon.color, isNot(scheme.onPrimaryContainer));
-      expect(icon.color, isNot(scheme.primary));
+      expect(icon.color, isNot(LiquidGlass.onSolidGold));
+      expect(icon.color, isNot(Theme.of(context).colorScheme.primary));
     }
     // Only the selected tab has a label at all.
     expect(
@@ -320,6 +320,165 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  /// The solid gold capsule, wherever it is in the bar.
+  Rect capsuleRect(WidgetTester tester) {
+    final context = tester.element(find.byType(MobileNavBar));
+    final gold = LiquidGlass.solidGoldOf(context);
+    return tester.getRect(
+      find.descendant(
+        of: find.byType(MobileNavBar),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Container &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration as BoxDecoration).color == gold,
+        ),
+      ),
+    );
+  }
+
+  // Beta106 item 2: the capsule is clamped inside the bar. Centred on
+  // its slot it used to start before the bar's left edge (Home) and end
+  // past its right edge (My Flix), and the pill clipped it — exactly
+  // what the circled screenshots showed.
+  testWidgets('the capsule stays inside the bar on the end tabs',
+      (tester) async {
+    // A narrow phone: the end-slot capsules are wider than their slots.
+    await _pumpShell(tester, size: const Size(320, 700));
+    final bar = tester.getRect(find.byType(LiquidGlassPill));
+    // Home (left end).
+    var capsule = capsuleRect(tester);
+    expect(capsule.left, greaterThanOrEqualTo(bar.left - 0.5));
+    expect(capsule.right, lessThanOrEqualTo(bar.right + 0.5));
+    // My Flix (right end) and New & Hot (the longest label).
+    for (final tab in <MobileTab>[MobileTab.mine, MobileTab.newAndHot]) {
+      await tester.tap(_navItem(tab));
+      await tester.pumpAndSettle();
+      capsule = capsuleRect(tester);
+      expect(capsule.left, greaterThanOrEqualTo(bar.left - 0.5),
+          reason: '$tab left');
+      expect(capsule.right, lessThanOrEqualTo(bar.right + 0.5),
+          reason: '$tab right');
+    }
+  });
+
+  // Beta106 item 3: the nav panel is solid — no BackdropFilter
+  // anywhere in it, and every fill in it is opaque, so the page can
+  // never show through the bar.
+  testWidgets('the nav bar is solid: no blur, no see-through fill',
+      (tester) async {
+    await _pumpShell(tester);
+    expect(
+      find.descendant(
+        of: find.byType(MobileNavBar),
+        matching: find.byType(BackdropFilter),
+      ),
+      findsNothing,
+    );
+    final fills = tester.widgetList<Container>(
+      find.descendant(
+        of: find.byType(MobileNavBar),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Container && widget.decoration is BoxDecoration,
+        ),
+      ),
+    );
+    expect(fills, isNotEmpty);
+    for (final container in fills) {
+      final color = (container.decoration as BoxDecoration).color;
+      if (color != null) {
+        expect(color.a, 1.0,
+            reason: 'every fill in the solid bar is opaque');
+      }
+    }
+  });
+
+  // Beta106 item 4: Material 3 Expressive motion. The pill stretches
+  // mid-travel (wider than at either end) and its centre overshoots
+  // the destination before settling on it — a plain slide does neither.
+  testWidgets('the indicator stretches and settles with a bounce',
+      (tester) async {
+    await _pumpShell(tester);
+    final bar = tester.getRect(find.byType(LiquidGlassPill));
+    final start = capsuleRect(tester);
+    await tester.tap(_navItem(MobileTab.search));
+    // Step through the spring in small increments and watch the
+    // capsule: the spring starts on the frame after the tap.
+    var maxWidth = start.width;
+    var maxCentre = start.center.dx;
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      final rect = capsuleRect(tester);
+      if (rect.width > maxWidth) maxWidth = rect.width;
+      if (rect.center.dx > maxCentre) maxCentre = rect.center.dx;
+    }
+    await tester.pumpAndSettle();
+    final end = capsuleRect(tester);
+    // Stretched: wider mid-flight than at either end.
+    expect(
+      maxWidth,
+      greaterThan(
+          [start.width, end.width].reduce((a, b) => a > b ? a : b) + 1),
+    );
+    // Bounced: the centre passed the destination before settling.
+    expect(maxCentre, greaterThan(end.center.dx + 0.5));
+    // Settled: centred on the Search slot (the fourth of five).
+    final expectedCentre = bar.left + bar.width * 0.7;
+    expect(end.center.dx, closeTo(expectedCentre, 1.0));
+  });
+
+  // Beta106 item 4: reduced motion falls back to a plain slide — no
+  // stretch, no overshoot, no pop.
+  testWidgets('reduced motion: a plain slide, no stretch or bounce',
+      (tester) async {
+    tester.view
+      ..physicalSize = const Size(390, 844)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var current = MobileTab.home;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(disableAnimations: true),
+            child: Scaffold(
+              bottomNavigationBar: StatefulBuilder(
+                builder: (context, setState) => MobileNavBar(
+                  current: current,
+                  onSelect: (tab) => setState(() => current = tab),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final start = capsuleRect(tester);
+    await tester.tap(_navItem(MobileTab.search));
+    var maxWidth = start.width;
+    var maxCentre = start.center.dx;
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      final rect = capsuleRect(tester);
+      if (rect.width > maxWidth) maxWidth = rect.width;
+      if (rect.center.dx > maxCentre) maxCentre = rect.center.dx;
+    }
+    await tester.pumpAndSettle();
+    final end = capsuleRect(tester);
+    // No stretch and no overshoot: the plain slide never exceeds
+    // either end.
+    expect(
+      maxWidth,
+      lessThanOrEqualTo(
+          [start.width, end.width].reduce((a, b) => a > b ? a : b) + 0.5),
+    );
+    expect(maxCentre, lessThanOrEqualTo(end.center.dx + 0.5));
+    expect(current, MobileTab.search);
   });
 
   testWidgets('the capsule follows the selected tab', (tester) async {

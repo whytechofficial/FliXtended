@@ -11,12 +11,13 @@ import '../../widgets/liquid_glass.dart';
 /// A touch button in the TV's language: the main action in gold (Play),
 /// others a soft fill (My List).
 ///
-/// With [glass] the button is liquid glass instead: a gold-tinted glass
-/// for the main action, plain glass for the rest — the hero buttons on
+/// With [glass] the button is liquid glass instead: a solid gold fill
+/// for the main action on artwork, a gold-tinted glass for the main
+/// action on the page, plain glass for the rest — the hero buttons on
 /// artwork and on the details page, where the glass reads against the
 /// picture or the page behind. The white fill the hero's Resume button
 /// used to carry is gone: the main action on artwork is the same gold
-/// tint, stronger, with a black label.
+/// as the nav capsule, solid, with a black label.
 class PillButton extends StatelessWidget {
   const PillButton({
     required this.label,
@@ -170,20 +171,27 @@ class PillButton extends StatelessWidget {
       ),
     );
     if (!glass) return button;
-    // The glass skin around the transparent button: a gold tint for the
-    // main action — strong on artwork, lighter on the page — plain glass
-    // for the rest. No white wash: white fills are gone.
+    // Beta106: the primary button on artwork is SOLID gold, not a
+    // gold-tinted glass. The accent at 0.55 over dark artwork came out
+    // brown (#887249) against the selected "All" pill's gold, and any
+    // translucency over dark art darkens it the same way — the gold
+    // has to be opaque to read as gold. It is the same solid gold the
+    // nav capsule uses, so the two read as one gold at a glance; no
+    // blur runs under an opaque fill. On the page the primary button
+    // keeps its light gold wash, like the selected "All" pill.
+    final solidGoldPrimary = primary && onArtwork;
     return LiquidGlass(
       borderRadius: BorderRadius.circular(999),
       blurSigma: 12,
+      blur: !solidGoldPrimary,
       snowCap: snowCap,
       tint: primary
-          ? (onArtwork
-              ? LiquidGlass.accentOf(context).withValues(alpha: 0.55)
+          ? (solidGoldPrimary
+              ? LiquidGlass.solidGoldOf(context)
               : LiquidGlass.accentOf(context).withValues(alpha: 0.22))
           : null,
-      borderColor: primary
-          ? LiquidGlass.accentOf(context).withValues(alpha: onArtwork ? 0.6 : 0.5)
+      borderColor: primary && !solidGoldPrimary
+          ? LiquidGlass.accentOf(context).withValues(alpha: 0.5)
           : null,
       child: button,
     );

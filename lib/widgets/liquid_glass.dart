@@ -61,6 +61,7 @@ class LiquidGlass extends StatelessWidget {
     this.blurSigma = 8,
     this.maxSigma = lightBlurSigma,
     this.blur = true,
+    this.solid = false,
     this.snowCap = false,
     this.tint,
     this.borderColor,
@@ -84,8 +85,9 @@ class LiquidGlass extends StatelessWidget {
   /// The home-screen blur (beta104): the home screen keeps a light
   /// blur at sigma 6 — a touch down from the 7–8 it was (Aadil, Nov 26:
   /// "bring it a little further down") — while the rest of the app
-  /// drops to [lightBlurSigma]. Home surfaces (hero header, bottom
-  /// nav pill, section "See all" pills) pass this as [maxSigma].
+  /// drops to [lightBlurSigma]. Home surfaces (hero header, section
+  /// "See all" pills) pass this as [maxSigma]. The bottom nav pill
+  /// used to; since beta106 it is solid, no blur at all.
   static const double homeBlurSigma = 6;
 
   /// The pill shape; pass [BorderRadius.circular] for sheets and cards.
@@ -104,6 +106,14 @@ class LiquidGlass extends StatelessWidget {
   /// for dense lists, where blurring every visible card would cost
   /// frames on scroll. The panel still reads as glass.
   final bool blur;
+
+  /// True renders the opaque solid panel and never a [BackdropFilter],
+  /// whatever the glass toggle says: for surfaces that must be solid,
+  /// like the bottom nav pill (beta106 — Aadil: "we don't need blur
+  /// on the pill... that's the whole point we have to lose the blur").
+  /// The shape, hairline, shadow and snow cap are untouched; only the
+  /// see-through fill and the filter go.
+  final bool solid;
 
   /// True lets Christmas snow settle on this surface's top edge (beta93
   /// item 4): a static wavy drift, drawn on the top edge while snow is
@@ -143,6 +153,28 @@ class LiquidGlass extends StatelessWidget {
   static Color accentOf(BuildContext context) =>
       Theme.of(context).colorScheme.primary;
 
+  /// The shared SOLID gold for the hero's primary button and the nav
+  /// bar's selected capsule (beta106): one gold for both, in both
+  /// themes, derived from the theme accent — the accent's own hue,
+  /// lifted to the vivid mid-tone the icon golds (#E8C15A / #D4AF37 /
+  /// #B08A2E) live at. The accent's own tones don't read as gold: the
+  /// light primary is a dark bronze (#7E570E) and primaryContainer a
+  /// pale beige (#FFDDAF), so the Resume button came out brown and the
+  /// nav capsule beige against the selected "All" pill's gold — the
+  /// same gold, at a glance, is what this restores. A near-grey accent
+  /// (Material 3 monochrome) stays grey: forcing saturation onto it
+  /// would invent a colour the theme doesn't have, and under
+  /// monochrome nothing gold survives by design (beta91 item 4a).
+  static Color solidGoldOf(BuildContext context) {
+    final hsl = HSLColor.fromColor(accentOf(context));
+    if (hsl.saturation < 0.12) return accentOf(context);
+    return HSLColor.fromAHSL(1, hsl.hue, 0.68, 0.55).toColor();
+  }
+
+  /// What sits on [solidGoldOf]: black in both themes — the gold's
+  /// luminance (~0.42) reads dark text at about 9:1.
+  static const Color onSolidGold = Color(0xFF000000);
+
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.of(context).disableAnimations;
@@ -168,8 +200,10 @@ class LiquidGlass extends StatelessWidget {
     // Solid whenever there is no blur: reduced motion, or the toggle
     // off. The solid fill is the opaque panel (never translucent), so
     // an off-toggle surface reads as a solid card, not a see-through
-    // one — shapes, tint, border and shadow are untouched.
-    final solid = reduceMotion || !glassEnabled;
+    // one — shapes, tint, border and shadow are untouched. A caller
+    // that passes [solid] gets the same opaque panel whatever the
+    // toggle says (beta106: the nav pill).
+    final solid = reduceMotion || !glassEnabled || this.solid;
     final dark = Theme.of(context).brightness == Brightness.dark;
     // Beta96: the hairline is faint and NEUTRAL — white at 0.14 in
     // dark mode, onSurface at 0.14 in light mode — so the edge is
@@ -263,8 +297,9 @@ class LiquidGlass extends StatelessWidget {
       ),
     );
     // No blur when reduced motion asks for it, when the caller opted
-    // out (dense lists), or when the user turned glassmorphism off —
-    // the solid panel above is the whole surface then.
+    // out (dense lists), when the user turned glassmorphism off, or
+    // when the caller asked for a solid panel — the solid panel above
+    // is the whole surface then.
     // Beta96: no stacked blurs — if an ancestor glass surface is
     // already filtering the backdrop, this one renders its translucent
     // fill only: the outer blur already covers what is behind it, so
@@ -273,7 +308,8 @@ class LiquidGlass extends StatelessWidget {
     // BackdropFilters). The scope is provided only by a surface that
     // actually filters, so a blur:false container never suppresses an
     // inner surface's own blur.
-    if (reduceMotion || !blur || !glassEnabled || _GlassBlurScope.of(context)) {
+    if (reduceMotion || !blur || !glassEnabled || solid ||
+        _GlassBlurScope.of(context)) {
       return ClipRRect(borderRadius: radius, child: panel);
     }
     return ClipRRect(
@@ -353,6 +389,7 @@ class LiquidGlassPill extends StatelessWidget {
     this.padding,
     this.margin,
     this.blur = true,
+    this.solid = false,
     this.maxSigma = LiquidGlass.lightBlurSigma,
     this.snowCap = false,
     super.key,
@@ -364,10 +401,13 @@ class LiquidGlassPill extends StatelessWidget {
 
   /// False renders the translucent fill without a [BackdropFilter]:
   /// for pills floating over scrolling content, where a blur would
-  /// re-sample the backdrop on every scroll frame. The bottom nav pill
-  /// does NOT pass false — it is a home-screen surface and keeps its
-  /// light blur at [LiquidGlass.homeBlurSigma] (beta104).
+  /// re-sample the backdrop on every scroll frame.
   final bool blur;
+
+  /// True renders the opaque solid panel, never a [BackdropFilter]:
+  /// the bottom nav pill passes it (beta106 — the nav panel loses
+  /// its blur entirely, Aadil: "we don't need blur on the pill").
+  final bool solid;
 
   /// The ceiling [blurSigma] is clamped to — see [LiquidGlass.maxSigma].
   /// Home surfaces pass [LiquidGlass.homeBlurSigma].
@@ -381,6 +421,7 @@ class LiquidGlassPill extends StatelessWidget {
         padding: padding,
         margin: margin,
         blur: blur,
+        solid: solid,
         maxSigma: maxSigma,
         snowCap: snowCap,
         child: child,
