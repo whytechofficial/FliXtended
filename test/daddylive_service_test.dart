@@ -992,6 +992,92 @@ void main() {
             'from a DOM poll timeout',
       );
     });
+
+    test('a scraper that hangs still resolves through the watch page',
+        () async {
+      // Beta104 / beIN: the scraper's /embeds endpoint times out for
+      // channels 61 and 90 (HTTP 000 in 25s from the sandbox, Nov 26)
+      // while 885/886 answer in ~4s. A hanging scraper must not kill
+      // the resolve: the 10s embed-lookup timeout fires, the watch
+      // page's first player answers the same question locally, and the
+      // browser fast path proceeds from that embed URL.
+      final ticketSource = _FakeTicketSource()
+        ..loaderConfig = parseDlhdLoaderConfig('''
+                const SRC = "https://edge.test/premium61/index.m3u8";
+                const EDGE = "https://edge.test";
+                const CHANNEL = "premium61";
+              ''');
+      final service = DaddyLiveService(
+        baseUrl: 'https://metadata.example',
+        client: MockClient((request) async {
+          if (request.url.path.endsWith('/segment.ts')) {
+            return http.Response.bytes(_ts(), 200);
+          }
+          switch (request.url.toString()) {
+            case 'https://metadata.example/api/v2/dlhd/channels/61/embeds':
+              // Hangs: the lookup timeout, not an answer, ends this call.
+              await Future<void>.delayed(const Duration(seconds: 15));
+              return http.Response('{}', 200);
+            case 'https://dlhd.st/watch.php?id=61':
+              return http.Response('''
+                <button class="player-btn" data-url="https://embed.test/premiumtv/daddy.php?id=61" title="PLAYER 1"></button>
+              ''', 200);
+            default:
+              if (request.url.host == 'edge.test' &&
+                  request.url.path == '/api/playlist-token') {
+                expect(request.url.queryParameters['slug'], 'premium61');
+                expect(request.url.queryParameters['tk'], 'ticket-fake');
+                return _jsonResponse(<String, dynamic>{
+                  'token': 'tok-1',
+                  'ttl': 120,
+                });
+              }
+              if (request.url.host == 'edge.test' &&
+                  request.url.path == '/premium61/index.m3u8') {
+                return http.Response(
+                  '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\n'
+                  'variant.m3u8?quality=hd\n',
+                  200,
+                );
+              }
+              if (request.url.host == 'edge.test' &&
+                  request.url.path == '/premium61/variant.m3u8') {
+                return http.Response(
+                  '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\nsegment.ts',
+                  200,
+                );
+              }
+              return http.Response('not found', 404);
+          }
+        }),
+        ticketSource: ticketSource,
+      );
+      addTearDown(service.close);
+
+      final journey = <String>[];
+      final stream = await runZoned(
+        () => service.getStream('61'),
+        zoneSpecification: ZoneSpecification(
+          print: (self, parent, zone, line) {
+            if (line.startsWith('[LiveTV]')) journey.add(line);
+          },
+        ),
+      );
+
+      expect(stream.url, startsWith('http://127.0.0.1:'));
+      expect(stream.mediaType, 'hls');
+      expect(
+        ticketSource.warmUps,
+        ['https://embed.test/premiumtv/daddy.php?id=61'],
+        reason: 'the embed URL came from the watch page, not the scraper',
+      );
+      expect(
+        journey.any((line) =>
+            line.contains('browser fast path exited: embed-found')),
+        isTrue,
+        reason: 'the journey log must name the fast-path outcome',
+      );
+    });
   });
 }
 

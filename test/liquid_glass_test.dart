@@ -16,6 +16,16 @@ void main() {
   /// at 0.14 in light mode (0.18 on the solid panel). Selected states
   /// are soft translucent-fill capsules, never strokes — [GlassChip]
   /// keeps its accent tint and drops the stronger accent edge.
+  ///
+  /// Beta104 revises the model (Aadil, Nov 26, refined twice the same
+  /// morning): the beta100 shared blur read as one huge pill, and the
+  /// blur cost frames on the home screen too, on his phone and a
+  /// friend's — so the PLAYER gets zero blur, the HOME SCREEN keeps a
+  /// light blur at sigma 6 (a touch down from the 7–8 it was), and
+  /// everywhere else the blur drops much more, to the light standard
+  /// (3). The dark tint is gone: the fill is a light, near-clear white
+  /// in both modes. The fill + hairline + shadow carry the glass look
+  /// alone where the filter went.
   BoxDecoration panelDecoration(WidgetTester tester, Type rootType) {
     final containers = tester.widgetList<Container>(
       find.descendant(
@@ -131,9 +141,13 @@ void main() {
       findsOneWidget,
     );
     final decoration = panelDecoration(tester, GlassCard);
+    // Beta104: the dark tint is gone — the fill is a light, near-clear
+    // white in dark mode too (was 0xFF1B1C1E at 0.62), so the page
+    // shows through almost untouched. The edge is carried by the
+    // hairline and the shadow.
     expect(
       decoration.color,
-      const Color(0xFF1B1C1E).withValues(alpha: 0.62),
+      Colors.white.withValues(alpha: 0.16),
     );
     // One uniform faint neutral hairline on all four sides — the
     // edge is defined by the fill difference and the barely-visible
@@ -274,6 +288,70 @@ void main() {
           body: GlassCard(
             blur: false,
             child: GlassCard(child: Text('x')),
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(BackdropFilter), findsOneWidget);
+  });
+
+  testWidgets('beta104: light blur standard is 3, dark fill is light',
+      (tester) async {
+    // Aadil, Nov 26: remove the blur where possible, otherwise decrease
+    // it much more, app-wide — and lose the dark tint. The standard
+    // dropped 8 → 3, and the dark-mode fill is a near-clear white now.
+    expect(LiquidGlass.lightBlurSigma, 3);
+    await pumpCard(tester, brightness: Brightness.dark);
+    final decoration = panelDecoration(tester, GlassCard);
+    expect(decoration.color, Colors.white.withValues(alpha: 0.16));
+    expect(
+      find.descendant(
+        of: find.byType(GlassCard),
+        matching: find.byType(BackdropFilter),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('beta104: a blur:false pill keeps the light fill, no filter',
+      (tester) async {
+    // The blur:false path is for dense scrolling lists: the
+    // translucent fill without a BackdropFilter, so blurring every
+    // visible card does not cost frames on scroll. The light fill +
+    // hairline carry the glass look alone.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: const Scaffold(
+          body: LiquidGlassPill(
+            blur: false,
+            child: Text('x'),
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(BackdropFilter), findsNothing);
+    final decoration = panelDecoration(tester, LiquidGlassPill);
+    expect(decoration.color, Colors.white.withValues(alpha: 0.16));
+    expectUniformFaintBorder(tester, LiquidGlassPill);
+  });
+
+  testWidgets('beta104: home surfaces keep their light blur at sigma 6',
+      (tester) async {
+    // Aadil, Nov 26 (refined twice): the home screen keeps a light
+    // blur — first "eight or seven, something like that", then "bring
+    // it a little further down" — picked 6, a touch down from the 7–8
+    // it was — while the rest of the app drops to the light standard
+    // (3). Home surfaces opt out of the light clamp with maxSigma.
+    expect(LiquidGlass.homeBlurSigma, 6);
+    expect(LiquidGlass.lightBlurSigma, 3);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: const Scaffold(
+          body: LiquidGlassPill(
+            maxSigma: LiquidGlass.homeBlurSigma,
+            child: Text('x'),
           ),
         ),
       ),

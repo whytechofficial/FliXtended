@@ -38,6 +38,13 @@ class MobileNavBar extends StatelessWidget {
       // gesture bar, the page showing through around it.
       padding: EdgeInsets.fromLTRB(16, 0, 16, 8 + media.padding.bottom),
       child: LiquidGlassPill(
+        // Beta104 (corrected, then lowered again): the home screen
+        // KEEPS its light blur — Aadil, Nov 26: first "eight or
+        // seven", then "bring it a little further down". The nav pill
+        // is a home-screen surface, so it opts out of the light
+        // standard's clamp and blurs at the home standard (6)
+        // instead. Its effective sigma is the default 6, as before.
+        maxSigma: LiquidGlass.homeBlurSigma,
         // Beta93 item 4: Christmas snow settles on the nav pill.
         snowCap: true,
         child: SizedBox(

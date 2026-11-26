@@ -40,11 +40,26 @@ import '../provider/settings_provider.dart';
 /// toggle off every glass surface keeps its exact shape, tint, border
 /// and shadow and renders as a solid panel instead — no
 /// [BackdropFilter] anywhere, so no glass is left behind.
+///
+/// Beta104 (Aadil, Nov 26, refined the same morning): the beta100
+/// shared blur read as one huge pill across the player controls, and
+/// the blur cost frames on the home screen too, on his phone and a
+/// friend's. The split he settled on: the PLAYER gets zero blur — no
+/// frosted glass, no gaussian blur, just the glass look (translucent
+/// fill + hairline, sheen as-is) so nothing blurs over the video. The
+/// HOME SCREEN keeps a light blur, sigma 6 — a touch down from the
+/// 7–8 it was (Aadil, Nov 26: "bring it a little further down"). Everywhere
+/// else the blur drops much more, to the light standard ([lightBlurSigma], 3). Lowering sigma
+/// alone does not fix frame drops — the filter still samples the
+/// backdrop — so the costly filters go where they cost the most, and
+/// what is left is a whisper of frost. The dark tint is gone too:
+/// pills are a light, near-clear fill now, not dark smoke.
 class LiquidGlass extends StatelessWidget {
   const LiquidGlass({
     required this.child,
     this.borderRadius,
     this.blurSigma = 8,
+    this.maxSigma = lightBlurSigma,
     this.blur = true,
     this.snowCap = false,
     this.tint,
@@ -55,20 +70,35 @@ class LiquidGlass extends StatelessWidget {
     super.key,
   });
 
-  /// The light-blur standard (beta91 item 6): the frosted look at a
-  /// fraction of a heavy blur's GPU cost, and still clearly frosted
-  /// with the tint + border + shadow. Any [blurSigma] above this is
-  /// clamped to it in [build], so the 21 call sites that still pass an
-  /// explicit 12 render light too without touching their files.
-  static const double lightBlurSigma = 8;
+  /// The light-blur standard (beta91 item 6, retuned beta104: 8 → 3):
+  /// a whisper of frost, a fraction of a heavy blur's GPU cost, and
+  /// still frosted with the tint + border + shadow. Any [blurSigma]
+  /// above this is clamped to it in [build], so the 21 call sites that
+  /// still pass an explicit 12 render light too without touching their
+  /// files. The home screen is the exception — it keeps its light blur
+  /// at [homeBlurSigma] (Aadil, Nov 26: "eight or seven, something
+  /// like that"), so home surfaces pass [maxSigma] to opt out of this
+  /// clamp instead of passing [blur] false.
+  static const double lightBlurSigma = 3;
+
+  /// The home-screen blur (beta104): the home screen keeps a light
+  /// blur at sigma 6 — a touch down from the 7–8 it was (Aadil, Nov 26:
+  /// "bring it a little further down") — while the rest of the app
+  /// drops to [lightBlurSigma]. Home surfaces (hero header, bottom
+  /// nav pill, section "See all" pills) pass this as [maxSigma].
+  static const double homeBlurSigma = 6;
 
   /// The pill shape; pass [BorderRadius.circular] for sheets and cards.
   final BorderRadiusGeometry? borderRadius;
 
-  /// Blur strength; 8 is the light standard (was 20 — heavy, muddy on
-  /// busy art and the most GPU-expensive piece of glass). Values above
-  /// [lightBlurSigma] are clamped in [build].
+  /// Blur strength; 3 is the light standard (beta104 — was 8, was 20
+  /// before that). Values above [maxSigma] are clamped in [build].
   final double blurSigma;
+
+  /// The ceiling [blurSigma] is clamped to in [build]. Defaults to
+  /// [lightBlurSigma]; home surfaces pass [homeBlurSigma] so the home
+  /// screen keeps its light blur while the rest of the app drops to 3.
+  final double maxSigma;
 
   /// False renders the translucent fill without a [BackdropFilter]:
   /// for dense lists, where blurring every visible card would cost
@@ -158,24 +188,26 @@ class LiquidGlass extends StatelessWidget {
                 .withValues(alpha: 0.14));
     final radius = borderRadius ?? BorderRadius.circular(999);
     final tint = this.tint;
-    // The light-blur standard: anything above it is clamped, so the
-    // explicit 12s still passed around the app render light too.
-    final sigma = blurSigma.clamp(0.0, lightBlurSigma);
+    // The blur ceiling: anything above [maxSigma] is clamped, so the
+    // explicit 12s still passed around the app render at the standard
+    // for their surface (3 elsewhere, 8 on the home screen).
+    final sigma = blurSigma.clamp(0.0, maxSigma);
     final panel = Container(
       padding: padding,
       margin: margin,
       decoration: BoxDecoration(
         borderRadius: radius,
-        // Dark translucent fill: the page shows through faintly, blurred.
-        // Light mode: a white frosted fill instead — the dark fill over a
-        // light page collapsed to flat grey and killed text contrast
-        // (beta89 item 20). Text on glass comes from the palette, which
-        // is already brightness-aware, so the fill is what had to change.
-        // Glass off: the opaque solid panel, same in both modes.
+        // Beta104: no dark tint any more. The fill is a light, near-clear
+        // frost in both modes — the page shows through almost untouched,
+        // the edge carried by the hairline and the shadow. It used to be
+        // a dark translucent smoke in dark mode (0xFF1B1C1E at 0.62) and
+        // white at 0.55 in light mode; the dark smoke is gone (Aadil,
+        // Nov 26), the light fill kept. Glass off: the opaque solid
+        // panel, same in both modes.
         color: solid
             ? (dark ? const Color(0xFF17181A) : const Color(0xFFF1F1F3))
             : dark
-                ? const Color(0xFF1B1C1E).withValues(alpha: 0.62)
+                ? Colors.white.withValues(alpha: 0.16)
                 : Colors.white.withValues(alpha: 0.55),
         border: Border.all(
           // Beta96: the default hairline is faint and neutral (see
@@ -320,6 +352,8 @@ class LiquidGlassPill extends StatelessWidget {
     required this.child,
     this.padding,
     this.margin,
+    this.blur = true,
+    this.maxSigma = LiquidGlass.lightBlurSigma,
     this.snowCap = false,
     super.key,
   });
@@ -328,6 +362,17 @@ class LiquidGlassPill extends StatelessWidget {
   final EdgeInsetsGeometry? padding;
   final EdgeInsetsGeometry? margin;
 
+  /// False renders the translucent fill without a [BackdropFilter]:
+  /// for pills floating over scrolling content, where a blur would
+  /// re-sample the backdrop on every scroll frame. The bottom nav pill
+  /// does NOT pass false — it is a home-screen surface and keeps its
+  /// light blur at [LiquidGlass.homeBlurSigma] (beta104).
+  final bool blur;
+
+  /// The ceiling [blurSigma] is clamped to — see [LiquidGlass.maxSigma].
+  /// Home surfaces pass [LiquidGlass.homeBlurSigma].
+  final double maxSigma;
+
   /// Beta93 item 4: Christmas snow settles on the pill's top edge.
   final bool snowCap;
 
@@ -335,6 +380,8 @@ class LiquidGlassPill extends StatelessWidget {
   Widget build(BuildContext context) => LiquidGlass(
         padding: padding,
         margin: margin,
+        blur: blur,
+        maxSigma: maxSigma,
         snowCap: snowCap,
         child: child,
       );

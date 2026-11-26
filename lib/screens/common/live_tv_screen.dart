@@ -1285,11 +1285,12 @@ class _ChannelRow extends StatelessWidget {
             ? tr('channel_number', namedArgs: {'id': channel.id})
             : channel.categories.take(2).join(' · '));
     // The panel's fill, without the blur: the same translucent fill the
-    // glass cards use, so the slice's rows read as one panel.
+    // glass cards use, so the slice's rows read as one panel. Beta104:
+    // the dark tint is gone — a light, near-clear fill, like the cards.
     final reduceMotion = MediaQuery.of(context).disableAnimations;
     final fill = reduceMotion
         ? const Color(0xFF17181A)
-        : const Color(0xFF1B1C1E).withValues(alpha: 0.62);
+        : Colors.white.withValues(alpha: 0.16);
     final edge = highlighted
         ? palette.foreground
         : LiquidGlass.accentOf(context).withValues(alpha: 0.28);

@@ -45,12 +45,30 @@ class _DlhdBrowserViewState extends State<DlhdBrowserView> {
       ..setNavigationDelegate(
         NavigationDelegate(
           onPageFinished: (_) => _injectBridge(),
+          // Beta104: surface main-frame load failures. A load that fails
+          // silently was invisible in every log so far — the constants
+          // poll just timed out on empty reads. Only main-frame errors
+          // are reported (a missing image is noise); the session names
+          // the failure on the timeout line, so the next log can tell
+          // a page that never loaded from a page whose constants never
+          // appeared. The summary carries no URL — the page URL can
+          // carry a token.
+          onWebResourceError: (error) {
+            if (error.isForMainFrame == true) {
+              widget.session.reportLoadError(
+                '${error.errorType} code=${error.errorCode} '
+                'host=${Uri.tryParse(error.url ?? '')?.host ?? '?'}',
+              );
+            }
+          },
         ),
       );
     widget.session.attachBrowser(
       load: (url) => _controller.loadRequest(Uri.parse(url)),
       readTicket: _readTicket,
       readLoaderConfig: _readLoaderConfig,
+      readReadyState: _readReadyState,
+      currentUrl: _currentUrl,
     );
   }
 
@@ -72,6 +90,41 @@ class _DlhdBrowserViewState extends State<DlhdBrowserView> {
       );
       if (result is String && result.isNotEmpty) return result;
       return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// `document.readyState` of the loaded embed page, or null when the
+  /// read fails. Beta104: the session gates the constants poll on the
+  /// page actually being loaded (`complete`), so a poll on a page that
+  /// has not finished loading does not burn the timeout on pre-load
+  /// emptiness. A `typeof` guard keeps a half-loaded page from throwing.
+  Future<String?> _readReadyState() async {
+    try {
+      final result = await _controller.runJavaScriptReturningResult(
+        '(function(){try{return document.readyState;}catch(e){return "";}})()',
+      );
+      if (result is! String || result.isEmpty) return null;
+      var state = result;
+      if (state.length >= 2 && state.startsWith('"')) {
+        try {
+          final decoded = jsonDecode(state);
+          if (decoded is String) state = decoded;
+        } catch (_) {}
+      }
+      return state.isEmpty ? null : state;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The WebView's current URL, or null when it cannot be read. Only
+  /// its host + path ever reach the journey log — a page URL must never
+  /// carry a token into the log.
+  Future<String?> _currentUrl() async {
+    try {
+      return await _controller.currentUrl();
     } catch (_) {
       return null;
     }
@@ -108,7 +161,14 @@ class _DlhdBrowserViewState extends State<DlhdBrowserView> {
       if (payload.length >= 2 && payload.startsWith('"')) {
         try {
           final decoded = jsonDecode(payload);
-          if (decoded is String && decoded.isNotEmpty) payload = decoded;
+          // Beta104: assign the decoded string even when it is empty —
+          // the bridge wraps a null evaluation as the JSON-quoted empty
+          // string `""`, and the old `isNotEmpty` guard let that `""`
+          // through as a 2-character payload. The session then counted
+          // it "non-empty but unusable" (beta103: 20/20 reads were `""`),
+          // hiding the real shape of the read from the log. An empty
+          // decoded string collapses to null below.
+          if (decoded is String) payload = decoded;
         } catch (_) {}
       }
       if (payload.isEmpty) return null;

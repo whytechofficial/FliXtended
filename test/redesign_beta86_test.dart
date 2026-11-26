@@ -156,7 +156,7 @@ void main() {
           .map((container) => container.decoration)
           .whereType<BoxDecoration>()
           .firstWhere((decoration) => decoration.border is Border);
-      expect(decoration.color, const Color(0xFF1B1C1E).withValues(alpha: 0.62));
+      expect(decoration.color, Colors.white.withValues(alpha: 0.16));
       // Beta96: the edge is a faint neutral hairline, not the gold
       // accent — the Instagram model: fill difference + barely-visible
       // line, never a bright or accent stroke.

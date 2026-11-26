@@ -31,6 +31,35 @@ typedef DlhdBrowserReadTicket = Future<String?> Function();
 /// outerHTML read); this mirrors that.
 typedef DlhdBrowserReadLoaderConfig = Future<String?> Function();
 
+/// Reads `document.readyState` from the loaded embed page (`loading` /
+/// `interactive` / `complete`), or null when the read fails. Injected so
+/// tests can stand in a fake browser; the Live TV screens wire it to
+/// their WebView.
+///
+/// Beta104: the constants poll is gated on the page actually being
+/// loaded — beta103's poll returned the JSON-quoted empty string on
+/// all 20 reads while a ticket was captured on the same controller
+/// seconds earlier, so the ticket and the constants were never on the
+/// same document (or the document changed between them). Polling
+/// constants on a page that has not finished loading burns the timeout
+/// on pre-load emptiness. Null when no reader is attached — the gate is
+/// then skipped and the constants poll runs as it did in beta103.
+typedef DlhdBrowserReadReadyState = Future<String?> Function();
+
+/// The WebView's current URL, or null when it cannot be read. Only the
+/// host + path ever reach the journey log (see [_sanitizePageUrl]) — a
+/// page URL must never carry a token into the log.
+typedef DlhdBrowserCurrentUrl = Future<String?> Function();
+
+/// Host + path only, never the query: a page URL must never carry a
+/// token into the journey log.
+String _sanitizePageUrl(String? url) {
+  if (url == null || url.isEmpty) return 'unknown';
+  final uri = Uri.tryParse(url);
+  if (uri == null || !uri.hasAuthority) return 'unknown';
+  return '${uri.scheme}://${uri.host}${uri.path}';
+}
+
 /// What [DlhdTicketSource.readLoaderConfig] found in the browser: the
 /// validated loader config, or null when the page never yielded one.
 /// [sawInvalidConfig] is true when the bridge did return the constants
@@ -247,15 +276,20 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
     DlhdBrowserLoad? load,
     DlhdBrowserReadTicket? readTicket,
     DlhdBrowserReadLoaderConfig? readLoaderConfig,
+    DlhdBrowserReadReadyState? readReadyState,
+    DlhdBrowserCurrentUrl? currentUrl,
     bool Function()? isCancelled,
     this.warmUpTimeout = const Duration(seconds: 30),
     this.pollInterval = const Duration(seconds: 1),
     this.embedConfigTimeout = const Duration(seconds: 10),
     this.embedConfigPollInterval = const Duration(milliseconds: 500),
+    this.embedReadyTimeout = const Duration(seconds: 10),
     DateTime Function()? now,
   })  : _load = load,
         _readTicket = readTicket,
         _readLoaderConfig = readLoaderConfig,
+        _readReadyState = readReadyState,
+        _currentUrl = currentUrl,
         _isCancelled = isCancelled,
         _now = now ?? DateTime.now;
 
@@ -271,12 +305,23 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
   final Duration embedConfigTimeout;
   final Duration embedConfigPollInterval;
 
+  /// How long [readLoaderConfig] waits for the page to finish loading
+  /// (`document.readyState === 'complete'`) before it starts polling
+  /// the constants. A page that has not finished loading cannot have
+  /// run its constants block yet — polling it burns the timeout on
+  /// pre-load emptiness (beta103: 20/20 empty reads). Runs before the
+  /// constants poll, so the two bounds together stay inside the fast
+  /// path's 30s cap on a normal resolve.
+  final Duration embedReadyTimeout;
+
   /// The clock, injectable so tests can move time without waiting for it.
   final DateTime Function() _now;
 
   DlhdBrowserLoad? _load;
   DlhdBrowserReadTicket? _readTicket;
   DlhdBrowserReadLoaderConfig? _readLoaderConfig;
+  DlhdBrowserReadReadyState? _readReadyState;
+  DlhdBrowserCurrentUrl? _currentUrl;
   final bool Function()? _isCancelled;
 
   DlhdTicket? _ticket;
@@ -286,12 +331,39 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
 
   bool get hasWarmTicket => _ticket?.isValidAt(_now()) ?? false;
 
+  /// The loader config read from the very page that issued the cached
+  /// ticket, with the embed URL it was read from. His app's invariant
+  /// (the page that issues the ticket is the same page that serves the
+  /// playlist): the ticket and the constants travel together, so a
+  /// resolve for that embed needs no reload and no second page to go
+  /// wrong. Cleared with the ticket; a resolve for another embed falls
+  /// through to the load + readyState-gated poll below.
+  ({String embedUrl, DlhdLoaderConfig? config, bool sawInvalidConfig})?
+      _ticketPageConfig;
+
   String? _embedUrl;
 
   /// The embed URL the browser last loaded. A warm ticket does not reload
   /// the page, so the browser can be showing another channel's embed —
   /// [readLoaderConfig] loads the requested one first when this differs.
   String? _loadedUrl;
+
+  /// The last main-frame load failure the WebView reported for the page
+  /// it is showing (`onWebResourceError`, via [reportLoadError]),
+  /// cleared on the next navigation. A load that fails silently was
+  /// invisible in every log so far — the poll just timed out on empty
+  /// reads. The timeout line now names it, so the next log can tell a
+  /// page that never loaded from a page whose constants never appeared.
+  String? _lastLoadError;
+
+  /// Reports a main-frame load failure for the page the browser is
+  /// showing, called by the Live TV screen's WebView delegate. One
+  /// short summary, no URLs (the page URL can carry a token).
+  void reportLoadError(String summary) {
+    if (_disposed) return;
+    _lastLoadError = summary;
+  }
+
   Future<bool>? _warmUpFlight;
   DateTime? _lastActivity;
   Timer? _idleTimer;
@@ -306,15 +378,23 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
     required DlhdBrowserLoad load,
     required DlhdBrowserReadTicket readTicket,
     DlhdBrowserReadLoaderConfig? readLoaderConfig,
+    DlhdBrowserReadReadyState? readReadyState,
+    DlhdBrowserCurrentUrl? currentUrl,
   }) {
     _load = load;
     _readTicket = readTicket;
     _readLoaderConfig = readLoaderConfig;
+    _readReadyState = readReadyState;
+    _currentUrl = currentUrl;
   }
 
   /// Records a ticket the page's own bridge reported (via the WebView's
   /// JavaScript channel). A valid ticket is cached exactly like one the
-  /// poll loop found; anything else is ignored.
+  /// poll loop found; anything else is ignored. The constants are read
+  /// from the same page, at the same moment, and cached with the ticket
+  /// — the page that issues the ticket is the page that serves the
+  /// playlist (his app's invariant, beta104): a resolve for that embed
+  /// then needs no reload and no second page to go wrong.
   void reportTicket(String raw) {
     if (_disposed) return;
     final ticket = DlhdTicket.tryParse(raw, now: _now());
@@ -323,6 +403,45 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
     _lastActivity = _now();
     _startIdleTimer();
     notifyListeners();
+    unawaited(_captureTicketPageConfig(_loadedUrl));
+  }
+
+  /// Reads the loader constants from the page that just issued a
+  /// ticket and caches them with it, so [readLoaderConfig] can answer
+  /// for that embed without reloading the page or polling a second
+  /// one. A page that answers nothing usable is logged and left
+  /// uncached — the poll stays the fallback. Never throws; a failed
+  /// read must not lose the ticket it was read alongside.
+  Future<void> _captureTicketPageConfig(String? embedUrl) async {
+    if (_disposed || embedUrl == null) return;
+    final readConfig = _readLoaderConfig;
+    if (readConfig == null) return;
+    String? raw;
+    try {
+      raw = await readConfig();
+    } catch (_) {
+      return;
+    }
+    if (_disposed) return;
+    if (raw == null || raw.isEmpty) {
+      // The page solved its challenge but its constants block never
+      // yielded strings — the ticket and the constants were not on the
+      // same document (beta103: the poll returned "" 20/20 while a
+      // ticket sat captured on the same controller). Name it: the next
+      // log can tell the two apart without inference.
+      logLiveTvJourney(
+        'ticket captured but loader config unreadable on the same page: ${_sanitizePageUrl(embedUrl)}',
+      );
+      return;
+    }
+    final config = parseDlhdLoaderConfigJson(raw);
+    if (config != null) {
+      _ticketPageConfig = (embedUrl: embedUrl, config: config, sawInvalidConfig: false);
+    } else if (_looksLikeLoaderConfigJson(raw)) {
+      _ticketPageConfig = (embedUrl: embedUrl, config: null, sawInvalidConfig: true);
+    }
+    // Malformed bridge JSON or transport noise: cache nothing, the
+    // constants poll stays the fallback.
   }
 
   void noteActivity() {
@@ -356,6 +475,7 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
     }
     try {
       _loadedUrl = embedUrl;
+      _lastLoadError = null;
       await load(embedUrl);
     } catch (_) {
       logLiveTvJourney('browser warm-up: embed load failed');
@@ -378,6 +498,12 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
           _startIdleTimer();
           notifyListeners();
           logLiveTvJourney('browser warm-up: ticket captured');
+          // The constants are read from this same page, at this same
+          // moment, and cached with the ticket (beta104): the page
+          // that issues the ticket is the page that serves the
+          // playlist. A resolve for this embed then needs no reload
+          // and no second page to go wrong.
+          await _captureTicketPageConfig(embedUrl);
           return true;
         }
       }
@@ -411,6 +537,9 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
   void invalidateTicket() {
     if (_ticket == null) return;
     _ticket = null;
+    // The ticket and its page's constants travel together — a stale
+    // config for a dead ticket must not answer a later resolve.
+    _ticketPageConfig = null;
     notifyListeners();
   }
 
@@ -418,6 +547,15 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
   Future<DlhdLoaderConfigRead> readLoaderConfig(String embedUrl) async {
     const noConfig = (config: null, sawInvalidConfig: false);
     if (_disposed) return noConfig;
+    // The constants were read from the very page that issued the
+    // cached ticket, at ticket-capture time (beta104) — answer from
+    // that cache, no reload, no second page to go wrong. A resolve for
+    // another embed falls through to the load + gated poll below.
+    final cached = _ticketPageConfig;
+    if (cached != null && cached.embedUrl == embedUrl) {
+      logLiveTvJourney('loader config from ticket page (cached)');
+      return (config: cached.config, sawInvalidConfig: cached.sawInvalidConfig);
+    }
     final load = _load;
     final readConfig = _readLoaderConfig;
     if (load == null || readConfig == null) return noConfig;
@@ -426,9 +564,46 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
       // be showing another channel's embed — its loader constants would
       // name the wrong channel. Load this channel's embed first.
       _loadedUrl = embedUrl;
+      _lastLoadError = null;
       try {
         await load(embedUrl);
       } catch (_) {
+        return noConfig;
+      }
+    }
+    // Beta104: do not poll a page that has not finished loading. The
+    // constants are set by the page's script block, so they cannot be
+    // there before `document.readyState === 'complete'` — polling a
+    // loading page burns the timeout on pre-load emptiness (beta103:
+    // 20/20 reads returned the JSON-quoted empty string). The gate
+    // waits up to [embedReadyTimeout] for `complete`, then the
+    // constants poll runs as before. Without a readyState reader the
+    // gate is skipped (beta103 behaviour).
+    final readReadyState = _readReadyState;
+    if (readReadyState != null) {
+      final readyDeadline = _now().add(embedReadyTimeout);
+      var readyState = 'unknown';
+      var ready = false;
+      while (_now().isBefore(readyDeadline)) {
+        if (_disposed || (_isCancelled?.call() ?? false)) return noConfig;
+        try {
+          readyState = await readReadyState() ?? 'unknown';
+        } catch (_) {
+          readyState = 'unknown';
+        }
+        if (readyState == 'complete') {
+          ready = true;
+          break;
+        }
+        await Future.delayed(embedConfigPollInterval);
+      }
+      if (!ready) {
+        logLiveTvJourney(
+          'embed config read timed out: page never complete; '
+          'readyState=$readyState; '
+          'page=${_sanitizePageUrl(await _currentUrlSafe())}; '
+          'loadError=${_lastLoadError ?? 'none'}',
+        );
         return noConfig;
       }
     }
@@ -483,11 +658,43 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
     // whether the read returned null, a truncated string, or HTML
     // without constants. Record the shape of what came back — counts
     // and the last length, never the content (it carries upstream URLs).
+    // Beta104: also record the page state the poll ran against — its
+    // URL (host + path only, never the query) and its readyState, plus
+    // any main-frame load failure the WebView reported. Beta103's log
+    // could not decide whether the ticket and the constants came from
+    // different documents, or the document changed between them; this
+    // line decides it without inference.
+    final readyState = _readReadyState == null
+        ? 'unknown (no reader)'
+        : await _readReadyStateSafe();
     logLiveTvJourney(
       'embed config read timed out: $reads reads, $nullReads null, '
-      '$badReads non-empty but unusable, last length $lastLength',
+      '$badReads non-empty but unusable, last length $lastLength; '
+      'page=${_sanitizePageUrl(await _currentUrlSafe())}; '
+      'readyState=$readyState; loadError=${_lastLoadError ?? 'none'}',
     );
     return noConfig;
+  }
+
+  /// The WebView's current URL through the injected reader, or null
+  /// when there is no reader or it throws. Never lets a reader failure
+  /// lose the diagnostic line it was meant to feed.
+  Future<String?> _currentUrlSafe() async {
+    try {
+      return await _currentUrl?.call();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The page's readyState through the injected reader, or 'unknown'
+  /// when there is no reader or it throws.
+  Future<String> _readReadyStateSafe() async {
+    try {
+      return await _readReadyState?.call() ?? 'unknown';
+    } catch (_) {
+      return 'unknown';
+    }
   }
 
   /// True when [raw] decodes to a JSON object — i.e. the bridge returned
@@ -524,6 +731,7 @@ class DlhdBrowserSession extends ChangeNotifier implements DlhdTicketSource {
     _idleTimer = null;
     _warmUpFlight = null;
     _ticket = null;
+    _ticketPageConfig = null;
     super.dispose();
   }
 }

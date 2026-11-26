@@ -16,6 +16,16 @@ class _FakeBrowser {
   var failLoad = false;
   var configReads = 0;
 
+  /// The page states the fake's readyState reader returns, in order;
+  /// when the list runs out it keeps returning the last one. Null (the
+  /// default) means the browser has no readyState reader at all — the
+  /// session then skips the readyState gate, as on a browser without one.
+  List<String>? readyStatesToReturn;
+  var readyStateReads = 0;
+
+  /// The URL the fake's current-URL reader returns.
+  String? currentUrlToReturn;
+
   Future<void> load(String url) async {
     loads.add(url);
     if (failLoad) throw StateError('load failed');
@@ -27,21 +37,36 @@ class _FakeBrowser {
     configReads++;
     return configJsonToReturn;
   }
+
+  Future<String?> readReadyState() async {
+    final states = readyStatesToReturn;
+    if (states == null) return null;
+    readyStateReads++;
+    final index = (readyStateReads - 1).clamp(0, states.length - 1);
+    return states[index];
+  }
+
+  Future<String?> readCurrentUrl() async => currentUrlToReturn;
 }
 
 DlhdBrowserSession _session(
   _FakeBrowser browser, {
   Duration warmUpTimeout = const Duration(seconds: 2),
   Duration embedConfigTimeout = const Duration(seconds: 2),
+  Duration embedReadyTimeout = const Duration(seconds: 2),
 }) =>
     DlhdBrowserSession(
       load: browser.load,
       readTicket: browser.readTicket,
       readLoaderConfig: browser.readLoaderConfig,
+      readReadyState:
+          browser.readyStatesToReturn == null ? null : browser.readReadyState,
+      currentUrl: browser.readCurrentUrl,
       warmUpTimeout: warmUpTimeout,
       pollInterval: const Duration(milliseconds: 20),
       embedConfigTimeout: embedConfigTimeout,
       embedConfigPollInterval: const Duration(milliseconds: 20),
+      embedReadyTimeout: embedReadyTimeout,
     );
 
 void main() {
@@ -526,6 +551,225 @@ void main() {
       expect(read.config, isNotNull);
       expect(read.config!.channel, 'premium61');
       expect(reads, 3);
+    });
+
+    test('warmUp captures the loader config with the ticket', () async {
+      // Beta104: the page that issues the ticket is the same page that
+      // serves the playlist (his app's invariant) — the constants are
+      // read from that page at ticket-capture time and cached with the
+      // ticket, so a resolve for the same embed needs no reload and no
+      // second page to go wrong.
+      final browser = _FakeBrowser(
+        ticketToReturn: _ticketWithEpoch(
+          DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
+              1000,
+        ),
+        configJsonToReturn: _realLoaderConfigJson,
+      );
+      final session = _session(browser);
+      addTearDown(session.dispose);
+
+      expect(await session.warmUp('https://embed.test/a'), isTrue);
+      expect(browser.configReads, 1);
+      // The constants are already cached from the ticket page: a
+      // resolve for the same embed answers without a second read or a
+      // reload, even if the page's constants block has gone away since.
+      browser.configJsonToReturn = null;
+      final read = await session.readLoaderConfig('https://embed.test/a');
+      expect(read.config, isNotNull);
+      expect(read.config!.channel, 'premium61');
+      expect(browser.configReads, 1);
+      expect(browser.loads, ['https://embed.test/a']);
+    });
+
+    test('reportTicket captures the loader config from the same page',
+        () async {
+      // The bridge reports a fresh ticket for the page the browser is
+      // showing: the constants are read from that same page, at the
+      // same moment, and cached with the ticket.
+      final browser = _FakeBrowser(
+        ticketToReturn: _ticketWithEpoch(
+          DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
+              1000,
+        ),
+        configJsonToReturn: _realLoaderConfigJson,
+      );
+      final session = _session(browser);
+      addTearDown(session.dispose);
+
+      expect(await session.warmUp('https://embed.test/a'), isTrue);
+      expect(browser.configReads, 1);
+      session.invalidateTicket();
+      session.reportTicket(
+        _ticketWithEpoch(
+          DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
+              1000,
+        ),
+      );
+      // The capture runs fire-and-forget off the bridge report; give it
+      // a beat to finish before asking for the config.
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(browser.configReads, 2);
+      final read = await session.readLoaderConfig('https://embed.test/a');
+      expect(read.config, isNotNull);
+      expect(browser.configReads, 2);
+      expect(browser.loads, ['https://embed.test/a']);
+    });
+
+    test('readLoaderConfig returns the cached invalid verdict without re-reading',
+        () async {
+      // An invalid config cached at ticket-capture time is final, like
+      // one the poll found: the resolve returns it at once.
+      final browser = _FakeBrowser(
+        ticketToReturn: _ticketWithEpoch(
+          DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
+              1000,
+        ),
+        configJsonToReturn:
+            '{"src":"https://edge.test/premium61/index.m3u8",'
+            '"edge":"https://other.test","channel":"premium61"}',
+      );
+      final session = _session(browser);
+      addTearDown(session.dispose);
+
+      expect(await session.warmUp('https://embed.test/a'), isTrue);
+      expect(browser.configReads, 1);
+      final read = await session.readLoaderConfig('https://embed.test/a');
+      expect(read.config, isNull);
+      expect(read.sawInvalidConfig, isTrue);
+      expect(browser.configReads, 1);
+    });
+
+    test('ticket captured but loader config unreadable is logged', () async {
+      // Beta103: the poll returned "" 20/20 while a ticket sat captured
+      // on the same controller. The capture step names that shape now,
+      // so the next log can tell the two apart without inference.
+      final browser = _FakeBrowser(
+        ticketToReturn: _ticketWithEpoch(
+          DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
+              1000,
+        ),
+        configJsonToReturn: null,
+      );
+      final session = _session(browser);
+      final prints = await _capturePrints(() async {
+        expect(await session.warmUp('https://embed.test/a'), isTrue);
+      });
+      session.dispose();
+      expect(
+        prints,
+        contains(
+          '[LiveTV] ticket captured but loader config unreadable on the same page: https://embed.test/a',
+        ),
+      );
+    });
+
+    test('readLoaderConfig waits for the page to finish loading before polling constants',
+        () async {
+      // Beta104: the constants poll is gated on document.readyState ===
+      // 'complete'. A different embed from the warm-up's, so the ticket
+      // page cache cannot answer it and the gate has to run.
+      final browser = _FakeBrowser(
+        ticketToReturn: _ticketWithEpoch(
+          DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
+              1000,
+        ),
+        configJsonToReturn: _realLoaderConfigJson,
+      )
+        ..readyStatesToReturn = ['loading', 'loading', 'complete'];
+      final session = _session(browser);
+      addTearDown(session.dispose);
+
+      expect(await session.warmUp('https://embed.test/a'), isTrue);
+      expect(browser.readyStateReads, 0,
+          reason: 'warm-up does not gate on readyState');
+      final read = await session.readLoaderConfig('https://embed.test/b');
+      expect(read.config, isNotNull);
+      expect(read.config!.channel, 'premium61');
+      expect(browser.readyStateReads, 3);
+      expect(
+        browser.loads,
+        ['https://embed.test/a', 'https://embed.test/b'],
+      );
+    });
+
+    test('readLoaderConfig names the page state when the page never finishes loading',
+        () async {
+      // Beta104: a page that never reaches `complete` must not burn the
+      // constants timeout on pre-load emptiness — it returns at once,
+      // naming the page URL, its readyState and any load failure, so
+      // the next log decides between the two beta103 hypotheses
+      // without inference.
+      final browser = _FakeBrowser(
+        ticketToReturn: _ticketWithEpoch(
+          DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
+              1000,
+        ),
+        configJsonToReturn: _realLoaderConfigJson,
+      )
+        ..readyStatesToReturn = ['loading']
+        ..currentUrlToReturn =
+            'https://embed.test/premiumtv/daddy.php?id=90';
+      final session = _session(
+        browser,
+        embedReadyTimeout: const Duration(milliseconds: 300),
+      );
+      addTearDown(session.dispose);
+
+      expect(await session.warmUp('https://embed.test/a'), isTrue);
+      final prints = await _capturePrints(() async {
+        final read = await session.readLoaderConfig('https://embed.test/b');
+        expect(read.config, isNull);
+        expect(read.sawInvalidConfig, isFalse);
+      });
+      expect(
+        prints.any(
+          (line) =>
+              line.contains(
+                'embed config read timed out: page never complete',
+              ) &&
+              line.contains('readyState=loading') &&
+              line.contains(
+                'page=https://embed.test/premiumtv/daddy.php',
+              ) &&
+              line.contains('loadError=none'),
+        ),
+        isTrue,
+      );
+    });
+
+    test('a reported load failure is named on the config timeout line',
+        () async {
+      // Beta104: a main-frame load failure the WebView reported must
+      // reach the timeout line — a load that fails silently was
+      // invisible in every log so far.
+      final browser = _FakeBrowser(
+        ticketToReturn: _ticketWithEpoch(
+          DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
+              1000,
+        ),
+        configJsonToReturn: null,
+      );
+      final session = _session(
+        browser,
+        embedConfigTimeout: const Duration(milliseconds: 100),
+      );
+      addTearDown(session.dispose);
+
+      expect(await session.warmUp('https://embed.test/a'), isTrue);
+      session.reportLoadError('net::ERR_NAME_NOT_RESOLVED code=-105 host=embed.test');
+      final prints = await _capturePrints(() async {
+        final read = await session.readLoaderConfig('https://embed.test/a');
+        expect(read.config, isNull);
+      });
+      expect(
+        prints.any(
+          (line) =>
+              line.contains('embed config read timed out:') &&
+              line.contains('loadError=net::ERR_NAME_NOT_RESOLVED code=-105 host=embed.test'),
+        ),
+        isTrue,
+      );
     });
   });
 
