@@ -115,11 +115,12 @@ void main() {
         const Color(0xFFFFFFFF));
   });
 
-  // Beta106 item 1: the primary glass button on artwork is SOLID gold —
-  // the same shared gold as the nav capsule — not the accent at 0.55,
-  // which came out brown over dark artwork. No blur runs under the
-  // opaque fill either.
-  testWidgets('glass on + light mode: hero Play button is solid gold',
+  // Beta107 item 4(b): the primary glass button on artwork is liquid
+  // glass with the blur — the title gold as a strong tint (0.70) over
+  // the blurred artwork, so it reads as gold and the blur still shows
+  // through. Beta106's solid gold is superseded by Aadil's "Bring
+  // liquid glass blur here".
+  testWidgets('glass on + light mode: hero Play button is liquid glass gold',
       (tester) async {
     await pumpArtworkButton(
       tester,
@@ -135,19 +136,20 @@ void main() {
     );
     final context = tester.element(find.byType(PillButton));
     final gold = LiquidGlass.solidGoldOf(context);
-    // The LiquidGlass tint around the button is the solid gold, opaque.
+    // The LiquidGlass tint around the button is the title gold, strong
+    // enough to read as gold, translucent enough for the blur to show.
     final glass = tester.widget<LiquidGlass>(find.byType(LiquidGlass));
-    expect(glass.tint, gold);
-    expect(glass.tint!.a, 1.0);
-    // And no BackdropFilter blurs the poster under an opaque button.
-    expect(find.byType(BackdropFilter), findsNothing);
+    expect(glass.tint, gold.withValues(alpha: 0.70));
+    // And the blur runs under it: liquid glass, not solid gold.
+    expect(find.byType(BackdropFilter), findsOneWidget);
     // The label stays black on the gold.
     expect(tester.widget<Text>(find.text('Play')).style!.color,
         const Color(0xFF000000));
   });
 
-  // Beta106 item 1, brand theme: the gold reads as a yellow gold, not
-  // the accent's dark bronze and not a pale beige.
+  // Beta107 item 4(b), brand theme: the gold reads as a yellow gold,
+  // not the accent's dark bronze and not a pale beige — translucent
+  // now, over the blur.
   testWidgets('brand theme: hero Play button is a yellow gold, not brown',
       (tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -179,14 +181,16 @@ void main() {
     await tester.pumpAndSettle();
     final glass = tester.widget<LiquidGlass>(find.byType(LiquidGlass));
     final tint = glass.tint!;
-    expect(tint.a, 1.0);
+    // Translucent (8-bit alpha 0.70 * 255), not opaque: the blur
+    // shows through the gold.
+    expect((tint.a * 255).round(), (0.70 * 255).round());
     // A yellow gold: hue in the gold band, vivid, mid-tone — not the
     // accent's dark bronze (#7E570E) and not a pale beige.
     final hsl = HSLColor.fromColor(tint);
     expect(hsl.hue, inInclusiveRange(30, 50));
     expect(hsl.saturation, greaterThan(0.5));
     expect(hsl.lightness, inInclusiveRange(0.45, 0.65));
-    expect(find.byType(BackdropFilter), findsNothing);
+    expect(find.byType(BackdropFilter), findsOneWidget);
   });
 
   testWidgets('glass off + light mode: white round-button icon goes dark',

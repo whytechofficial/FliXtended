@@ -1,31 +1,30 @@
+import 'package:flixquest/models/app_colors.dart';
 import 'package:flixquest/widgets/liquid_glass.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  /// Beta96: the reflection is GONE — totally. Beta95's soft border
-  /// glow (a blurred 5 dp stroke around the full perimeter) read
-  /// on-device as a bright RING around every glass surface — Aadil:
-  /// "it made everything worse". So the glow painter is deleted, and
-  /// with it the LiquidGlass gloss switch that gated it: there is no
-  /// painted highlight of any kind left. The glass
-  /// look is 100% the Instagram/Telegram model — a translucent fill +
-  /// the backdrop blur of the content behind, a faint neutral
-  /// hairline, and a soft drop shadow. The border is one plain uniform
-  /// hairline on all four sides: white at 0.14 in dark mode, onSurface
-  /// at 0.14 in light mode (0.18 on the solid panel). Selected states
-  /// are soft translucent-fill capsules, never strokes — [GlassChip]
-  /// keeps its accent tint and drops the stronger accent edge.
+  /// Beta107 (Aadil, Nov 26, "let the Material D3 completely take over
+  /// the app"): the app is Material 3 now — flat tonal surfaces, NO
+  /// glass blur and NO glass fill anywhere, EXCEPT the surfaces that
+  /// opt in with [LiquidGlass.glass]: the hero Play button, the
+  /// details action chips, and (in the fork) the player controls. The
+  /// DEFAULT [LiquidGlass] / [GlassCard] / [GlassChip] /
+  /// [LiquidGlassPill] is a flat opaque M3 tonal surface
+  /// ([ColorScheme.surfaceContainer]) with no BackdropFilter, no
+  /// translucent fill, no hairline and no shadow. A [tint] wash still
+  /// applies over the flat fill (a selected chip's accent tint), and a
+  /// caller-passed borderColor still draws its edge. The [solid] panel
+  /// (the bottom nav pill, beta106) keeps its exact opaque colours,
+  /// hairline and shadow.
   ///
-  /// Beta104 revises the model (Aadil, Nov 26, refined twice the same
-  /// morning): the beta100 shared blur read as one huge pill, and the
-  /// blur cost frames on the home screen too, on his phone and a
-  /// friend's — so the PLAYER gets zero blur, the HOME SCREEN keeps a
-  /// light blur at sigma 6 (a touch down from the 7–8 it was), and
-  /// everywhere else the blur drops much more, to the light standard
-  /// (3). The dark tint is gone: the fill is a light, near-clear white
-  /// in both modes. The fill + hairline + shadow carry the glass look
-  /// alone where the filter went.
+  /// Before beta107 this widget was glass by default (the Instagram/
+  /// Telegram model, beta96: translucent fill + backdrop blur + faint
+  /// neutral hairline + soft shadow; light blur sigma 3, home sigma 6,
+  /// beta104). The glass assertions below now pump with `glass: true`;
+  /// the flat-default assertions pump without it. The beta96 "no
+  /// painted highlight" rule still holds in both modes: there is no
+  /// glare, no ring, no top light anywhere.
   BoxDecoration panelDecoration(WidgetTester tester, Type rootType) {
     final containers = tester.widgetList<Container>(
       find.descendant(
@@ -39,8 +38,8 @@ void main() {
     return decorated.single.decoration as BoxDecoration;
   }
 
-  Border panelBorder(WidgetTester tester, Type rootType) =>
-      panelDecoration(tester, rootType).border as Border;
+  Border? panelBorder(WidgetTester tester, Type rootType) =>
+      panelDecoration(tester, rootType).border as Border?;
 
   List<Positioned> innerStrips(WidgetTester tester, Type rootType) => tester
       .widgetList<Positioned>(
@@ -77,7 +76,7 @@ void main() {
   }
 
   void expectUniformFaintBorder(WidgetTester tester, Type rootType) {
-    final border = panelBorder(tester, rootType);
+    final border = panelBorder(tester, rootType)!;
     expect(border.top.color, border.left.color);
     expect(border.left.color, border.right.color);
     expect(border.right.color, border.bottom.color);
@@ -89,8 +88,9 @@ void main() {
     WidgetTester tester, {
     required Brightness brightness,
     bool reduceMotion = false,
+    bool glass = false,
   }) async {
-    const card = GlassCard(child: Text('x'));
+    final card = GlassCard(glass: glass, child: const Text('x'));
     await tester.pumpWidget(
       MaterialApp(
         theme: ThemeData(brightness: brightness),
@@ -110,6 +110,7 @@ void main() {
     WidgetTester tester, {
     required Brightness brightness,
     required bool selected,
+    bool glass = false,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -117,6 +118,7 @@ void main() {
         home: Scaffold(
           body: GlassChip(
             selected: selected,
+            glass: glass,
             child: const Text('x'),
           ),
         ),
@@ -124,9 +126,38 @@ void main() {
     );
   }
 
-  testWidgets('dark mode: blur-through glass, no ring, no line',
+  testWidgets('beta107: the default card is flat M3, no blur, no glass fill',
       (tester) async {
-    await pumpCard(tester, brightness: Brightness.dark);
+    for (final brightness in [Brightness.dark, Brightness.light]) {
+      await pumpCard(tester, brightness: brightness);
+      // Settle the AnimatedTheme transition, so the panel reads the
+      // pumped theme's surfaceContainer, not the previous theme's.
+      await tester.pumpAndSettle();
+      expect(innerStrips(tester, GlassCard), isEmpty);
+      expectNoPaintedHighlight(tester, GlassCard);
+      // No blur at all by default: the flat tonal surface.
+      expect(
+        find.descendant(
+          of: find.byType(GlassCard),
+          matching: find.byType(BackdropFilter),
+        ),
+        findsNothing,
+      );
+      final decoration = panelDecoration(tester, GlassCard);
+      expect(
+        decoration.color,
+        ThemeData(brightness: brightness).colorScheme.surfaceContainer,
+      );
+      // No hairline and no shadow on the flat surface: the tonal
+      // fill is the edge.
+      expect(panelBorder(tester, GlassCard), isNull);
+      expect(decoration.boxShadow, isNull);
+    }
+  });
+
+  testWidgets('beta107: glass:true dark mode blurs, no ring, no line',
+      (tester) async {
+    await pumpCard(tester, brightness: Brightness.dark, glass: true);
     // No strip inside the card at all, and no painted highlight of
     // any kind — no glow, no ring, no top light.
     expect(innerStrips(tester, GlassCard), isEmpty);
@@ -154,14 +185,14 @@ void main() {
     // line, never by a bright or accent stroke.
     expectUniformFaintBorder(tester, GlassCard);
     expect(
-      panelBorder(tester, GlassCard).top.color,
+      panelBorder(tester, GlassCard)!.top.color,
       Colors.white.withValues(alpha: 0.14),
     );
   });
 
-  testWidgets('light mode: blur-through glass, no ring, no line',
+  testWidgets('beta107: glass:true light mode blurs, no ring, no line',
       (tester) async {
-    await pumpCard(tester, brightness: Brightness.light);
+    await pumpCard(tester, brightness: Brightness.light, glass: true);
     expect(innerStrips(tester, GlassCard), isEmpty);
     expectNoPaintedHighlight(tester, GlassCard);
     expect(
@@ -175,7 +206,7 @@ void main() {
     expect(decoration.color, Colors.white.withValues(alpha: 0.55));
     expectUniformFaintBorder(tester, GlassCard);
     expect(
-      panelBorder(tester, GlassCard).top.color,
+      panelBorder(tester, GlassCard)!.top.color,
       ThemeData(brightness: Brightness.light)
           .colorScheme
           .onSurface
@@ -183,16 +214,17 @@ void main() {
     );
   });
 
-  testWidgets('reduced motion: solid panel, still no painted highlight',
+  testWidgets('beta107: glass:true + reduced motion falls back to flat',
       (tester) async {
     await pumpCard(
       tester,
       brightness: Brightness.dark,
       reduceMotion: true,
+      glass: true,
     );
     expect(innerStrips(tester, GlassCard), isEmpty);
     expectNoPaintedHighlight(tester, GlassCard);
-    // No blur at all under reduced motion — the solid opaque panel.
+    // No blur at all under reduced motion — the flat opaque panel.
     expect(
       find.descendant(
         of: find.byType(GlassCard),
@@ -201,15 +233,78 @@ void main() {
       findsNothing,
     );
     final decoration = panelDecoration(tester, GlassCard);
-    expect(decoration.color, const Color(0xFF17181A));
-    expectUniformFaintBorder(tester, GlassCard);
+    expect(
+      decoration.color,
+      ThemeData(brightness: Brightness.dark).colorScheme.surfaceContainer,
+    );
+    expect(panelBorder(tester, GlassCard), isNull);
   });
 
-  testWidgets('selected chip: soft tint capsule, never a stroke',
+  testWidgets('beta107: selected chip is a tinted flat capsule, never a stroke',
       (tester) async {
     await pumpChip(tester, brightness: Brightness.dark, selected: true);
     expectNoPaintedHighlight(tester, GlassChip);
-    // The selection is the accent tint fill only.
+    // No blur by default, and the selection is the accent tint fill
+    // only, over the flat tonal surface.
+    expect(
+      find.descendant(
+        of: find.byType(GlassChip),
+        matching: find.byType(BackdropFilter),
+      ),
+      findsNothing,
+    );
+    expect(
+      panelDecoration(tester, GlassChip).color,
+      ThemeData(brightness: Brightness.dark).colorScheme.surfaceContainer,
+    );
+    final fills = tester.widgetList<ColoredBox>(
+      find.descendant(
+        of: find.byType(GlassChip),
+        matching: find.byType(ColoredBox),
+      ),
+    );
+    expect(fills, hasLength(1));
+    expect(
+      fills.single.color,
+      ThemeData(brightness: Brightness.dark)
+          .colorScheme
+          .primary
+          .withValues(alpha: 0.22),
+    );
+    // And no border on the flat chip — the tint is the selection.
+    expect(panelBorder(tester, GlassChip), isNull);
+  });
+
+  testWidgets('beta107: unselected chip is a plain flat capsule',
+      (tester) async {
+    await pumpChip(tester, brightness: Brightness.dark, selected: false);
+    expectNoPaintedHighlight(tester, GlassChip);
+    expect(
+      find.descendant(
+        of: find.byType(GlassChip),
+        matching: find.byType(ColoredBox),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(GlassChip),
+        matching: find.byType(BackdropFilter),
+      ),
+      findsNothing,
+    );
+    expect(panelBorder(tester, GlassChip), isNull);
+  });
+
+  testWidgets('beta107: glass:true selected chip keeps the tint + hairline',
+      (tester) async {
+    await pumpChip(
+      tester,
+      brightness: Brightness.dark,
+      selected: true,
+      glass: true,
+    );
+    expectNoPaintedHighlight(tester, GlassChip);
     final fills = tester.widgetList<ColoredBox>(
       find.descendant(
         of: find.byType(GlassChip),
@@ -228,25 +323,7 @@ void main() {
     // accent edge on the selected chip.
     expectUniformFaintBorder(tester, GlassChip);
     expect(
-      panelBorder(tester, GlassChip).top.color,
-      Colors.white.withValues(alpha: 0.14),
-    );
-  });
-
-  testWidgets('unselected chip: no tint, same faint hairline',
-      (tester) async {
-    await pumpChip(tester, brightness: Brightness.dark, selected: false);
-    expectNoPaintedHighlight(tester, GlassChip);
-    expect(
-      find.descendant(
-        of: find.byType(GlassChip),
-        matching: find.byType(ColoredBox),
-      ),
-      findsNothing,
-    );
-    expectUniformFaintBorder(tester, GlassChip);
-    expect(
-      panelBorder(tester, GlassChip).top.color,
+      panelBorder(tester, GlassChip)!.top.color,
       Colors.white.withValues(alpha: 0.14),
     );
   });
@@ -261,7 +338,9 @@ void main() {
         theme: ThemeData(brightness: Brightness.dark),
         home: const Scaffold(
           body: GlassCard(
+            glass: true,
             child: GlassPillButton(
+              glass: true,
               label: 'Confirm',
               onPressed: null,
             ),
@@ -286,8 +365,9 @@ void main() {
         theme: ThemeData(brightness: Brightness.dark),
         home: const Scaffold(
           body: GlassCard(
+            glass: true,
             blur: false,
-            child: GlassCard(child: Text('x')),
+            child: GlassCard(glass: true, child: Text('x')),
           ),
         ),
       ),
@@ -301,7 +381,7 @@ void main() {
     // it much more, app-wide — and lose the dark tint. The standard
     // dropped 8 → 3, and the dark-mode fill is a near-clear white now.
     expect(LiquidGlass.lightBlurSigma, 3);
-    await pumpCard(tester, brightness: Brightness.dark);
+    await pumpCard(tester, brightness: Brightness.dark, glass: true);
     final decoration = panelDecoration(tester, GlassCard);
     expect(decoration.color, Colors.white.withValues(alpha: 0.16));
     expect(
@@ -324,6 +404,7 @@ void main() {
         theme: ThemeData(brightness: Brightness.dark),
         home: const Scaffold(
           body: LiquidGlassPill(
+            glass: true,
             blur: false,
             child: Text('x'),
           ),
@@ -336,6 +417,27 @@ void main() {
     expectUniformFaintBorder(tester, LiquidGlassPill);
   });
 
+  testWidgets('beta107: a default pill is flat, no filter, no hairline',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: const Scaffold(
+          body: LiquidGlassPill(
+            child: Text('x'),
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(BackdropFilter), findsNothing);
+    final decoration = panelDecoration(tester, LiquidGlassPill);
+    expect(
+      decoration.color,
+      ThemeData(brightness: Brightness.dark).colorScheme.surfaceContainer,
+    );
+    expect(panelBorder(tester, LiquidGlassPill), isNull);
+  });
+
   testWidgets('beta104: home surfaces keep their light blur at sigma 6',
       (tester) async {
     // Aadil, Nov 26 (refined twice): the home screen keeps a light
@@ -343,6 +445,9 @@ void main() {
     // it a little further down" — picked 6, a touch down from the 7–8
     // it was — while the rest of the app drops to the light standard
     // (3). Home surfaces opt out of the light clamp with maxSigma.
+    // Beta107: the home header itself went flat with the M3 migration,
+    // but the constant and the glass opt-in path keep the sigma-6
+    // standard for the surfaces that still blur (the hero Play button).
     expect(LiquidGlass.homeBlurSigma, 6);
     expect(LiquidGlass.lightBlurSigma, 3);
     await tester.pumpWidget(
@@ -350,6 +455,7 @@ void main() {
         theme: ThemeData(brightness: Brightness.dark),
         home: const Scaffold(
           body: LiquidGlassPill(
+            glass: true,
             maxSigma: LiquidGlass.homeBlurSigma,
             child: Text('x'),
           ),
@@ -359,14 +465,16 @@ void main() {
     expect(find.byType(BackdropFilter), findsOneWidget);
   });
 
-  // Beta106 item 1: the shared solid gold is the accent's own hue
-  // lifted to the vivid mid-tone the icon golds live at — one gold
-  // in both themes, never the accent's own tones (a dark bronze in
-  // light, a pale beige as a container). A near-grey accent
-  // (monochrome) stays grey.
+  // Beta106 item 1, beta107: the shared solid gold is the accent's
+  // own hue at the Rings of Power title gold's saturation/lightness
+  // — so the brand theme lands on the title gold itself (#D89838),
+  // one gold in both themes. A near-grey accent (monochrome) stays
+  // grey.
   testWidgets('beta106: solidGoldOf is one vivid gold in both themes',
       (tester) async {
-    const seed = Color(0xFFC5A577);
+    // The brand theme (whose accent IS the title gold in both
+    // themes, beta107), so the solid gold is the title gold itself.
+    const titleGold = Color(0xFFD89838);
     Color? goldLight;
     Color? goldDark;
     Color? greyGold;
@@ -374,10 +482,7 @@ void main() {
     // captured gold is the pumped theme's, not the previous one's.
     await tester.pumpWidget(
       MaterialApp(
-        theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(
-              seedColor: seed, brightness: Brightness.light),
-        ),
+        theme: ThemeData(colorScheme: AppColor.flixtendedDefault(false)),
         home: Builder(
           builder: (context) {
             goldLight = LiquidGlass.solidGoldOf(context);
@@ -389,10 +494,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pumpWidget(
       MaterialApp(
-        theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(
-              seedColor: seed, brightness: Brightness.dark),
-        ),
+        theme: ThemeData(colorScheme: AppColor.flixtendedDefault(true)),
         home: Builder(
           builder: (context) {
             goldDark = LiquidGlass.solidGoldOf(context);
@@ -416,14 +518,20 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    // Both themes land on the same yellow gold: hue in the gold band,
-    // vivid, mid-tone — far from the light primary's bronze and the
-    // container's pale beige.
+    // Both themes land on the title gold itself: hue in the gold
+    // band, vivid, mid-tone — and bit-close to #D89838 (the HSL
+    // round-trip may shift a channel by 1).
     for (final gold in <Color>[goldLight!, goldDark!]) {
       final hsl = HSLColor.fromColor(gold);
       expect(hsl.hue, inInclusiveRange(30, 50));
       expect(hsl.saturation, greaterThan(0.5));
       expect(hsl.lightness, inInclusiveRange(0.45, 0.65));
+      expect(((gold.r * 255).round() - (titleGold.r * 255).round()).abs(),
+          lessThanOrEqualTo(2));
+      expect(((gold.g * 255).round() - (titleGold.g * 255).round()).abs(),
+          lessThanOrEqualTo(2));
+      expect(((gold.b * 255).round() - (titleGold.b * 255).round()).abs(),
+          lessThanOrEqualTo(2));
     }
     // And the two themes agree with each other at a glance: same
     // hue, same vividness, same tone (the accent's hue differs a

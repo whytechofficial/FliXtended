@@ -339,29 +339,98 @@ void main() {
     );
   }
 
-  // Beta106 item 2: the capsule is clamped inside the bar. Centred on
-  // its slot it used to start before the bar's left edge (Home) and end
-  // past its right edge (My Flix), and the pill clipped it — exactly
-  // what the circled screenshots showed.
-  testWidgets('the capsule stays inside the bar on the end tabs',
+  // Beta106 item 2, beta107 item 2: the capsule is inset from the
+  // bar's ends by 10dp. Centred on its slot it used to start before
+  // the bar's left edge (Home) and end past its right edge (My Flix),
+  // and the pill clipped it — exactly what the circled screenshots
+  // showed. Beta106's clamp kept it inside but flush against the
+  // edge, which still read as cut off / half a pill. Now it always
+  // keeps bar surface around it, at Home, My Flix, and New & Hot
+  // (the longest label) alike.
+  testWidgets('the capsule keeps a margin inside the bar on the end tabs',
       (tester) async {
     // A narrow phone: the end-slot capsules are wider than their slots.
     await _pumpShell(tester, size: const Size(320, 700));
     final bar = tester.getRect(find.byType(LiquidGlassPill));
     // Home (left end).
     var capsule = capsuleRect(tester);
-    expect(capsule.left, greaterThanOrEqualTo(bar.left - 0.5));
-    expect(capsule.right, lessThanOrEqualTo(bar.right + 0.5));
+    expect(capsule.left, greaterThanOrEqualTo(bar.left + 10 - 0.5));
+    expect(capsule.right, lessThanOrEqualTo(bar.right - 10 + 0.5));
     // My Flix (right end) and New & Hot (the longest label).
     for (final tab in <MobileTab>[MobileTab.mine, MobileTab.newAndHot]) {
       await tester.tap(_navItem(tab));
       await tester.pumpAndSettle();
       capsule = capsuleRect(tester);
-      expect(capsule.left, greaterThanOrEqualTo(bar.left - 0.5),
+      expect(capsule.left, greaterThanOrEqualTo(bar.left + 10 - 0.5),
           reason: '$tab left');
-      expect(capsule.right, lessThanOrEqualTo(bar.right + 0.5),
+      expect(capsule.right, lessThanOrEqualTo(bar.right - 10 + 0.5),
           reason: '$tab right');
     }
+  });
+
+  // Beta107 item 2: the bar is MidoriSU's compact floating pill —
+  // ~40dp in from each screen edge, not nearly full-width. Measured
+  // off his screenshots: MidoriSU's bar spans ~77% of the screen,
+  // ours used to span ~91% (16dp margins).
+  testWidgets('the bar is a compact pill with clear side margins',
+      (tester) async {
+    await _pumpShell(tester, size: const Size(390, 844));
+    final bar = tester.getRect(find.byType(LiquidGlassPill));
+    expect(bar.left, closeTo(40, 1.0));
+    expect(bar.right, closeTo(390 - 40, 1.0));
+  });
+
+  // Beta107 item 3: the icon slides left inside the capsule as the
+  // label reveals beside it. MidoriSU's icon starts centred in the
+  // pill (label hidden) and moves left to make room for the text;
+  // ours used to sit at its final spot from the first frame (the
+  // label only faded in), so the slide never read.
+  testWidgets('the icon slides left as the label appears', (tester) async {
+    await _pumpShell(tester);
+    final startCapsule = capsuleRect(tester);
+    final startIcon = tester.getCenter(
+      find.byIcon(PhosphorIcons.house(PhosphorIconsStyle.fill)),
+    );
+    // Settled on Home: the icon sits left of the capsule's centre,
+    // the label beside it.
+    expect(startCapsule.center.dx - startIcon.dx, greaterThan(4));
+
+    await tester.tap(_navItem(MobileTab.search));
+    // Step through the spring and watch the selected icon (Search's
+    // bold magnifier) against the capsule's centre: it starts
+    // centred (label hidden) and moves left as the label reveals.
+    var firstOffset = double.nan;
+    var maxOffset = 0.0;
+    var labelGrew = false;
+    for (var i = 0; i < 25; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      final capsule = capsuleRect(tester);
+      final icon = tester.getCenter(
+        find.byIcon(
+          PhosphorIcons.magnifyingGlass(PhosphorIconsStyle.bold),
+        ),
+      );
+      final offset = capsule.center.dx - icon.dx;
+      if (firstOffset.isNaN) firstOffset = offset;
+      if (offset > maxOffset) maxOffset = offset;
+      final labelWidth =
+          tester.getSize(find.text('search')).width;
+      if (labelWidth > 1 && labelWidth < 60) labelGrew = true;
+    }
+    await tester.pumpAndSettle();
+    // The icon starts (nearly) centred, then slides left.
+    expect(firstOffset, lessThan(3));
+    expect(maxOffset, greaterThan(5));
+    // And the label really did grow in mid-flight, not just fade.
+    expect(labelGrew, isTrue);
+    // Settled on Search: the icon sits left of centre again.
+    final endCapsule = capsuleRect(tester);
+    final endIcon = tester.getCenter(
+      find.byIcon(
+        PhosphorIcons.magnifyingGlass(PhosphorIconsStyle.bold),
+      ),
+    );
+    expect(endCapsule.center.dx - endIcon.dx, greaterThan(4));
   });
 
   // Beta106 item 3: the nav panel is solid — no BackdropFilter

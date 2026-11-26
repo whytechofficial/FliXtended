@@ -464,6 +464,9 @@ class WatchActionChip extends StatelessWidget {
           child: LiquidGlass(
             borderRadius: BorderRadius.circular(height / 2),
             blurSigma: 12,
+            // Beta107 item 4(c): the details action chips are one of
+            // the circled areas — glass stays exactly as it is now.
+            glass: true,
             tint: action.primary
                 ? LiquidGlass.accentOf(context).withValues(alpha: 0.22)
                 : null,

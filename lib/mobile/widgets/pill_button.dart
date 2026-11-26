@@ -11,13 +11,22 @@ import '../../widgets/liquid_glass.dart';
 /// A touch button in the TV's language: the main action in gold (Play),
 /// others a soft fill (My List).
 ///
-/// With [glass] the button is liquid glass instead: a solid gold fill
-/// for the main action on artwork, a gold-tinted glass for the main
-/// action on the page, plain glass for the rest — the hero buttons on
-/// artwork and on the details page, where the glass reads against the
-/// picture or the page behind. The white fill the hero's Resume button
-/// used to carry is gone: the main action on artwork is the same gold
-/// as the nav capsule, solid, with a black label.
+/// With [glass] the button is liquid glass instead: a gold-tinted glass
+/// for the main action on artwork — the liquid-glass blur over the
+/// artwork with the title gold as its tint (beta107 item 4b) — a
+/// gold-tinted glass for the main action on the page, plain glass for
+/// the rest. The hero buttons on artwork and on the details page, where
+/// the glass reads against the picture or the page behind. The white
+/// fill the hero's Resume button used to carry is gone.
+///
+/// Beta106 made the primary button on artwork SOLID gold: the accent at
+/// 0.55 over dark artwork came out brown (#887249), and any translucency
+/// over dark art darkened it the same way. Beta107 item 4(b) revises
+/// that (Aadil: "Bring liquid glass blur here"): the button gets the
+/// blur back, with the title gold as a strong tint (0.70) over the
+/// blurred artwork — strong enough to read as gold, translucent enough
+/// for the blur to show through — and a black label, as on the solid
+/// gold button.
 class PillButton extends StatelessWidget {
   const PillButton({
     required this.label,
@@ -171,26 +180,27 @@ class PillButton extends StatelessWidget {
       ),
     );
     if (!glass) return button;
-    // Beta106: the primary button on artwork is SOLID gold, not a
-    // gold-tinted glass. The accent at 0.55 over dark artwork came out
-    // brown (#887249) against the selected "All" pill's gold, and any
-    // translucency over dark art darkens it the same way — the gold
-    // has to be opaque to read as gold. It is the same solid gold the
-    // nav capsule uses, so the two read as one gold at a glance; no
-    // blur runs under an opaque fill. On the page the primary button
+    // Beta107 item 4(b): the primary button on artwork is liquid glass
+    // with the blur — the title gold as a strong tint (0.70) over the
+    // blurred artwork, so it reads as gold and the blur still shows
+    // through. The blur runs at the home light standard (sigma 6) so
+    // it reads over the poster; the label stays black on the gold, as
+    // on the beta106 solid gold button. On the page the primary button
     // keeps its light gold wash, like the selected "All" pill.
-    final solidGoldPrimary = primary && onArtwork;
+    final heroPrimary = primary && onArtwork;
     return LiquidGlass(
       borderRadius: BorderRadius.circular(999),
       blurSigma: 12,
-      blur: !solidGoldPrimary,
+      maxSigma:
+          heroPrimary ? LiquidGlass.homeBlurSigma : LiquidGlass.lightBlurSigma,
+      glass: true,
       snowCap: snowCap,
       tint: primary
-          ? (solidGoldPrimary
-              ? LiquidGlass.solidGoldOf(context)
+          ? (heroPrimary
+              ? LiquidGlass.solidGoldOf(context).withValues(alpha: 0.70)
               : LiquidGlass.accentOf(context).withValues(alpha: 0.22))
           : null,
-      borderColor: primary && !solidGoldPrimary
+      borderColor: primary && !heroPrimary
           ? LiquidGlass.accentOf(context).withValues(alpha: 0.5)
           : null,
       child: button,

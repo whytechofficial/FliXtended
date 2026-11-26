@@ -13,47 +13,26 @@ import '../provider/settings_provider.dart';
 
 /// Liquid glass: the redesign's chrome, everywhere on the phone.
 ///
-/// A dark translucent panel that blurs what scrolls behind it, with a
-/// faint neutral hairline and a soft drop shadow — the look of the
-/// approved mockups (charcoal + gold), retuned in beta96 to the
-/// Instagram/Telegram model: the glass look comes 100% from the
-/// translucent fill + the backdrop blur of the content behind, never
-/// from a painted highlight. Beta95's soft border glow read on-device
-/// as a bright RING around every surface — Aadil: "it made everything
-/// worse" — so the glow is deleted entirely in beta96,
-/// and so is every earlier painted highlight: beta94's crisp top light
-/// (the line he circled in red), beta93's 2 dp strip inside the card,
-/// beta90/92's 18 dp wash. There is no glare, no reflection, no ring,
-/// no top light, no strip and no wash anywhere: the border is one plain
-/// uniform hairline on all four sides, and the edge is defined only by
-/// the fill difference, the faint hairline and the shadow. Selected
-/// states are soft translucent-fill capsules, never strokes.
+/// Beta107 (Aadil, Nov 26, "make the app look like the modern Material
+/// D3 model... let the Material D3 completely take over the app"): the
+/// app is Material 3 now — flat tonal surfaces, NO glass blur and NO
+/// glass fill anywhere — EXCEPT the surfaces that opt in with [glass]:
+/// the hero Play button (liquid-glass blur over the artwork), the
+/// details action chips, and the player controls (fork). Everything
+/// else renders as a flat opaque M3 tonal surface
+/// ([ColorScheme.surfaceContainer]) with no blur, no translucent fill,
+/// no hairline and no shadow. A [tint] wash still applies over the
+/// flat fill (a selected chip's accent tint), and a caller-passed
+/// [borderColor] still draws its edge (a primary button's gold edge);
+/// the snow cap still settles on capped surfaces. The [solid] panel
+/// (the bottom nav pill, beta106) keeps its exact opaque colours,
+/// hairline and shadow.
 ///
-/// Phones that ask for less motion get a solid panel instead of a blur,
-/// the same rule the old bottom bar used. Dense scrolling lists use the
-/// translucent fill WITHOUT the blur ([LiquidGlass.blur] / [GlassCard.blur])
-/// — the same look, no per-frame blur cost on every visible card.
-///
-/// Beta91 item 6: the blur is LIGHT by standard (see [lightBlurSigma] —
-/// anything stronger is clamped to it), and the user can turn the blur
-/// off entirely from Settings ("Glassmorphism", on by default). With the
-/// toggle off every glass surface keeps its exact shape, tint, border
-/// and shadow and renders as a solid panel instead — no
-/// [BackdropFilter] anywhere, so no glass is left behind.
-///
-/// Beta104 (Aadil, Nov 26, refined the same morning): the beta100
-/// shared blur read as one huge pill across the player controls, and
-/// the blur cost frames on the home screen too, on his phone and a
-/// friend's. The split he settled on: the PLAYER gets zero blur — no
-/// frosted glass, no gaussian blur, just the glass look (translucent
-/// fill + hairline, sheen as-is) so nothing blurs over the video. The
-/// HOME SCREEN keeps a light blur, sigma 6 — a touch down from the
-/// 7–8 it was (Aadil, Nov 26: "bring it a little further down"). Everywhere
-/// else the blur drops much more, to the light standard ([lightBlurSigma], 3). Lowering sigma
-/// alone does not fix frame drops — the filter still samples the
-/// backdrop — so the costly filters go where they cost the most, and
-/// what is left is a whisper of frost. The dark tint is gone too:
-/// pills are a light, near-clear fill now, not dark smoke.
+/// Before beta107 this widget was glass by default (the Instagram/
+/// Telegram model: translucent fill + backdrop blur + faint neutral
+/// hairline + soft shadow, beta96; light blur sigma 3, home sigma 6,
+/// beta104). That model is gone app-wide by his call — the glass look
+/// survives only where he circled it.
 class LiquidGlass extends StatelessWidget {
   const LiquidGlass({
     required this.child,
@@ -62,6 +41,7 @@ class LiquidGlass extends StatelessWidget {
     this.maxSigma = lightBlurSigma,
     this.blur = true,
     this.solid = false,
+    this.glass = false,
     this.snowCap = false,
     this.tint,
     this.borderColor,
@@ -115,6 +95,18 @@ class LiquidGlass extends StatelessWidget {
   /// see-through fill and the filter go.
   final bool solid;
 
+  /// Beta107: opt IN to liquid glass — the translucent fill +
+  /// [BackdropFilter] + faint neutral hairline + soft shadow. False
+  /// (the default) renders the flat opaque M3 tonal surface instead:
+  /// no blur, no translucent fill, no hairline, no shadow. Only the
+  /// surfaces Aadil circled pass true: the hero Play button, the
+  /// details action chips, and (in the fork) the player controls.
+  /// Glass still honours the glassmorphism toggle and reduced motion:
+  /// with either off, even a glass surface falls back to the flat
+  /// panel. [blur] false keeps the translucent fill without the
+  /// filter, for dense lists; it only matters when [glass] is true.
+  final bool glass;
+
   /// True lets Christmas snow settle on this surface's top edge (beta93
   /// item 4): a static wavy drift, drawn on the top edge while snow is
   /// active. Opt-in per surface — the nav pill, hero and
@@ -139,36 +131,38 @@ class LiquidGlass extends StatelessWidget {
   final EdgeInsetsGeometry? margin;
   final Widget child;
 
-  static const Color gold = Color(0xFFC5A577);
+  static const Color gold = Color(0xFFD89838);
 
   /// The accent for glass UI: the theme's primary. With the brand theme
   /// (or a user colour) that IS the gold; with Material 3 dynamic colour
   /// on, it is the dynamic primary — so the glass chrome, selected
   /// states, progress and toggles follow M3 app-wide instead of staying
   /// gold. Callers in UI-accent roles use this, never [gold] directly.
-  /// [gold] stays only as the brand constant itself: the dark brand
-  /// primary in [AppColor.flixtendedDefault] is this exact value, so in
-  /// the brand theme [accentOf] returns it and the brand look is
-  /// unchanged by the border fix below.
+  /// [gold] stays only as the brand constant itself: the brand primary
+  /// in [AppColor.flixtendedDefault] is this exact value in both
+  /// themes, so in the brand theme [accentOf] returns it and the brand
+  /// look is unchanged by the border fix below.
   static Color accentOf(BuildContext context) =>
       Theme.of(context).colorScheme.primary;
 
   /// The shared SOLID gold for the hero's primary button and the nav
   /// bar's selected capsule (beta106): one gold for both, in both
-  /// themes, derived from the theme accent — the accent's own hue,
-  /// lifted to the vivid mid-tone the icon golds (#E8C15A / #D4AF37 /
-  /// #B08A2E) live at. The accent's own tones don't read as gold: the
-  /// light primary is a dark bronze (#7E570E) and primaryContainer a
-  /// pale beige (#FFDDAF), so the Resume button came out brown and the
-  /// nav capsule beige against the selected "All" pill's gold — the
-  /// same gold, at a glance, is what this restores. A near-grey accent
-  /// (Material 3 monochrome) stays grey: forcing saturation onto it
-  /// would invent a colour the theme doesn't have, and under
-  /// monochrome nothing gold survives by design (beta91 item 4a).
+  /// themes, derived from the theme accent — the accent's own hue, at
+  /// the vivid mid-tone the title gold lives at. Beta107: the mid-tone
+  /// is the Rings of Power title gold's own saturation/lightness, so
+  /// the brand theme lands on the title gold itself (#D89838) — the
+  /// old target (0.68 / 0.55) came out a touch lighter and yellower
+  /// (#DAA43E), and Aadil could tell it from the poster title. A
+  /// near-grey accent (Material 3 monochrome) stays grey: forcing
+  /// saturation onto it would invent a colour the theme doesn't have,
+  /// and under monochrome nothing gold survives by design
+  /// (beta91 item 4a).
   static Color solidGoldOf(BuildContext context) {
     final hsl = HSLColor.fromColor(accentOf(context));
     if (hsl.saturation < 0.12) return accentOf(context);
-    return HSLColor.fromAHSL(1, hsl.hue, 0.68, 0.55).toColor();
+    final target = HSLColor.fromColor(gold);
+    return HSLColor.fromAHSL(1, hsl.hue, target.saturation, target.lightness)
+        .toColor();
   }
 
   /// What sits on [solidGoldOf]: black in both themes — the gold's
@@ -197,14 +191,13 @@ class LiquidGlass extends StatelessWidget {
       snowActive = false;
     }
     final showCap = snowCap && snowActive && !reduceMotion;
-    // Solid whenever there is no blur: reduced motion, or the toggle
-    // off. The solid fill is the opaque panel (never translucent), so
-    // an off-toggle surface reads as a solid card, not a see-through
-    // one — shapes, tint, border and shadow are untouched. A caller
-    // that passes [solid] gets the same opaque panel whatever the
-    // toggle says (beta106: the nav pill).
-    final solid = reduceMotion || !glassEnabled || this.solid;
+    // Beta107: glass is opt-in now ([glass]). A glass surface blurs
+    // only when the toggle is on, motion is allowed, and the caller
+    // did not ask for a solid panel. Everything else is the flat M3
+    // tonal surface: opaque, no filter, no hairline, no shadow.
+    final glassActive = glass && glassEnabled && !reduceMotion && !solid;
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final colors = Theme.of(context).colorScheme;
     // Beta96: the hairline is faint and NEUTRAL — white at 0.14 in
     // dark mode, onSurface at 0.14 in light mode — so the edge is
     // defined only by the fill difference and the barely-visible line,
@@ -212,14 +205,12 @@ class LiquidGlass extends StatelessWidget {
     // accent at 0.28 in dark mode (beta90 item 5, M3 monochrome); the
     // accent now lives only in selected-state fills and text, never in
     // the border. The solid panel gets a touch more (0.18) so the edge
-    // still reads on the opaque fill.
+    // still reads on the opaque fill. Flat M3 surfaces carry no
+    // hairline at all — the tonal fill is the edge.
     final hairlineColor = borderColor ??
         (dark
             ? Colors.white.withValues(alpha: solid ? 0.18 : 0.14)
-            : Theme.of(context)
-                .colorScheme
-                .onSurface
-                .withValues(alpha: 0.14));
+            : colors.onSurface.withValues(alpha: 0.14));
     final radius = borderRadius ?? BorderRadius.circular(999);
     final tint = this.tint;
     // The blur ceiling: anything above [maxSigma] is clamped, so the
@@ -231,38 +222,43 @@ class LiquidGlass extends StatelessWidget {
       margin: margin,
       decoration: BoxDecoration(
         borderRadius: radius,
-        // Beta104: no dark tint any more. The fill is a light, near-clear
-        // frost in both modes — the page shows through almost untouched,
-        // the edge carried by the hairline and the shadow. It used to be
-        // a dark translucent smoke in dark mode (0xFF1B1C1E at 0.62) and
-        // white at 0.55 in light mode; the dark smoke is gone (Aadil,
-        // Nov 26), the light fill kept. Glass off: the opaque solid
-        // panel, same in both modes.
+        // Beta107: the fill. Glass keeps the light, near-clear frost
+        // (beta104: no dark tint any more — white 0.16 dark / 0.55
+        // light, the page showing through almost untouched). The solid
+        // panel keeps its exact opaque colours (beta106 nav pill).
+        // Everything else is the flat M3 tonal surface — opaque, the
+        // same in both modes' role, never translucent.
         color: solid
             ? (dark ? const Color(0xFF17181A) : const Color(0xFFF1F1F3))
-            : dark
-                ? Colors.white.withValues(alpha: 0.16)
-                : Colors.white.withValues(alpha: 0.55),
-        border: Border.all(
-          // Beta96: the default hairline is faint and neutral (see
-          // [hairlineColor] above) — the Instagram model: the edge is
-          // defined by the fill difference and a barely-visible line,
-          // never by a bright or accent stroke. It used to be the
-          // accent at 0.28 in dark mode (beta90 item 5, M3
-          // monochrome); the accent now lives only in selected-state
-          // fills and text. Callers that pass [borderColor] keep
-          // their own edge — primary actions and semantic markers
-          // (today, active) only.
-          color: hairlineColor,
-          width: borderWidth,
-        ),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: Colors.black.withValues(alpha: dark ? 0.45 : 0.14),
-            blurRadius: dark ? 24 : 16,
-            offset: Offset(0, dark ? 8 : 4),
-          ),
-        ],
+            : glassActive
+                ? dark
+                    ? Colors.white.withValues(alpha: 0.16)
+                    : Colors.white.withValues(alpha: 0.55)
+                : colors.surfaceContainer,
+        border: borderColor != null || glassActive || solid
+            ? Border.all(
+                // Beta96: the default hairline is faint and neutral (see
+                // [hairlineColor] above) — the Instagram model: the edge is
+                // defined by the fill difference and a barely-visible line,
+                // never by a bright or accent stroke. It used to be the
+                // accent at 0.28 in dark mode (beta90 item 5, M3
+                // monochrome); the accent now lives only in selected-state
+                // fills and text. Callers that pass [borderColor] keep
+                // their own edge — primary actions and semantic markers
+                // (today, active) only.
+                color: hairlineColor,
+                width: borderWidth,
+              )
+            : null,
+        boxShadow: glassActive || solid
+            ? <BoxShadow>[
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: dark ? 0.45 : 0.14),
+                  blurRadius: dark ? 24 : 16,
+                  offset: Offset(0, dark ? 8 : 4),
+                ),
+              ]
+            : null,
       ),
       child: Stack(
         children: <Widget>[
@@ -296,10 +292,11 @@ class LiquidGlass extends StatelessWidget {
         ],
       ),
     );
-    // No blur when reduced motion asks for it, when the caller opted
-    // out (dense lists), when the user turned glassmorphism off, or
-    // when the caller asked for a solid panel — the solid panel above
-    // is the whole surface then.
+    // Beta107: the filter runs only on a glass surface that opted in
+    // ([glass]) with the toggle on and motion allowed — and only when
+    // the caller did not opt out (dense lists, [blur] false). The flat
+    // M3 surface never filters: no BackdropFilter anywhere outside
+    // the circled areas.
     // Beta96: no stacked blurs — if an ancestor glass surface is
     // already filtering the backdrop, this one renders its translucent
     // fill only: the outer blur already covers what is behind it, so
@@ -308,8 +305,7 @@ class LiquidGlass extends StatelessWidget {
     // BackdropFilters). The scope is provided only by a surface that
     // actually filters, so a blur:false container never suppresses an
     // inner surface's own blur.
-    if (reduceMotion || !blur || !glassEnabled || solid ||
-        _GlassBlurScope.of(context)) {
+    if (!glassActive || !blur || _GlassBlurScope.of(context)) {
       return ClipRRect(borderRadius: radius, child: panel);
     }
     return ClipRRect(
@@ -390,6 +386,7 @@ class LiquidGlassPill extends StatelessWidget {
     this.margin,
     this.blur = true,
     this.solid = false,
+    this.glass = false,
     this.maxSigma = LiquidGlass.lightBlurSigma,
     this.snowCap = false,
     super.key,
@@ -401,13 +398,18 @@ class LiquidGlassPill extends StatelessWidget {
 
   /// False renders the translucent fill without a [BackdropFilter]:
   /// for pills floating over scrolling content, where a blur would
-  /// re-sample the backdrop on every scroll frame.
+  /// re-sample the backdrop on every scroll frame. Only matters
+  /// when [glass] is true; flat by default (beta107).
   final bool blur;
 
   /// True renders the opaque solid panel, never a [BackdropFilter]:
   /// the bottom nav pill passes it (beta106 — the nav panel loses
   /// its blur entirely, Aadil: "we don't need blur on the pill").
   final bool solid;
+
+  /// Beta107: opt in to liquid glass. False (the default) is the
+  /// flat opaque M3 tonal surface.
+  final bool glass;
 
   /// The ceiling [blurSigma] is clamped to — see [LiquidGlass.maxSigma].
   /// Home surfaces pass [LiquidGlass.homeBlurSigma].
@@ -422,6 +424,7 @@ class LiquidGlassPill extends StatelessWidget {
         margin: margin,
         blur: blur,
         solid: solid,
+        glass: glass,
         maxSigma: maxSigma,
         snowCap: snowCap,
         child: child,
@@ -432,14 +435,21 @@ class LiquidGlassPill extends StatelessWidget {
 /// translucent fill and border glow. Used by [showAppSheet] and
 /// [showPlayerSheet] — the sheet itself is shown with a transparent
 /// background so the page blurs through the glass.
+///
+/// Beta107: flat by default (M3 sheet); pass [glass] to keep the glass.
 class LiquidGlassSheet extends StatelessWidget {
-  const LiquidGlassSheet({required this.child, super.key});
+  const LiquidGlassSheet({required this.child, this.glass = false, super.key});
 
   final Widget child;
+
+  /// Beta107: opt in to liquid glass. False (the default) is the
+  /// flat opaque M3 tonal surface.
+  final bool glass;
 
   @override
   Widget build(BuildContext context) => LiquidGlass(
         borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+        glass: glass,
         child: child,
       );
 }
@@ -448,15 +458,18 @@ class LiquidGlassSheet extends StatelessWidget {
 /// blur, for the chrome around/below posters and for tiles, dialogs and
 /// settings groups. The artwork itself is never glassed.
 ///
-/// Cards in a scrolling list pass [blur] false: every visible card would
-/// otherwise blur on every frame of the scroll, so dense rows keep the
-/// translucent fill, the gold edge and the sheen without the blur cost.
+/// Beta107: flat by default (M3 tonal card); pass [glass] to keep the
+/// glass. Cards in a scrolling list pass [blur] false: every visible
+/// card would otherwise blur on every frame of the scroll, so dense
+/// rows keep the translucent fill, the gold edge and the sheen without
+/// the blur cost — only when [glass] is true.
 class GlassCard extends StatelessWidget {
   const GlassCard({
     required this.child,
     this.borderRadius,
     this.blurSigma = 6,
     this.blur = true,
+    this.glass = false,
     this.snowCap = false,
     this.tint,
     this.borderColor,
@@ -474,6 +487,10 @@ class GlassCard extends StatelessWidget {
   final double blurSigma;
   final bool blur;
 
+  /// Beta107: opt in to liquid glass. False (the default) is the
+  /// flat opaque M3 tonal surface.
+  final bool glass;
+
   /// Beta93 item 4: Christmas snow settles on this card's top edge.
   /// Opt-in — large hero cards only, never dense list cards.
   final bool snowCap;
@@ -488,6 +505,7 @@ class GlassCard extends StatelessWidget {
         borderRadius: borderRadius ?? BorderRadius.circular(12),
         blurSigma: blurSigma,
         blur: blur,
+        glass: glass,
         snowCap: snowCap,
         tint: tint,
         borderColor: borderColor,
@@ -506,12 +524,17 @@ class GlassCard extends StatelessWidget {
 /// hairline). The caller's text in the accent matches the tint — the
 /// accent (beta90 item 5), so a selected chip's fill and text both
 /// follow M3 monochrome instead of staying gold.
+///
+/// Beta107: flat by default (M3 tonal chip); pass [glass] to keep the
+/// glass. A selected flat chip is the accent tint over the tonal
+/// surface — the M3 selected filter chip.
 class GlassChip extends StatelessWidget {
   const GlassChip({
     required this.child,
     this.selected = false,
     this.blurSigma = 6,
     this.blur = true,
+    this.glass = false,
     super.key,
   });
 
@@ -522,10 +545,15 @@ class GlassChip extends StatelessWidget {
   final double blurSigma;
   final bool blur;
 
+  /// Beta107: opt in to liquid glass. False (the default) is the
+  /// flat opaque M3 tonal surface.
+  final bool glass;
+
   @override
   Widget build(BuildContext context) => LiquidGlass(
         blurSigma: blurSigma,
         blur: blur,
+        glass: glass,
         tint: selected
             ? LiquidGlass.accentOf(context).withValues(alpha: 0.22)
             : null,
@@ -795,6 +823,7 @@ class GlassPillButton extends StatelessWidget {
     this.destructive = false,
     this.busy = false,
     this.height = 48,
+    this.glass = false,
     this.snowCap = false,
     super.key,
   });
@@ -806,6 +835,10 @@ class GlassPillButton extends StatelessWidget {
   final bool destructive;
   final bool busy;
   final double height;
+
+  /// Beta107: opt in to liquid glass. False (the default) is the
+  /// flat opaque M3 tonal surface.
+  final bool glass;
 
   /// Beta93 item 4: Christmas snow settles on this button's top edge.
   final bool snowCap;
@@ -822,6 +855,7 @@ class GlassPillButton extends StatelessWidget {
       child: LiquidGlass(
         borderRadius: BorderRadius.circular(999),
         blurSigma: 6,
+        glass: glass,
         snowCap: snowCap,
         tint: primary
             ? LiquidGlass.accentOf(context).withValues(alpha: 0.22)
@@ -1000,6 +1034,9 @@ Future<bool?> showGlassConfirmDialog(
 /// focused, and the error colour on a failed validation. It overrides the
 /// theme's flat filled rectangle; the icon colours and text styles still
 /// come from the theme.
+///
+/// Beta107: the fill is the flat opaque M3 surface now (no glass fill
+/// anywhere in the app) — the gold hairline stays, as the brand accent.
 InputDecoration glassFieldDecoration(
   BuildContext context, {
   String? labelText,
@@ -1023,9 +1060,7 @@ InputDecoration glassFieldDecoration(
     suffixIcon: suffixIcon,
     errorMaxLines: errorMaxLines,
     filled: true,
-    fillColor: dark
-        ? Colors.white.withValues(alpha: 0.07)
-        : Colors.white.withValues(alpha: 0.6),
+    fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
     contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
     border: border(hairline),
     enabledBorder: border(hairline),

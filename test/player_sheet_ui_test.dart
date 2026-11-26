@@ -120,13 +120,9 @@ void main() {
           expect(theme.extensions[extension.type], extension);
         }
       }
-      // Beta85 redesign: the sheet is glass — the BottomSheet itself is
-      // transparent so the blur shows, and the visible surface is the
-      // glass fill. Beta89 item 20: the fill follows brightness — a
-      // light near-clear fill in the dark modes (beta104: the dark
-      // tint is gone), a white frosted fill in Light (the old fixed
-      // charcoal fill collapsed to flat grey on a light page and
-      // killed text contrast). The palette is carried by the sheet
+      // Beta107: the sheet is flat M3 now — the BottomSheet itself is
+      // still transparent, and the visible surface is the flat tonal
+      // fill, not a glass fill. The palette is carried by the sheet
       // theme above.
       expect(
           tester.widget<BottomSheet>(find.byType(BottomSheet)).backgroundColor,
@@ -144,9 +140,7 @@ void main() {
               .decoration as BoxDecoration;
       expect(
         glassFill.color,
-        appMode == 'light'
-            ? Colors.white.withValues(alpha: 0.55)
-            : Colors.white.withValues(alpha: 0.16),
+        sheetTheme.colorScheme.surfaceContainer,
       );
 
       Navigator.pop(pageContext);

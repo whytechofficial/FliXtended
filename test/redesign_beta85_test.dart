@@ -6,17 +6,21 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('beta85 redesign: charcoal + gold brand theme', () {
-    test('the brand default is gold on charcoal, a darker bronze in light',
+    test('the brand default is the Rings of Power title gold in both themes',
         () {
+      // Beta107: the default theme's gold is the Rings of Power
+      // poster's big modern title gold (#D89838) — the accent in
+      // BOTH themes now. The old light tonal bronze read brown, and
+      // the gold has to look gold every day, in both themes. Black
+      // on the gold reads at ~8.5:1.
       final dark = AppColor.flixtendedDefault(true);
-      expect(dark.primary, const Color(0xFFC5A577));
+      expect(dark.primary, const Color(0xFFD89838));
       expect(dark.onPrimary, Colors.black);
       final light = AppColor.flixtendedDefault(false);
-      // Not the raw gold: white-on-gold is 2.3:1, unreadable. The seed's
-      // tonal primary is a darker bronze in the same family.
-      expect(light.primary, isNot(const Color(0xFFC5A577)));
+      expect(light.primary, const Color(0xFFD89838));
+      expect(light.onPrimary, Colors.black);
       final luminances = [
-        Colors.white.computeLuminance(),
+        Colors.black.computeLuminance(),
         light.primary.computeLuminance(),
       ]..sort();
       expect((luminances.last + .05) / (luminances.first + .05),
@@ -28,10 +32,12 @@ void main() {
       final colors = AppColorsList().appColors(true);
       expect(colors.length, 22);
       expect(colors.first.index, AppColor.defaultIndex);
-      expect(colors.first.cs.primary, const Color(0xFFC5A577));
+      expect(colors.first.cs.primary, const Color(0xFFD89838));
     });
 
     testWidgets('the glass pill builds with its gold edge', (tester) async {
+      // Beta107: flat by default (M3 tonal pill, no blur); glass is
+      // opt-in, and the glass pill still blurs.
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(
@@ -41,8 +47,19 @@ void main() {
           ),
         ),
       );
-      expect(find.byType(BackdropFilter), findsOneWidget);
+      expect(find.byType(BackdropFilter), findsNothing);
       expect(find.byType(LiquidGlassPill), findsOneWidget);
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: LiquidGlassPill(
+              glass: true,
+              child: SizedBox(width: 120, height: 48),
+            ),
+          ),
+        ),
+      );
+      expect(find.byType(BackdropFilter), findsOneWidget);
     });
 
     testWidgets('the glass sheet builds with rounded top corners', (tester) async {
@@ -50,6 +67,17 @@ void main() {
         const MaterialApp(
           home: Scaffold(
             body: LiquidGlassSheet(child: SizedBox(height: 80)),
+          ),
+        ),
+      );
+      expect(find.byType(BackdropFilter), findsNothing);
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: LiquidGlassSheet(
+              glass: true,
+              child: SizedBox(height: 80),
+            ),
           ),
         ),
       );

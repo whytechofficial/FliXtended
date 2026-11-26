@@ -198,6 +198,16 @@ class _StreamFeedbackPromptState extends State<StreamFeedbackPrompt> {
         BetterPlayerPanelColors.fromTheme(theme);
     // RawChip resolves the label's color, not WidgetStateTextStyle itself.
     // Supply the actual selection color instead of inheriting a white label.
+    //
+    // Beta107: the selected fill AND the unselected fill are explicit
+    // here, not just [color]. The theme runs with useMaterial3 off,
+    // where RawChip ignores [color] for the fill and falls through to
+    // the theme's selectedColor — the brand primary. That was a dark
+    // bronze (white label on it read fine); the title gold (#D89838)
+    // is mid-tone, so the white onPill label on it read 2.48:1. The
+    // selected fill is the panel's pill (near-black ink) with the
+    // white onPill label, and the unselected fill the panel's raised
+    // wash — the same pair the dialog's FilledButton uses.
     return ChoiceChip(
       key: key,
       autofocus: autofocus,
@@ -209,6 +219,8 @@ class _StreamFeedbackPromptState extends State<StreamFeedbackPrompt> {
       ),
       color: WidgetStateProperty.resolveWith((states) =>
           states.contains(WidgetState.selected) ? colors.pill : colors.raised),
+      selectedColor: colors.pill,
+      backgroundColor: colors.raised,
       checkmarkColor: colors.onPill,
       surfaceTintColor: Colors.transparent,
       side: WidgetStateBorderSide.resolveWith((states) {

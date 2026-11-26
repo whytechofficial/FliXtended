@@ -1,5 +1,3 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -575,7 +573,7 @@ class _HomeHeaderDelegate extends SliverPersistentHeaderDelegate {
     );
     final background = DecoratedBox(
       decoration: BoxDecoration(
-        color: palette.scrim(solid * (reduceMotion ? 1 : 0.85)),
+        color: palette.scrim(solid),
         border: Border(
           bottom: BorderSide(
             color: palette.foreground.withValues(alpha: 0.08 * solid),
@@ -586,28 +584,14 @@ class _HomeHeaderDelegate extends SliverPersistentHeaderDelegate {
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
-        if (solid > 0 && !reduceMotion)
-          ClipRect(
-            child: BackdropFilter(
-              // Beta104 (corrected, then lowered again): the home
-              // screen KEEPS its light blur — Aadil, Nov 26: first
-              // "eight or seven, something like that", then "bring
-              // it a little further down". Peak sigma 6
-              // ([LiquidGlass.homeBlurSigma]), faded in with the
-              // scroll-linked [solid] exactly as before — the header
-              // re-blurs on scroll, but this is the one surface the
-              // frame drops were NOT blamed on once the player blur
-              // went to zero. The scrim + border still carry the
-              // frosted look underneath.
-              filter: ImageFilter.blur(
-                sigmaX: LiquidGlass.homeBlurSigma * solid,
-                sigmaY: LiquidGlass.homeBlurSigma * solid,
-              ),
-              child: background,
-            ),
-          )
-        else
-          background,
+        // Beta107 item 4(a): the home header's blur is gone — the app
+        // is Material 3 now, flat surfaces, no glass blur anywhere
+        // except the circled areas. The header background is the page
+        // colour fading in with scroll (opaque at full scroll, like
+        // an M3 top app bar on scroll); the old 0.85 scrim + blur was
+        // the frosted-glass header, and a translucent scrim with no
+        // blur behind it would leave the content showing through.
+        background,
         header,
       ],
     );

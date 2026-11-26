@@ -20,6 +20,7 @@ import 'package:flixquest/provider/recently_watched_provider.dart';
 import 'package:flixquest/provider/settings_provider.dart';
 import 'package:flixquest/screens/common/update_screen.dart';
 import 'package:flixquest/widgets/hosted_ads_banner.dart';
+import 'package:flixquest/widgets/liquid_glass.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -506,7 +507,7 @@ void main() {
       expect(
         tester
             .widgetList<Icon>(find.byType(Icon))
-            .where((icon) => icon.color == const Color(0xFFC5A577)),
+            .where((icon) => icon.color == LiquidGlass.gold),
         isEmpty,
       );
     });

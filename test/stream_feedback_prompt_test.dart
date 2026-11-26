@@ -367,6 +367,7 @@ void main() {
     expect(await service.reserve(_measurement), isTrue);
     service.release();
   });
+
 }
 
 class _ExitHarness extends StatelessWidget {
@@ -407,4 +408,6 @@ class _LabelsLoader extends AssetLoader {
   Future<Map<String, dynamic>> load(String path, Locale locale) async =>
       jsonDecode(File('$path/${locale.languageCode}.json').readAsStringSync())
           as Map<String, dynamic>;
+
 }
+

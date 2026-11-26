@@ -32,25 +32,25 @@ class AppColor {
   /// primary accent. Used when Material You dynamic color is off and the
   /// user picked no color. (Lavender was the brand default through beta84;
   /// it stays available as a selectable swatch in [AppColorsList].)
+  ///
+  /// Beta107: the gold is the Rings of Power poster's big modern title
+  /// gold (Aadil: "that is the gold color I want for our app's default
+  /// theme") — sampled from the title's letter strokes in his
+  /// screenshot: #D89838. It is the accent in BOTH themes now: the old
+  /// light tonal bronze read brown, and the gold has to look gold
+  /// every day, in both themes. Black text on it reads at ~8.5:1, so
+  /// onPrimary is black in both themes.
   static ColorScheme flixtendedDefault(bool isDark) {
-    const gold = Color(0xFFC5A577);
+    const gold = Color(0xFFD89838);
     final brightness = isDark ? Brightness.dark : Brightness.light;
     final goldScheme = ColorScheme.fromSeed(
       seedColor: gold,
       brightness: brightness,
     );
-    if (!isDark) {
-      // Light mode: the raw gold is too light for white-on-primary text
-      // (selected chips, filled buttons: 2.3:1). Keep the seed's tonal
-      // primary instead — a darker bronze that stays in the gold family
-      // and stays readable — the same pattern the old lavender default
-      // used (its light primary was the seed's darkened derivative).
-      return goldScheme;
-    }
     return goldScheme.copyWith(
       // Keep the exact brand gold as the accent rather than the seed's
-      // tinted derivative, so progress, selection marks and the nav's
-      // active tab read gold on the charcoal page.
+      // tinted derivative, so progress, selection marks, the selected
+      // "All" pill and the nav's active tab read gold on the page.
       primary: gold,
       onPrimary: ThemeData.estimateBrightnessForColor(gold) == Brightness.dark
           ? Colors.white

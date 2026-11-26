@@ -158,7 +158,10 @@ void main() {
           builder: (context) => MaterialApp(
             theme: brandTheme(context, 'dark'),
             home: const Scaffold(
-              body: GlassCard(child: SizedBox(width: 120, height: 48)),
+              body: GlassCard(
+                glass: true,
+                child: SizedBox(width: 120, height: 48),
+              ),
             ),
           ),
         ),
@@ -186,7 +189,10 @@ void main() {
           builder: (context) => MaterialApp(
             theme: brandTheme(context, 'light'),
             home: const Scaffold(
-              body: GlassCard(child: SizedBox(width: 120, height: 48)),
+              body: GlassCard(
+                glass: true,
+                child: SizedBox(width: 120, height: 48),
+              ),
             ),
           ),
         ),
@@ -207,6 +213,7 @@ void main() {
         const MaterialApp(
           home: Scaffold(
             body: GlassCard(
+              glass: true,
               blur: false,
               child: SizedBox(width: 120, height: 48),
             ),
@@ -226,19 +233,34 @@ void main() {
             home: const Scaffold(
               body: MediaQuery(
                 data: MediaQueryData(disableAnimations: true),
-                child: GlassCard(child: SizedBox(width: 120, height: 48)),
+                child: GlassCard(
+                  glass: true,
+                  child: SizedBox(width: 120, height: 48),
+                ),
               ),
             ),
           ),
         ),
       );
       expect(find.byType(BackdropFilter), findsNothing);
+      // Beta107: the reduced-motion fallback is the flat M3 tonal
+      // surface, not the old opaque 0xFF17181A panel.
       final decoration = tester
-          .widgetList<Container>(find.byType(Container))
+          .widgetList<Container>(
+            find.descendant(
+              of: find.byType(GlassCard),
+              matching: find.byType(Container),
+            ),
+          )
           .map((container) => container.decoration)
           .whereType<BoxDecoration>()
-          .firstWhere((decoration) => decoration.border is Border);
-      expect(decoration.color, const Color(0xFF17181A));
+          .single;
+      expect(
+        decoration.color,
+        Theme.of(tester.element(find.byType(GlassCard)))
+            .colorScheme
+            .surfaceContainer,
+      );
     });
 
     testWidgets('a selected chip is a gold-tinted capsule, never a stroke',
@@ -263,7 +285,9 @@ void main() {
       );
       final chip = tester.widget<GlassChip>(find.byType(GlassChip));
       expect(chip.selected, isTrue);
-      // Beta96: the selection is the gold tint fill only.
+      // Beta96: the selection is the gold tint fill only. Beta107: the
+      // chip is flat by default — the tint sits over the tonal surface,
+      // and there is no border at all (no hairline, no stroke).
       final fills = tester.widgetList<ColoredBox>(
         find.descendant(
           of: find.byType(GlassChip),
@@ -272,17 +296,20 @@ void main() {
       );
       expect(fills, hasLength(1));
       expect(fills.single.color, LiquidGlass.gold.withValues(alpha: 0.22));
-      // And the border stays the faint neutral hairline — no stronger
-      // gold edge on the selected chip.
-      final decoration = tester
-          .widgetList<Container>(find.byType(Container))
+      expect(find.byType(BackdropFilter), findsNothing);
+      final decorations = tester
+          .widgetList<Container>(
+            find.descendant(
+              of: find.byType(GlassChip),
+              matching: find.byType(Container),
+            ),
+          )
           .map((container) => container.decoration)
           .whereType<BoxDecoration>()
-          .firstWhere((decoration) => decoration.border is Border);
-      expect(
-        (decoration.border! as Border).top.color,
-        Colors.white.withValues(alpha: 0.14),
-      );
+          .where((decoration) => decoration.color != null)
+          .toList();
+      expect(decorations, hasLength(1));
+      expect(decorations.single.border, isNull);
     });
 
     testWidgets('a glass button keeps its label readable', (tester) async {
