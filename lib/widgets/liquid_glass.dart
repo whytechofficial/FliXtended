@@ -747,6 +747,7 @@ class GlassHeaderRow extends StatelessWidget {
     this.trailing,
     this.buttonSize = 40,
     this.titleHeight = 48,
+    this.titleFontSize = 17,
     super.key,
   });
 
@@ -756,6 +757,12 @@ class GlassHeaderRow extends StatelessWidget {
   final Widget? trailing;
   final double buttonSize;
   final double titleHeight;
+
+  /// The title's font size; 17 by default. Discover's Browse with
+  /// filters title is a touch bigger (beta109 problem 5: the screen
+  /// title must read as the most important element, ahead of the
+  /// Movies/Series rail below it).
+  final double titleFontSize;
 
   @override
   Widget build(BuildContext context) {
@@ -780,7 +787,7 @@ class GlassHeaderRow extends StatelessWidget {
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontFamily: AppType.semiBold,
-                          fontSize: 17,
+                          fontSize: titleFontSize,
                           height: 1.2,
                           color: palette.foreground,
                         ),

@@ -68,6 +68,7 @@ Future<({SharedPreferences prefs, Map<MobileTab, int> inits})> _pumpShell(
   Map<String, Object> stored = const <String, Object>{},
   DefaultHome defaultHome = DefaultHome.home,
   Size size = const Size(390, 844),
+  bool disableAnimations = false,
 }) async {
   tester.view
     ..physicalSize = size
@@ -78,17 +79,25 @@ Future<({SharedPreferences prefs, Map<MobileTab, int> inits})> _pumpShell(
   sharedPrefsSingleton = prefs;
   final settings = SettingsProvider()..defaultHome = defaultHome;
   final inits = <MobileTab, int>{};
+  final shell = MobileShell(
+    preferences: prefs,
+    tabBuilders: <MobileTab, WidgetBuilder>{
+      for (final tab in MobileTab.values) tab: (_) => _FakeTab(tab, inits),
+    },
+  );
   await tester.pumpWidget(
     ChangeNotifierProvider<SettingsProvider>.value(
       value: settings,
       child: MaterialApp(
-        home: MobileShell(
-          preferences: prefs,
-          tabBuilders: <MobileTab, WidgetBuilder>{
-            for (final tab in MobileTab.values)
-              tab: (_) => _FakeTab(tab, inits),
-          },
-        ),
+        home: disableAnimations
+            ? Builder(
+                builder: (context) => MediaQuery(
+                  data:
+                      MediaQuery.of(context).copyWith(disableAnimations: true),
+                  child: shell,
+                ),
+              )
+            : shell,
       ),
     ),
   );
@@ -142,6 +151,20 @@ Future<void> _back(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// Pumps a tab switch the way a real 60 Hz screen renders it: the tap
+/// lands on a bare pump, then 16 ms frames through the ~250 ms slide,
+/// then settle. pumpAndSettle alone jumps 100 ms at a time and can step
+/// clean over an intermediate tab — PageView builds a page only while
+/// the viewport overlaps it (cacheExtent 0), so a skipped frame means a
+/// skipped build, even though the slide passed through the tab.
+Future<void> _pumpTabSwitch(WidgetTester tester) async {
+  await tester.pump();
+  for (var i = 0; i < 20; i++) {
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('opens on Home and builds other tabs only when visited',
       (tester) async {
@@ -150,16 +173,21 @@ void main() {
     expect(shell.inits.keys, <MobileTab>[MobileTab.home]);
 
     await tester.tap(_navItem(MobileTab.search));
-    await tester.pumpAndSettle();
+    await _pumpTabSwitch(tester);
     expect(_current(tester), MobileTab.search);
     expect(find.text('search 0 resets 0'), findsOneWidget);
     expect(find.text('home 0 resets 0'), findsNothing);
 
     // Back to Home: the same tab, not a new one.
     await tester.tap(_navItem(MobileTab.home));
-    await tester.pumpAndSettle();
+    await _pumpTabSwitch(tester);
+    // Beta109: the slide passes through New & Hot and Discover on the
+    // way to Search, so they are built (shown briefly) and kept alive —
+    // a tab still builds only when first shown, and exactly once.
     expect(shell.inits, <MobileTab, int>{
       MobileTab.home: 1,
+      MobileTab.newAndHot: 1,
+      MobileTab.discover: 1,
       MobileTab.search: 1,
     });
   });
@@ -635,6 +663,68 @@ void main() {
     );
   });
 
+  // Beta109 problem 2: tab switches slide through the intermediate tabs,
+  // fast, in the direction of travel — like MidoriSU, not a snap or a fade.
+  testWidgets('switching tabs slides through the intermediate tabs',
+      (tester) async {
+    final shell = await _pumpShell(tester);
+    expect(find.byType(PageView), findsOneWidget);
+    expect(
+      tester.widget<PageView>(find.byType(PageView)).physics,
+      isA<NeverScrollableScrollPhysics>(),
+    );
+
+    await tester.tap(_navItem(MobileTab.mine));
+    // The tap's onTap lands on the next pump, and the slide starts then.
+    await tester.pump();
+    // Step through the slide the way a 60 Hz screen renders it: 16 ms
+    // frames, so every intermediate tab gets a frame (and is built).
+    // pumpAndSettle jumps 100 ms at a time and can step clean over a
+    // tab — PageView builds a page only while the viewport overlaps it
+    // (cacheExtent 0), so a skipped frame means a skipped build.
+    double midPage = 0;
+    for (var i = 0; i < 16; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      if (i == 3) {
+        // ~64 ms in: mid-slide, between Home and My Flix, not snapped.
+        midPage = tester
+            .widget<PageView>(find.byType(PageView))
+            .controller!
+            .page!;
+      }
+    }
+    expect(midPage, greaterThan(0.5));
+    expect(midPage, lessThan(4.0));
+
+    await tester.pumpAndSettle();
+    expect(_current(tester), MobileTab.mine);
+    expect(find.text('mine 0 resets 0'), findsOneWidget);
+    // Every intermediate tab was built while the slide passed through it.
+    expect(shell.inits.keys, <MobileTab>{
+      MobileTab.home,
+      MobileTab.newAndHot,
+      MobileTab.discover,
+      MobileTab.search,
+      MobileTab.mine,
+    });
+    // And each was built once — sliding away keeps it alive.
+    expect(shell.inits.values, everyElement(1));
+  });
+
+  testWidgets('reduced motion: tab switches jump with no slide',
+      (tester) async {
+    final shell = await _pumpShell(tester, disableAnimations: true);
+    await tester.tap(_navItem(MobileTab.mine));
+    await tester.pump();
+    final page =
+        tester.widget<PageView>(find.byType(PageView)).controller!.page!;
+    expect(page, 4.0);
+    await tester.pumpAndSettle();
+    expect(_current(tester), MobileTab.mine);
+    // No slide means no intermediate was visited or built.
+    expect(shell.inits.keys, <MobileTab>{MobileTab.home, MobileTab.mine});
+  });
+
   group('on a tablet', () {
     const tablet = Size(900, 700);
 
@@ -667,7 +757,7 @@ void main() {
     testWidgets('turning the screen keeps every tab alive', (tester) async {
       final shell = await _pumpShell(tester);
       await tester.tap(_navItem(MobileTab.search));
-      await tester.pumpAndSettle();
+      await _pumpTabSwitch(tester);
       expect(find.byType(MobileNavBar), findsOneWidget);
 
       tester.view.physicalSize = tablet;
@@ -678,7 +768,11 @@ void main() {
         MobileTab.search,
       );
       expect(shell.inits, <MobileTab, int>{
+        // Beta109: the slide to Search built New & Hot and Discover as
+        // it passed through them; each still built exactly once.
         MobileTab.home: 1,
+        MobileTab.newAndHot: 1,
+        MobileTab.discover: 1,
         MobileTab.search: 1,
       });
     });

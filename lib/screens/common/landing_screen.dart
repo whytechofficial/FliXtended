@@ -254,17 +254,15 @@ class _Intro extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: 92,
-          height: 92,
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(10),
-          ),
+        // Beta109 problem 7: the white tile is gone — the gold F floats
+        // directly on the poster collage, and it stays the brand gold
+        // always, never the theme accent. Same 68 dp the logo was inside
+        // the old 92 dp tile, so the layout below does not move.
+        SizedBox.square(
+          dimension: 68,
           child: Hero(
             tag: 'logo_shadow',
-            child: const AppLogo(),
+            child: const AppLogo(fallbackColor: AppLogo.fixedGold),
           ),
         ),
         const SizedBox(height: 28),

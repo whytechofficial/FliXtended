@@ -1284,13 +1284,14 @@ class _ChannelRow extends StatelessWidget {
         (channel.categories.isEmpty
             ? tr('channel_number', namedArgs: {'id': channel.id})
             : channel.categories.take(2).join(' · '));
-    // The panel's fill, without the blur: the same translucent fill the
-    // glass cards use, so the slice's rows read as one panel. Beta104:
-    // the dark tint is gone — a light, near-clear fill, like the cards.
-    final reduceMotion = MediaQuery.of(context).disableAnimations;
-    final fill = reduceMotion
-        ? const Color(0xFF17181A)
-        : Colors.white.withValues(alpha: 0.16);
+    // Beta109 problem 4: the rows sit directly on the page now. The old
+    // fill — white at 16% — read as a mid-grey box in dark mode (white
+    // 0.16 over the near-black page is #38393B, the "grey box" he
+    // reported), while in light mode it was already invisible against
+    // the near-white page. The hairline dividers between rows and the
+    // panel's rounded first/last corners stay; only the fill goes, so
+    // dark now reads like light: rows on the page, divided by hairlines.
+    final fill = Colors.transparent;
     final edge = highlighted
         ? palette.foreground
         : LiquidGlass.accentOf(context).withValues(alpha: 0.28);

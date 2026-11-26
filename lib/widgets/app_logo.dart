@@ -37,6 +37,11 @@ class AppLogo extends StatelessWidget {
     this.fallbackColor,
   });
 
+  /// Beta109 problem 7: the brand gold the login and splash logos keep
+  /// always — never the theme accent. The same #D89838 the theme uses
+  /// when Material 3 theming is off.
+  static const Color fixedGold = Color(0xFFD89838);
+
   final double? width;
   final double? height;
   final BoxFit fit;

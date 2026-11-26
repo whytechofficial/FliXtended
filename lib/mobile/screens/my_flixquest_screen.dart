@@ -120,197 +120,213 @@ class _MyFlixQuestScreenState extends State<MyFlixQuestScreen> {
       color: palette.page,
       child: SafeArea(
         bottom: false,
-        child: ListView(
-          padding: EdgeInsets.only(
-            top: AppSpace.md,
-            bottom: 112 + MediaQuery.paddingOf(context).bottom,
-          ),
+        // Beta109 problem 3: the "My Flix" title pill floats at the top
+        // over the scrolling page with a transparent band — it carries
+        // its own solid fill, and the page runs under it and shows
+        // through around it. The list's top padding clears the floating
+        // title, so the profile header sits exactly where it did. Only
+        // the title pins: the profile row scrolls away with the page.
+        child: Stack(
+          fit: StackFit.expand,
           children: <Widget>[
-            // Beta90 item 8: the "My Flix" title is centred in its own
-            // glass pill (a bottom-nav root tab, so no back button).
-            // Section headings below stay left-aligned.
-            Padding(
-              padding:
-                  EdgeInsets.symmetric(horizontal: AppSpace.gutter(context)),
-              child: SizedBox(
-                height: 48,
-                child: LiquidGlass(
-                  borderRadius: BorderRadius.circular(999),
-                  blurSigma: 12,
-                  child: Center(
+            ListView(
+              padding: EdgeInsets.only(
+                top: AppSpace.md + 48.0 + AppSpace.xl,
+                bottom: 112 + MediaQuery.paddingOf(context).bottom,
+              ),
+              children: <Widget>[
+                Padding(
+                  padding:
+                      EdgeInsets.symmetric(horizontal: AppSpace.gutter(context)),
+                  child: _ProfileHeader(
+                    user: _user,
+                    onProfile: () => _push(const ProfileEdit()),
+                    onSignIn: _leaveGuestSession,
+                    signingIn: _signingIn,
+                  ),
+                ),
+                if (continueWatching.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: AppSpace.xxl),
+                  ContinueRow(
+                    title: tr('continue_watching'),
+                    items: continueWatching,
+                  ),
+                ],
+                if (saved.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: AppSpace.xxl),
+                  _MyFlixSectionHeader(
+                    title: tr('my_list'),
+                    onSeeAll: () => _push(const BookmarkScreen()),
+                  ),
+                  PosterRow(
+                    items: saved,
+                  ),
+                ],
+                const SizedBox(height: AppSpace.xxl),
+                _MyFlixSectionHeader(
+                  title: tr('my_lists'),
+                  onSeeAll: namedLists.lists.length >= 5
+                      ? () => _push(const NamedListsScreen())
+                      : null,
+                ),
+                if (namedLists.lists.isEmpty)
+                  Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: AppSpace.gutter(context),
+                      vertical: AppSpace.md,
+                    ),
                     child: Text(
-                      tr('my_flixquest'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: AppType.scaled(context, AppType.pageTitle)
-                          .copyWith(color: palette.foreground),
+                      tr('no_lists_yet'),
+                      style: AppType.body.copyWith(color: palette.mutedText),
                     ),
                   ),
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpace.xl),
-            Padding(
-              padding:
-                  EdgeInsets.symmetric(horizontal: AppSpace.gutter(context)),
-              child: _ProfileHeader(
-                user: _user,
-                onProfile: () => _push(const ProfileEdit()),
-                onSignIn: _leaveGuestSession,
-                signingIn: _signingIn,
-              ),
-            ),
-            if (continueWatching.isNotEmpty) ...<Widget>[
-              const SizedBox(height: AppSpace.xxl),
-              ContinueRow(
-                title: tr('continue_watching'),
-                items: continueWatching,
-              ),
-            ],
-            if (saved.isNotEmpty) ...<Widget>[
-              const SizedBox(height: AppSpace.xxl),
-              _MyFlixSectionHeader(
-                title: tr('my_list'),
-                onSeeAll: () => _push(const BookmarkScreen()),
-              ),
-              PosterRow(
-                items: saved,
-              ),
-            ],
-            const SizedBox(height: AppSpace.xxl),
-            _MyFlixSectionHeader(
-              title: tr('my_lists'),
-              onSeeAll: namedLists.lists.length >= 5
-                  ? () => _push(const NamedListsScreen())
-                  : null,
-            ),
-            if (namedLists.lists.isEmpty)
-              Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: AppSpace.gutter(context),
-                  vertical: AppSpace.md,
-                ),
-                child: Text(
-                  tr('no_lists_yet'),
-                  style: AppType.body.copyWith(color: palette.mutedText),
-                ),
-              ),
-            NamedListsCardRow(
-              lists: namedLists.lists.take(4).toList(),
-              onList: (list) => _push(NamedListDetailScreen(listId: list.id)),
-              onPlus: () => showNamedListPlusSheet(
-                context,
-                onNewList: _createList,
-                onImport: _importList,
-              ),
-            ),
-            const SizedBox(height: AppSpace.xxl),
-            _MyFlixSectionHeader(
-              title: tr('downloads'),
-              onSeeAll: () => _push(const DownloadsScreen()),
-            ),
-            if (downloads.isEmpty)
-              Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: AppSpace.gutter(context),
-                  vertical: AppSpace.md,
-                ),
-                child: Text(
-                  tr('no_downloads_yet'),
-                  style: AppType.body.copyWith(color: palette.mutedText),
-                ),
-              )
-            else
-              DownloadsCardRow(
-                downloads: downloads,
-                onDownload: () => _push(const DownloadsScreen()),
-              ),
-            const SizedBox(height: AppSpace.xxl),
-            // Beta90 item 12: Viewing Insights as a lean pill-shaped
-            // button, not the big card — a thin glass pill with the icon,
-            // label and caret centred in it.
-            Padding(
-              padding:
-                  EdgeInsets.symmetric(horizontal: AppSpace.gutter(context)),
-              child: _ViewingInsightsPill(
-                onTap: () => _push(const WellnessScreen()),
-              ),
-            ),
-            const SizedBox(height: AppSpace.xxl),
-            Padding(
-              padding:
-                  EdgeInsets.symmetric(horizontal: AppSpace.gutter(context)),
-              child: _MenuCard(
-                children: <Widget>[
-                  ListRow(
-                    icon: PhosphorIcons.slidersHorizontal(),
-                    label: tr('settings'),
-                    onTap: () => _push(const app_settings.Settings()),
+                NamedListsCardRow(
+                  lists: namedLists.lists.take(4).toList(),
+                  onList: (list) => _push(NamedListDetailScreen(listId: list.id)),
+                  onPlus: () => showNamedListPlusSheet(
+                    context,
+                    onNewList: _createList,
+                    onImport: _importList,
                   ),
-                  ListRow(
-                    icon: PhosphorIcons.arrowsDownUp(),
-                    label: tr('sync'),
-                    onTap: () => _push(const SyncScreen()),
-                  ),
-                  ListRow(
-                    icon: PhosphorIcons.database(),
-                    label: tr('check_server'),
-                    onTap: () => _push(const ServerStatusScreen()),
-                  ),
-                  // Approving a TV needs a signed-in phone user; guests never
-                  // see a row that could not work for them.
-                  if (_isSignedIn)
-                    ListRow(
-                      icon: PhosphorIcons.qrCode(),
-                      label: tr('tv_sign_in_approve_title'),
-                      subtitle: tr('tv_sign_in_approve_subtitle'),
-                      onTap: () => _push(const TvSignInApprovalScreen()),
+                ),
+                const SizedBox(height: AppSpace.xxl),
+                _MyFlixSectionHeader(
+                  title: tr('downloads'),
+                  onSeeAll: () => _push(const DownloadsScreen()),
+                ),
+                if (downloads.isEmpty)
+                  Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: AppSpace.gutter(context),
+                      vertical: AppSpace.md,
                     ),
+                    child: Text(
+                      tr('no_downloads_yet'),
+                      style: AppType.body.copyWith(color: palette.mutedText),
+                    ),
+                  )
+                else
+                  DownloadsCardRow(
+                    downloads: downloads,
+                    onDownload: () => _push(const DownloadsScreen()),
+                  ),
+                const SizedBox(height: AppSpace.xxl),
+                // Beta90 item 12: Viewing Insights as a lean pill-shaped
+                // button, not the big card — a thin glass pill with the icon,
+                // label and caret centred in it.
+                Padding(
+                  padding:
+                      EdgeInsets.symmetric(horizontal: AppSpace.gutter(context)),
+                  child: _ViewingInsightsPill(
+                    onTap: () => _push(const WellnessScreen()),
+                  ),
+                ),
+                const SizedBox(height: AppSpace.xxl),
+                Padding(
+                  padding:
+                      EdgeInsets.symmetric(horizontal: AppSpace.gutter(context)),
+                  child: _MenuCard(
+                    children: <Widget>[
+                      ListRow(
+                        icon: PhosphorIcons.slidersHorizontal(),
+                        label: tr('settings'),
+                        onTap: () => _push(const app_settings.Settings()),
+                      ),
+                      ListRow(
+                        icon: PhosphorIcons.arrowsDownUp(),
+                        label: tr('sync'),
+                        onTap: () => _push(const SyncScreen()),
+                      ),
+                      ListRow(
+                        icon: PhosphorIcons.database(),
+                        label: tr('check_server'),
+                        onTap: () => _push(const ServerStatusScreen()),
+                      ),
+                      // Approving a TV needs a signed-in phone user; guests never
+                      // see a row that could not work for them.
+                      if (_isSignedIn)
+                        ListRow(
+                          icon: PhosphorIcons.qrCode(),
+                          label: tr('tv_sign_in_approve_title'),
+                          subtitle: tr('tv_sign_in_approve_subtitle'),
+                          onTap: () => _push(const TvSignInApprovalScreen()),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpace.md),
+                Padding(
+                  padding:
+                      EdgeInsets.symmetric(horizontal: AppSpace.gutter(context)),
+                  child: _MenuCard(
+                    children: <Widget>[
+                      ListRow(
+                        icon: PhosphorIcons.arrowCircleUp(),
+                        label: tr('check_for_update'),
+                        onTap: () => _push(const UpdateScreen(isForced: false)),
+                      ),
+                      ListRow(
+                        icon: PhosphorIcons.shareNetwork(),
+                        label: tr('shared_the_app'),
+                        showsNext: false,
+                        onTap: _shareApp,
+                      ),
+                      ListRow(
+                        icon: PhosphorIcons.info(),
+                        label: tr('about'),
+                        onTap: () => _push(const AboutPage()),
+                      ),
+                    ],
+                  ),
+                ),
+                // Beta90 item 21: sign out as a centred pill — icon and
+                // "Sign out" text together in the middle, no huge empty space
+                // to the right, and a stadium shape, not a rectangle.
+                if (_isSignedIn) ...<Widget>[
+                  const SizedBox(height: AppSpace.md),
+                  Padding(
+                    padding:
+                        EdgeInsets.symmetric(horizontal: AppSpace.gutter(context)),
+                    child: GlassPillButton(
+                      label: tr('sign_out'),
+                      icon: PhosphorIcons.signOut(),
+                      destructive: true,
+                      onPressed: _confirmSignOut,
+                    ),
+                  ),
                 ],
-              ),
+              ],
             ),
-            const SizedBox(height: AppSpace.md),
-            Padding(
-              padding:
-                  EdgeInsets.symmetric(horizontal: AppSpace.gutter(context)),
-              child: _MenuCard(
-                children: <Widget>[
-                  ListRow(
-                    icon: PhosphorIcons.arrowCircleUp(),
-                    label: tr('check_for_update'),
-                    onTap: () => _push(const UpdateScreen(isForced: false)),
-                  ),
-                  ListRow(
-                    icon: PhosphorIcons.shareNetwork(),
-                    label: tr('shared_the_app'),
-                    showsNext: false,
-                    onTap: _shareApp,
-                  ),
-                  ListRow(
-                    icon: PhosphorIcons.info(),
-                    label: tr('about'),
-                    onTap: () => _push(const AboutPage()),
-                  ),
-                ],
-              ),
-            ),
-            // Beta90 item 21: sign out as a centred pill — icon and
-            // "Sign out" text together in the middle, no huge empty space
-            // to the right, and a stadium shape, not a rectangle.
-            if (_isSignedIn) ...<Widget>[
-              const SizedBox(height: AppSpace.md),
-              Padding(
+            // Beta109 problem 3: the floating title — the "My Flix"
+            // title in its own 48 dp pill (beta90 item 8: a bottom-nav
+            // root tab, so no back button), pinned at the top over the
+            // scrolling page. Section headings below stay left-aligned.
+            Positioned(
+              top: AppSpace.md,
+              left: 0,
+              right: 0,
+              child: Padding(
                 padding:
                     EdgeInsets.symmetric(horizontal: AppSpace.gutter(context)),
-                child: GlassPillButton(
-                  label: tr('sign_out'),
-                  icon: PhosphorIcons.signOut(),
-                  destructive: true,
-                  onPressed: _confirmSignOut,
+                child: SizedBox(
+                  height: 48,
+                  child: LiquidGlass(
+                    borderRadius: BorderRadius.circular(999),
+                    blurSigma: 12,
+                    child: Center(
+                      child: Text(
+                        tr('my_flixquest'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: AppType.scaled(context, AppType.pageTitle)
+                            .copyWith(color: palette.foreground),
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ],
+            ),
           ],
         ),
       ),

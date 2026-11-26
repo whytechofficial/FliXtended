@@ -161,7 +161,8 @@ ThemeData darkThemeData(
       ),
       trackColor: WidgetStatePropertyAll(
         isM3Enabled
-            ? darkDynamicColor?.primaryContainer ?? brandDefault.primaryContainer
+            ? darkDynamicColor?.primaryContainer ??
+                brandDefault.primaryContainer
             : useUserColor
                 ? color.cs.primaryContainer
                 : brandDefault.primaryContainer,
@@ -329,7 +330,8 @@ ThemeData lightThemeData(
       ),
       trackColor: WidgetStatePropertyAll(
         isM3Enabled
-            ? lightDynamicColor?.primaryContainer ?? brandDefault.primaryContainer
+            ? lightDynamicColor?.primaryContainer ??
+                brandDefault.primaryContainer
             : useUserColor
                 ? color.cs.primaryContainer
                 : brandDefault.primaryContainer,
@@ -503,7 +505,8 @@ ThemeData lightsOutThemeData(
       ),
       trackColor: WidgetStatePropertyAll(
         isM3Enabled
-            ? darkDynamicColor?.primaryContainer ?? brandDefault.primaryContainer
+            ? darkDynamicColor?.primaryContainer ??
+                brandDefault.primaryContainer
             : useUserColor
                 ? color.cs.primaryContainer
                 : brandDefault.primaryContainer,
@@ -543,17 +546,28 @@ class Styles {
     // root builds MaterialApp itself, so there is no MediaQuery above it
     // and the platform dispatcher's brightness is the live value there.
     // Live updates arrive via didChangePlatformBrightness in flixquest_main.
-    final systemBrightness =
-        MediaQuery.maybeOf(context)?.platformBrightness ??
-            WidgetsBinding.instance.platformDispatcher.platformBrightness;
+    final systemBrightness = MediaQuery.maybeOf(context)?.platformBrightness ??
+        WidgetsBinding.instance.platformDispatcher.platformBrightness;
     final resolvedMode = resolveAppThemeMode(appThemeMode, systemBrightness);
+    // Beta109 problem 6: complete the dynamic schemes' missing container
+    // roles before they reach the theme builders (see
+    // [_completeDynamicScheme]) — the raw schemes paint every flat M3
+    // surface in exactly the page colour, so unselected pills, header
+    // circles and search bars vanish with the toggle on.
+    final completedLightDynamic = lightDynamicColor == null
+        ? null
+        : _completeDynamicScheme(lightDynamicColor);
+    final completedDarkDynamic = darkDynamicColor == null
+        ? null
+        : _completeDynamicScheme(darkDynamicColor);
     var baseTheme = resolvedMode == 'dark'
-        ? darkThemeData(isM3Enabled, darkDynamicColor, appColor)
+        ? darkThemeData(isM3Enabled, completedDarkDynamic, appColor)
         : resolvedMode == 'light'
-            ? lightThemeData(isM3Enabled, lightDynamicColor, appColor)
+            ? lightThemeData(isM3Enabled, completedLightDynamic, appColor)
             : resolvedMode == 'amoled'
-                ? lightsOutThemeData(isM3Enabled, darkDynamicColor, appColor)
-                : darkThemeData(isM3Enabled, darkDynamicColor, appColor);
+                ? lightsOutThemeData(
+                    isM3Enabled, completedDarkDynamic, appColor)
+                : darkThemeData(isM3Enabled, completedDarkDynamic, appColor);
     if (ambientColor != null) {
       baseTheme = _applyAmbientColor(baseTheme, ambientColor);
     }
@@ -581,6 +595,44 @@ class Styles {
       ],
     );
   }
+}
+
+/// Beta109 problem 6: the dynamic scheme the OS hands over is INCOMPLETE.
+/// `dynamic_color` builds it from the core palette with the old roles only
+/// and never sets the five surface-container roles, so Flutter's
+/// [ColorScheme] getters fall back to `surface` for all of them
+/// (`surfaceContainer => _surfaceContainer ?? surface`). The app then
+/// paints the page in that same `surface` (the `m3Surface` override in
+/// [Styles.themeData]), so every flat M3 surface — unselected pills,
+/// header circles, search bars, cards — renders in exactly the page
+/// colour and vanishes: bare text everywhere, in every section, with the
+/// toggle on. Pixel-sampled on his Kaveri screenshots: page, back
+/// circle, source pill, search bar, unselected pills and letter circles
+/// are all one identical colour (dark (24,28,29), light (249,253,254));
+/// only the selected pill shows, in the dynamic primary. The brand and
+/// user-colour schemes are built with `fromSeed`, which sets the
+/// container roles, so they never hit this.
+///
+/// The fix is at the source: complete the dynamic scheme with container
+/// roles lifted from its own `surface` — the same alphaBlend lift the app
+/// already uses for `softSurface` and `AppPalette` — so an unselected
+/// surface is the page's own colour family, a step lighter, in both
+/// themes: exactly the beta108 unselected spec. The dynamic `primary`
+/// (the selected colour) and `surface` (the page) are untouched, and a
+/// null scheme (no dynamic colour on the device) keeps the brand default.
+ColorScheme _completeDynamicScheme(ColorScheme scheme) {
+  final dark = scheme.brightness == Brightness.dark;
+  final surface = scheme.surface;
+  final onSurface = scheme.onSurface;
+  Color lift(double alpha) =>
+      Color.alphaBlend(onSurface.withValues(alpha: alpha), surface);
+  return scheme.copyWith(
+    surfaceContainerLowest: surface,
+    surfaceContainerLow: lift(dark ? 0.045 : 0.028),
+    surfaceContainer: lift(dark ? 0.085 : 0.055),
+    surfaceContainerHigh: lift(dark ? 0.125 : 0.085),
+    surfaceContainerHighest: lift(dark ? 0.165 : 0.115),
+  );
 }
 
 ThemeData _applyAmbientColor(ThemeData base, Color seedColor) {
@@ -911,9 +963,7 @@ ThemeData _applyFlixQuestUI(
       checkmarkColor: colors.onPrimary,
       labelStyle: WidgetStateTextStyle.resolveWith(
         (states) => TextStyle(
-          color: states.contains(WidgetState.selected)
-              ? colors.onPrimary
-              : ink,
+          color: states.contains(WidgetState.selected) ? colors.onPrimary : ink,
           fontFamily: 'FigtreeSB',
         ),
       ),

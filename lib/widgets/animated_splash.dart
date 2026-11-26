@@ -143,10 +143,18 @@ class _AnimatedSplashState extends State<AnimatedSplash>
                           width: 216,
                           height: 288,
                           child: CustomPaint(
-                            painter: _FLogoPainter(
-                              t: t,
-                              accent: Theme.of(context).colorScheme.primary,
-                            ),
+                            // Beta109 problem 1: the splash F is FIXED gold,
+                            // never the theme accent. The splash gate sits
+                            // above the MaterialApp (main.dart), so there is
+                            // no Theme ancestor here at all — Theme.of
+                            // returns Flutter's fallback light theme, whose
+                            // primary is #6200EE (blue-violet), whatever the
+                            // Material 3 theming toggle or the wallpaper
+                            // colour says. That is why the splash was blue
+                            // with the toggle OFF: the toggle was never
+                            // consulted. A launch brand moment must not read
+                            // the theme at all.
+                            painter: _FLogoPainter(t: t),
                           ),
                         ),
                         const SizedBox(height: 26),
@@ -200,13 +208,23 @@ Path _poly(List<Offset> points) {
 /// sheen/sweep of any kind (beta86's white sweep caused the white-flash
 /// defect; beta87 removed it and it stays removed).
 class _FLogoPainter extends CustomPainter {
-  _FLogoPainter({required this.t, required this.accent});
+  _FLogoPainter({required this.t});
 
   final double t;
 
-  /// The theme accent the launch mark follows — gold by default, the
-  /// dynamic colour when Material 3 theming is on (beta108 item 5).
-  final Color accent;
+  // Beta109 problem 1: the launch mark is FIXED gold, in every theme and
+  // with the Material 3 theming toggle on or off — the splash is a brand
+  // moment, not a theme-following logo. The stepped metallic shades are
+  // the original v5 golds (#E8C15A / #D4AF37 / #B08A2E, from #D89838);
+  // beta108 derived them from the theme accent, which the splash cannot
+  // even see (it sits above the MaterialApp, so Theme.of fell back to
+  // Flutter's default light theme and the F rendered blue-violet
+  // #6200EE with the toggle OFF).
+  static const List<Color> _shades = <Color>[
+    Color(0xFFE8C15A),
+    Color(0xFFD4AF37),
+    Color(0xFFB08A2E),
+  ];
 
   // Three bars of the F, 108-viewport coordinates (see
   // android/app/src/main/res/drawable/ic_launcher_foreground.xml).
@@ -215,19 +233,6 @@ class _FLogoPainter extends CustomPainter {
     [Offset(20, 65.1), Offset(68, 41.1), Offset(68, 51.2), Offset(20, 75.2)],
     [Offset(20, 81.2), Offset(44, 69.2), Offset(44, 87.2), Offset(20, 99.2)],
   ];
-
-  /// The stepped metallic shades, derived from the accent so the F keeps
-  /// its depth in any theme colour: the top bar at full lightness, the
-  /// middle and bottom a step darker each. (The old fixed golds were
-  /// #E8C15A / #D4AF37 / #B08A2E — the same relative steps from #D89838.)
-  List<Color> get _shades {
-    final hsl = HSLColor.fromColor(accent);
-    return <Color>[
-      accent,
-      hsl.withLightness((hsl.lightness * 0.85).clamp(0.0, 1.0)).toColor(),
-      hsl.withLightness((hsl.lightness * 0.70).clamp(0.0, 1.0)).toColor(),
-    ];
-  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -257,6 +262,5 @@ class _FLogoPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _FLogoPainter old) =>
-      old.t != t || old.accent != accent;
+  bool shouldRepaint(covariant _FLogoPainter old) => old.t != t;
 }

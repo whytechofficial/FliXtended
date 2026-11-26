@@ -254,203 +254,238 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       body: SafeArea(
         top: true,
         bottom: false,
-        child: Column(
+        // Beta109 problem 3: the header and the Movies/Series rail float
+        // over the scrolling filters with a transparent band — both carry
+        // their own solid fills, and the sections run under them and show
+        // through around them, instead of being cut off at a hard edge
+        // below the rail. The scroll view's leading spacer clears the
+        // floating block, so the first section sits exactly where it did.
+        child: Stack(
+          fit: StackFit.expand,
           children: <Widget>[
-            // Header model: back circle / "Browse with filters" title pill
-            // / "Clear All" its own right-side pill (beta89 item 13).
-            // The Clear All pill stays laid out while hidden, so the title
-            // stays centred whether or not anything is chosen.
-            Padding(
-              padding: EdgeInsets.fromLTRB(gutter, AppSpace.sm, gutter, 0),
-              child: GlassHeaderRow(
-                title: tr('browse_with_filters'),
-                leading: Navigator.of(context).canPop()
-                    ? const GlassBackButton(size: 40)
-                    : const SizedBox.square(dimension: 48),
-                trailing: AnimatedOpacity(
-                  duration: const Duration(milliseconds: 160),
-                  opacity: changed ? 1 : 0,
-                  child: GlassChip(
-                    child: Material(
-                      color: Colors.transparent,
-                      borderRadius: BorderRadius.circular(999),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: changed
-                            ? () => _change((query) => query.clear())
-                            : null,
-                        // Full title-pill height, so the pill is a 48 dp
-                        // tap target when it is shown.
-                        child: SizedBox(
-                          height: 48,
-                          child: Center(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                              ),
-                              child: Text(
-                                tr('clear_all'),
-                                style: AppType.cardTitle.copyWith(
-                                  fontSize: 13,
-                                  color: palette.foreground,
-                                ),
-                              ),
-                            ),
-                          ),
+            CustomScrollView(
+              // As a tab, pressing Discover again takes the choices to the top.
+              controller: MobileTabScope.maybeOf(context)
+                  ?.scrollController(MobileTab.discover),
+              slivers: <Widget>[
+                // The floating block's height: header (8 + 56) + rail
+                // (12 + 48 + 12).
+                const SliverToBoxAdapter(
+                  child: SizedBox(height: 8.0 + 56.0 + 12.0 + 48.0 + 12.0),
+                ),
+                if (active.isNotEmpty)
+                  SliverPadding(
+                    padding: const EdgeInsets.only(top: AppSpace.sm),
+                    sliver: SliverToBoxAdapter(
+                      child: _ActiveFilters(filters: active),
+                    ),
+                  ),
+                SliverPadding(
+                  padding: const EdgeInsets.only(top: AppSpace.xl),
+                  sliver: SliverList.list(
+                    children: <Widget>[
+                      _Section(
+                        title: tr('sort_by'),
+                        child: _SortGrid(
+                          selected: query.sort,
+                          onSelect: (index) =>
+                              _change((query) => query.sort = index),
                         ),
                       ),
-                    ),
+                      _Section(
+                        title: tr('genres'),
+                        child: Wrap(
+                          spacing: AppSpace.sm,
+                          runSpacing: 0,
+                          children: <Widget>[
+                            for (final genre in query.genreOptions)
+                              TogglePill(
+                                label: tr(genre.label),
+                                selected: query.genres.contains(genre.value),
+                                onTap: () =>
+                                    _toggle(query.genres, genre.value),
+                              ),
+                          ],
+                        ),
+                      ),
+                      _Section(
+                        title: tr('country'),
+                        child: Wrap(
+                          spacing: AppSpace.sm,
+                          runSpacing: 0,
+                          children: <Widget>[
+                            for (final country in _countryChoices(query))
+                              TogglePill(
+                                label: _countryLabel(country),
+                                selected:
+                                    query.countries.contains(country.code),
+                                onTap: () =>
+                                    _toggle(query.countries, country.code),
+                              ),
+                            _MorePill(
+                              label: tr('more_countries'),
+                              onTap: _searchCountries,
+                            ),
+                          ],
+                        ),
+                      ),
+                      _Section(
+                        title: tr('streaming_on'),
+                        child: _ServiceGrid(
+                          selected: query.providers,
+                          onToggle: (id) => _toggle(query.providers, id),
+                        ),
+                      ),
+                      _Section(
+                        title: tr('year'),
+                        padded: false,
+                        child: _YearRail(
+                          selected: query.year,
+                          onSelect: (year) =>
+                              _change((query) => query.year = year),
+                        ),
+                      ),
+                      _Section(
+                        title: tr('minimum_ratings'),
+                        child: Wrap(
+                          spacing: AppSpace.sm,
+                          runSpacing: 0,
+                          children: <Widget>[
+                            for (final threshold
+                                in DiscoverQuery.ratingThresholds)
+                              TogglePill(
+                                label: threshold == 0
+                                    ? tr('any')
+                                    : _ratingsLabel(threshold),
+                                selected: query.minimumRatings == threshold,
+                                onTap: () => _change(
+                                  (query) => query.minimumRatings = threshold,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      if (!movie)
+                        _Section(
+                          title: tr('tv_series_status'),
+                          child: Wrap(
+                            spacing: AppSpace.sm,
+                            runSpacing: 0,
+                            children: <Widget>[
+                              for (var i = 0;
+                                  i < DiscoverQuery.seriesStatuses.length;
+                                  i++)
+                                TogglePill(
+                                  label: tr(
+                                      DiscoverQuery.seriesStatuses[i].label),
+                                  selected: query.status == i,
+                                  onTap: () =>
+                                      _change((query) => query.status = i),
+                                ),
+                            ],
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-              ),
+              ],
             ),
-            // A little narrower than full width, and dropped down from
-            // the header so the two pills never crowd each other. The rail
-            // stays 52 dp tall: shorter would drop its segments under the
-            // 48 dp tap-target floor.
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                gutter + 16,
-                AppSpace.md,
-                gutter + 16,
-                AppSpace.md,
-              ),
-              child: SegmentSwitch<MediaKind>(
-                segments: <Segment<MediaKind>>[
-                  Segment(
-                    MediaKind.movie,
-                    tr('movies'),
-                    icon: PhosphorIcons.filmSlate(),
-                  ),
-                  Segment(
-                    MediaKind.series,
-                    tr('series'),
-                    icon: PhosphorIcons.television(),
-                  ),
-                ],
-                selected: _kind,
-                onChanged: _switchKind,
-              ),
-            ),
-            Expanded(
-              child: CustomScrollView(
-                // As a tab, pressing Discover again takes the choices to the top.
-                controller: MobileTabScope.maybeOf(context)
-                    ?.scrollController(MobileTab.discover),
-                slivers: <Widget>[
-                  if (active.isNotEmpty)
-                    SliverPadding(
-                      padding: const EdgeInsets.only(top: AppSpace.sm),
-                      sliver: SliverToBoxAdapter(
-                        child: _ActiveFilters(filters: active),
-                      ),
-                    ),
-                  SliverPadding(
-                    padding: const EdgeInsets.only(top: AppSpace.xl),
-                    sliver: SliverList.list(
-                      children: <Widget>[
-                        _Section(
-                          title: tr('sort_by'),
-                          child: _SortGrid(
-                            selected: query.sort,
-                            onSelect: (index) =>
-                                _change((query) => query.sort = index),
-                          ),
-                        ),
-                        _Section(
-                          title: tr('genres'),
-                          child: Wrap(
-                            spacing: AppSpace.sm,
-                            runSpacing: 0,
-                            children: <Widget>[
-                              for (final genre in query.genreOptions)
-                                TogglePill(
-                                  label: tr(genre.label),
-                                  selected: query.genres.contains(genre.value),
-                                  onTap: () =>
-                                      _toggle(query.genres, genre.value),
+            // Beta109 problem 3: the floating block — header + rail,
+            // pinned at the top over the scrolling sections.
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: Column(
+                children: <Widget>[
+                  // Header model: back circle / "Browse with filters" title pill
+                  // / "Clear All" its own right-side pill (beta89 item 13).
+                  // The Clear All pill stays laid out while hidden, so the title
+                  // stays centred whether or not anything is chosen.
+                  //
+                  // Beta109 problem 5: the title pill is a bit bigger
+                  // (56 tall, 20sp) so the screen title reads as the most
+                  // important element, ahead of the rail below it.
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(gutter, AppSpace.sm, gutter, 0),
+                    child: GlassHeaderRow(
+                      title: tr('browse_with_filters'),
+                      titleHeight: 56,
+                      titleFontSize: 20,
+                      leading: Navigator.of(context).canPop()
+                          ? const GlassBackButton(size: 40)
+                          : const SizedBox.square(dimension: 48),
+                      trailing: AnimatedOpacity(
+                        duration: const Duration(milliseconds: 160),
+                        opacity: changed ? 1 : 0,
+                        child: GlassChip(
+                          child: Material(
+                            color: Colors.transparent,
+                            borderRadius: BorderRadius.circular(999),
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              onTap: changed
+                                  ? () => _change((query) => query.clear())
+                                  : null,
+                              // Full title-pill height, so the pill is a 48 dp
+                              // tap target when it is shown.
+                              child: SizedBox(
+                                height: 48,
+                                child: Center(
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                    ),
+                                    child: Text(
+                                      tr('clear_all'),
+                                      style: AppType.cardTitle.copyWith(
+                                        fontSize: 13,
+                                        color: palette.foreground,
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                            ],
-                          ),
-                        ),
-                        _Section(
-                          title: tr('country'),
-                          child: Wrap(
-                            spacing: AppSpace.sm,
-                            runSpacing: 0,
-                            children: <Widget>[
-                              for (final country in _countryChoices(query))
-                                TogglePill(
-                                  label: _countryLabel(country),
-                                  selected:
-                                      query.countries.contains(country.code),
-                                  onTap: () =>
-                                      _toggle(query.countries, country.code),
-                                ),
-                              _MorePill(
-                                label: tr('more_countries'),
-                                onTap: _searchCountries,
                               ),
-                            ],
-                          ),
-                        ),
-                        _Section(
-                          title: tr('streaming_on'),
-                          child: _ServiceGrid(
-                            selected: query.providers,
-                            onToggle: (id) => _toggle(query.providers, id),
-                          ),
-                        ),
-                        _Section(
-                          title: tr('year'),
-                          padded: false,
-                          child: _YearRail(
-                            selected: query.year,
-                            onSelect: (year) =>
-                                _change((query) => query.year = year),
-                          ),
-                        ),
-                        _Section(
-                          title: tr('minimum_ratings'),
-                          child: Wrap(
-                            spacing: AppSpace.sm,
-                            runSpacing: 0,
-                            children: <Widget>[
-                              for (final threshold
-                                  in DiscoverQuery.ratingThresholds)
-                                TogglePill(
-                                  label: threshold == 0
-                                      ? tr('any')
-                                      : _ratingsLabel(threshold),
-                                  selected: query.minimumRatings == threshold,
-                                  onTap: () => _change(
-                                    (query) => query.minimumRatings = threshold,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        if (!movie)
-                          _Section(
-                            title: tr('tv_series_status'),
-                            child: Wrap(
-                              spacing: AppSpace.sm,
-                              runSpacing: 0,
-                              children: <Widget>[
-                                for (var i = 0;
-                                    i < DiscoverQuery.seriesStatuses.length;
-                                    i++)
-                                  TogglePill(
-                                    label: tr(
-                                        DiscoverQuery.seriesStatuses[i].label),
-                                    selected: query.status == i,
-                                    onTap: () =>
-                                        _change((query) => query.status = i),
-                                  ),
-                              ],
                             ),
                           ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  // Beta109 problem 5: the Movies/Series rail is a little
+                  // smaller — narrower (wider side margins) and 48 dp tall
+                  // instead of 52 — so it reads as a secondary control under
+                  // the title, not the dominant element. Its segments are
+                  // ~130 dp wide each, so the 4 dp dip under the 48 dp
+                  // tap-target floor is a small trade for the size he asked
+                  // for.
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      gutter + 44,
+                      AppSpace.md,
+                      gutter + 44,
+                      AppSpace.md,
+                    ),
+                    child: SegmentSwitch<MediaKind>(
+                      railHeight: 48,
+                      // No vertical inset: the segments stay 48 dp tall, the
+                      // tap-target floor, on the shorter rail.
+                      contentPadding:
+                          const EdgeInsets.symmetric(horizontal: 2),
+                      segments: <Segment<MediaKind>>[
+                        Segment(
+                          MediaKind.movie,
+                          tr('movies'),
+                          icon: PhosphorIcons.filmSlate(),
+                        ),
+                        Segment(
+                          MediaKind.series,
+                          tr('series'),
+                          icon: PhosphorIcons.television(),
+                        ),
                       ],
+                      selected: _kind,
+                      onChanged: _switchKind,
                     ),
                   ),
                 ],

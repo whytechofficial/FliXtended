@@ -49,9 +49,8 @@ class AccountFormPage extends StatelessWidget {
       // which shows nothing).
       appBar: PageAppBar(
         title: title,
-        leading: Navigator.of(context).canPop()
-            ? const GlassBackButton()
-            : null,
+        leading:
+            Navigator.of(context).canPop() ? const GlassBackButton() : null,
       ),
       body: Center(
         child: SingleChildScrollView(
@@ -74,7 +73,11 @@ class AccountFormPage extends StatelessWidget {
                         tag: 'logo_shadow',
                         child: SizedBox.square(
                           dimension: 84,
-                          child: AppLogo(),
+                          // Beta109 problem 7: the login logo stays the
+                          // brand gold always, never the theme accent —
+                          // the same fixed gold as the landing screen, so
+                          // the Hero flight between them stays one colour.
+                          child: AppLogo(fallbackColor: AppLogo.fixedGold),
                         ),
                       ),
                     ),

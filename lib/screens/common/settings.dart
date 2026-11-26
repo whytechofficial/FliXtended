@@ -139,33 +139,22 @@ class _SettingsState extends State<Settings> {
       backgroundColor: palette.page,
       body: SafeArea(
         bottom: false,
-        child: Column(
+        // Beta109 problem 3: the header floats over the scrolling list
+        // with a transparent band — the back circle and the title pill
+        // carry their own solid fills, and the list runs under them and
+        // shows through around them, instead of being cut off at a hard
+        // edge below the header. The list's top padding clears the
+        // floating header, so the first group sits exactly where it did.
+        child: Stack(
+          fit: StackFit.expand,
           children: <Widget>[
-            // Header model: back circle / "Settings" title pill. The glass
-            // lives here now, not on the grouped section cards below
-            // (beta89 item 9).
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                AppSpace.gutter(context),
-                AppSpace.sm,
-                AppSpace.gutter(context),
-                0,
-              ),
-              child: GlassHeaderRow(
-                title: tr('settings'),
-                leading: Navigator.of(context).canPop()
-                    ? const GlassBackButton(size: 40)
-                    : const SizedBox.square(dimension: 48),
-              ),
-            ),
-            Expanded(
-              child: AppResponsiveContent(
+            AppResponsiveContent(
                 padding: EdgeInsets.zero,
                 maxWidth: 760,
                 child: ListView(
                   padding: EdgeInsets.fromLTRB(
                     AppSpace.gutter(context),
-                    AppSpace.sm,
+                    AppSpace.sm + 48.0 + AppSpace.sm,
                     AppSpace.gutter(context),
                     AppSpace.xxxl + MediaQuery.paddingOf(context).bottom,
                   ),
@@ -487,6 +476,28 @@ class _SettingsState extends State<Settings> {
                       ],
                     ),
                   ],
+                ),
+              ),
+            // Beta109 problem 3: the floating header — back circle +
+            // "Settings" title pill, pinned at the top over the list.
+            // The band behind it is transparent: the list scrolls under
+            // it and shows through around the solid pills.
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  AppSpace.gutter(context),
+                  AppSpace.sm,
+                  AppSpace.gutter(context),
+                  0,
+                ),
+                child: GlassHeaderRow(
+                  title: tr('settings'),
+                  leading: Navigator.of(context).canPop()
+                      ? const GlassBackButton(size: 40)
+                      : const SizedBox.square(dimension: 48),
                 ),
               ),
             ),

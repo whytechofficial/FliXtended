@@ -530,8 +530,15 @@ class _HomeScreenState extends State<HomeScreen>
 }
 
 /// Home's top: the logo, Downloads and the filter chips. It sits clear
-/// over the featured title's wash, and takes on the page colour, frosted,
-/// once the page scrolls under it.
+/// over the featured title's wash, and floats over the scrolling content.
+///
+/// Beta109 problem 3: the band behind it is TRANSPARENT — no solid fill
+/// fades in with scroll any more, so posters slide under the header and
+/// show through it instead of being covered by it. The pills and the
+/// Downloads circle carry their own solid fills and float as-is; only
+/// the bare wordmark needs help staying readable over bright poster art,
+/// so a subtle top gradient (page colour, fading to transparent at the
+/// band's bottom edge) sits behind it — never a solid cover.
 ///
 /// Search lives in the bottom nav, not here: the bar used to carry a
 /// floating search pill, removed in beta86.
@@ -550,9 +557,6 @@ class _HomeHeaderDelegate extends SliverPersistentHeaderDelegate {
   final List<FilterChipSpec> chips;
   final VoidCallback onDownloads;
 
-  /// Scrolled this far, the bar is fully solid.
-  static const _solidAfter = 80.0;
-
   @override
   double get maxExtent => topInset + _HomeHeader.barHeight;
 
@@ -565,32 +569,32 @@ class _HomeHeaderDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
-    final solid = (shrinkOffset / _solidAfter).clamp(0.0, 1.0);
     final header = _HomeHeader(
       topInset: topInset,
       chips: chips,
       onDownloads: onDownloads,
     );
+    // Beta109 problem 3: the band stays transparent at every scroll
+    // offset — the old page-colour fill fading in over 80px is gone, and
+    // with it the hairline. What remains is the readability scrim: the
+    // page colour at a modest alpha at the top edge, fading to fully
+    // transparent at the band's bottom, so the wordmark reads over bright
+    // posters while the posters still show through.
     final background = DecoratedBox(
       decoration: BoxDecoration(
-        color: palette.scrim(solid),
-        border: Border(
-          bottom: BorderSide(
-            color: palette.foreground.withValues(alpha: 0.08 * solid),
-          ),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            palette.page.withValues(alpha: 0.55),
+            palette.page.withValues(alpha: 0.0),
+          ],
         ),
       ),
     );
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
-        // Beta107 item 4(a): the home header's blur is gone — the app
-        // is Material 3 now, flat surfaces, no glass blur anywhere
-        // except the circled areas. The header background is the page
-        // colour fading in with scroll (opaque at full scroll, like
-        // an M3 top app bar on scroll); the old 0.85 scrim + blur was
-        // the frosted-glass header, and a translucent scrim with no
-        // blur behind it would leave the content showing through.
         background,
         header,
       ],
@@ -648,8 +652,7 @@ class _HomeHeader extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
                           AppLogo(
-                            fallbackAsset:
-                                'assets/images/flixtended_mark.svg',
+                            fallbackAsset: 'assets/images/flixtended_mark.svg',
                             height: 26,
                           ),
                           const SizedBox(width: 8),
@@ -667,9 +670,7 @@ class _HomeHeader extends StatelessWidget {
                                   // the theme accent, like the TV rail's —
                                   // gold by default, the dynamic colour
                                   // with Material 3 theming on.
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .primary,
+                                  color: Theme.of(context).colorScheme.primary,
                                   fontFamily: 'FigtreeBlack',
                                   fontSize: 20,
                                   height: 1,

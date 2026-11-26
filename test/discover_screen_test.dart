@@ -181,7 +181,15 @@ void main() {
     );
     Future<void> reach(Finder finder) async {
       await tester.scrollUntilVisible(finder, 200, scrollable: list);
-      await tester.ensureVisible(finder);
+      // Beta109: the header floats over the top of the list now, so a
+      // target parked at the viewport top sits under it and is not
+      // tappable there. Centre the target instead (tester.ensureVisible
+      // takes no alignment, so call Scrollable.ensureVisible directly).
+      await Scrollable.ensureVisible(
+        tester.element(finder),
+        alignment: 0.5,
+        duration: Duration.zero,
+      );
       await tester.pumpAndSettle();
     }
 

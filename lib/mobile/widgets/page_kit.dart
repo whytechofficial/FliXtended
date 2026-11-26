@@ -238,12 +238,24 @@ class SegmentSwitch<T> extends StatelessWidget {
     required this.segments,
     required this.selected,
     required this.onChanged,
+    this.railHeight = height,
+    this.contentPadding = const EdgeInsets.all(2),
     super.key,
   });
 
   final List<Segment<T>> segments;
   final T selected;
   final ValueChanged<T> onChanged;
+
+  /// This rail's height; 52 by default. Discover's Browse with filters
+  /// rail is a touch smaller (beta109 problem 5: the Movies/Series bar
+  /// reads less important than the screen title).
+  final double railHeight;
+
+  /// The inset between the rail's edge and its segments; 2 all round by
+  /// default. A shorter rail keeps its segments at the 48 dp tap-target
+  /// floor by dropping the vertical inset (Discover's 48 dp rail).
+  final EdgeInsets contentPadding;
 
   static const height = 52.0;
 
@@ -254,8 +266,8 @@ class SegmentSwitch<T> extends StatelessWidget {
       borderRadius: BorderRadius.circular(AppRadii.chip),
       blurSigma: 12,
       child: Container(
-        height: height,
-        padding: const EdgeInsets.all(2),
+        height: railHeight,
+        padding: contentPadding,
         child: Row(
           children: <Widget>[
             for (final segment in segments)
