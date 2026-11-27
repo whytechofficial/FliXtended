@@ -546,7 +546,7 @@ void main() {
     expect(filters, findsOneWidget);
     expect(
       tester.widget<BackdropFilter>(filters).filter,
-      ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
+      ImageFilter.blur(sigmaX: 8.0, sigmaY: 8.0),
     );
     final fills = tester.widgetList<Container>(
       find.descendant(

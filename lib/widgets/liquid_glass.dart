@@ -84,16 +84,18 @@ class LiquidGlass extends StatelessWidget {
   /// used to; since beta106 it is solid, no blur at all.
   static const double homeBlurSigma = 6;
 
-  /// The pill blur (beta115): the Android 17 frosted-glass strength —
-  /// "not too heavy, but a bit heavy" (Aadil, Nov 27). Every pill in
-  /// the app blurs at this sigma when the glass toggle is on: the
-  /// background behind the pill is clearly blurred but still
-  /// readable, the way the frosted Search pill, dock and recents
-  /// pills look on his Android 17 home screen. Stronger than the old
-  /// 3–6 split — the old split is superseded for pills. Pill widgets
-  /// pass this as [maxSigma]; the player keeps zero blur (beta115
-  /// item 3 — nothing in the player opts into this).
-  static const double pillBlurSigma = 12;
+  /// The pill blur (beta115, reduced in beta121): the Android 17
+  /// frosted-glass strength — "not too heavy, but a bit heavy" (Aadil,
+  /// Nov 27). Every pill in the app blurs at this sigma when the glass
+  /// toggle is on: the background behind the pill is clearly blurred but
+  /// still readable, the way the frosted Search pill, dock and recents
+  /// pills look on his Android 17 home screen. Beta121 cut it 12 → 8:
+  /// sigma 12 was too laggy on his phone ("too laggy" with blur on,
+  /// "smooth like butter" with it off, Nov 27) — weaker, not gone.
+  /// Stronger than the old 3–6 split — the old split is superseded for
+  /// pills. Pill widgets pass this as [maxSigma]; the player keeps zero
+  /// blur (beta115 item 3 — nothing in the player opts into this).
+  static const double pillBlurSigma = 8;
 
   /// The pill shape; pass [BorderRadius.circular] for sheets and cards.
   final BorderRadiusGeometry? borderRadius;

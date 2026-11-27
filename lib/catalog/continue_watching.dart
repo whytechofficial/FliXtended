@@ -128,6 +128,25 @@ List<MediaItem> continueWatchingItems({
   return result;
 }
 
+/// Splits a [continueWatchingItems] result into the in-progress rail and
+/// the finished row. Finished entries carry [MediaItem.finishedHistory];
+/// everything else is in progress. The two rows render from the same
+/// list, so the split keeps the beta120 caps (16 in-progress, 8
+/// finished) while putting the finished cards in their own row below —
+/// beta120 appended them at the far right of the same rail (positions
+/// 17–19), invisible at scroll position 0, which is what Aadil's
+/// beta120 screenshots showed. His wording was finished cards *below*.
+({List<MediaItem> inProgress, List<MediaItem> finished}) splitContinueWatching(
+  List<MediaItem> items,
+) {
+  final inProgress = <MediaItem>[];
+  final finished = <MediaItem>[];
+  for (final item in items) {
+    (item.finishedHistory == null ? inProgress : finished).add(item);
+  }
+  return (inProgress: inProgress, finished: finished);
+}
+
 /// Last rail-load signature logged. The line only prints when the counts
 /// change, so a rebuild loop doesn't spam the log — beta118 logged the
 /// same line ~2x/second (396 lines in ~200 s).

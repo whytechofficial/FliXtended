@@ -302,6 +302,50 @@ void main() {
     }
   });
 
+  testWidgets(
+      'beta121: finished titles get their own Watched row below Continue Watching',
+      (tester) async {
+    // Beta120 appended the finished cards at the far right of the
+    // same rail (positions 17–19), invisible at scroll position 0.
+    // Beta121 splits them into their own row below the in-progress
+    // rail, with the same finished-card design.
+    final finished = MediaItem.fromWatchHistory(
+      WatchHistoryEntry.movie(
+        contentId: 512391,
+        title: 'Theevandi',
+        watchedAt: DateTime(2026, 11, 27, 20, 30),
+        posterPath: '/p.jpg',
+      ),
+    );
+    final feed = await HomeFeedController(_FakeSource()).load(HomeFilter.all);
+    final rows = await _rows(
+      tester,
+      filter: HomeFilter.all,
+      feed: feed,
+      continueWatching: <MediaItem>[..._movies([90]), finished],
+    );
+    final described = rows.map(_describe).toList(growable: false);
+    expect(described.indexOf('continue_watching'), isNonNegative);
+    expect(described.indexOf('watched'), isNonNegative);
+    // The Watched row sits directly below the in-progress row.
+    expect(
+      described.indexOf('watched'),
+      described.indexOf('continue_watching') + 1,
+    );
+    final continueRow = rows
+        .whereType<ContinueRow>()
+        .singleWhere((row) => row.title == 'continue_watching');
+    final watchedRow = rows
+        .whereType<ContinueRow>()
+        .singleWhere((row) => row.title == 'watched');
+    expect(continueRow.items.map((item) => item.id), [90]);
+    expect(watchedRow.items.map((item) => item.id), [512391]);
+    expect(
+      watchedRow.items.single.finishedHistory,
+      isNotNull,
+    );
+  });
+
   testWidgets('Movies and Series title their Top 10 for the kind',
       (tester) async {
     for (final (filter, title) in <(HomeFilter, String)>[

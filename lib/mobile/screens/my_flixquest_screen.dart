@@ -111,6 +111,9 @@ class _MyFlixQuestScreenState extends State<MyFlixQuestScreen> {
       upNext: recent.upNext,
       history: recent.history,
     );
+    // Beta121: the finished cards get their own row below the
+    // in-progress rail instead of sitting at its far right.
+    final continueSplit = splitContinueWatching(continueWatching);
     final saved = <MediaItem>[
       ...bookmarks.movies.map(MediaItem.fromMovie),
       ...bookmarks.tvShows.map(MediaItem.fromSeries),
@@ -147,10 +150,18 @@ class _MyFlixQuestScreenState extends State<MyFlixQuestScreen> {
                 ),
                 if (continueWatching.isNotEmpty) ...<Widget>[
                   const SizedBox(height: AppSpace.xxl),
-                  ContinueRow(
-                    title: tr('continue_watching'),
-                    items: continueWatching,
-                  ),
+                  if (continueSplit.inProgress.isNotEmpty)
+                    ContinueRow(
+                      title: tr('continue_watching'),
+                      items: continueSplit.inProgress,
+                    ),
+                  if (continueSplit.finished.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: AppSpace.xxl),
+                    ContinueRow(
+                      title: tr('watched'),
+                      items: continueSplit.finished,
+                    ),
+                  ],
                 ],
                 if (saved.isNotEmpty) ...<Widget>[
                   const SizedBox(height: AppSpace.xxl),

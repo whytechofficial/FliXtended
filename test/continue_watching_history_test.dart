@@ -296,6 +296,73 @@ void main() {
     await undo();
     expect(recent.history.map((entry) => entry.contentId), [1]);
   });
+
+  // Beta121: the finished cards get their own row below the
+  // in-progress rail instead of sitting at its far right (positions
+  // 17–19 of one rail), where Aadil's beta120 screenshots showed they
+  // were invisible at scroll position 0.
+  test('beta121: the split puts finished entries in their own row', () {
+    final items = continueWatchingItems(
+      movies: [_movieRow(1, _now)],
+      episodes: const [],
+      history: [
+        _finishedMovie(2, _now.subtract(const Duration(hours: 1))),
+        _finishedMovie(3, _now.subtract(const Duration(hours: 2))),
+      ],
+    );
+    final split = splitContinueWatching(items);
+    expect(split.inProgress.map((item) => item.id), [1]);
+    expect(split.finished.map((item) => item.id), [2, 3]);
+    expect(
+      split.finished.every((item) => item.finishedHistory != null),
+      isTrue,
+    );
+  });
+
+  test('beta121: the split keeps the 16-item in-progress limit', () {
+    final movies = [
+      for (var i = 0; i < 20; i++)
+        _movieRow(100 + i, _now.subtract(Duration(minutes: i))),
+    ];
+    final items = continueWatchingItems(
+      movies: movies,
+      episodes: const [],
+      history: [
+        _finishedMovie(7, _now.subtract(const Duration(days: 1))),
+        _finishedMovie(8, _now.subtract(const Duration(days: 2))),
+        _finishedMovie(9, _now.subtract(const Duration(days: 3))),
+      ],
+    );
+    final split = splitContinueWatching(items);
+    expect(split.inProgress, hasLength(16));
+    expect(split.inProgress.every((item) => item.finishedHistory == null),
+        isTrue);
+    // The finished row is separate, not the tail of the in-progress
+    // rail: all three finished entries survive, none is cut by the
+    // in-progress limit.
+    expect(split.finished.map((item) => item.id), [7, 8, 9]);
+  });
+
+  test('beta121: the split is empty on both sides when nothing is there',
+      () {
+    final split = splitContinueWatching(
+      continueWatchingItems(movies: const [], episodes: const []),
+    );
+    expect(split.inProgress, isEmpty);
+    expect(split.finished, isEmpty);
+  });
+
+  test('beta121: a finished title already in progress is not duplicated',
+      () {
+    final items = continueWatchingItems(
+      movies: [_movieRow(1, _now)],
+      episodes: const [],
+      history: [_finishedMovie(1, _now.subtract(const Duration(hours: 1)))],
+    );
+    final split = splitContinueWatching(items);
+    expect(split.inProgress.map((item) => item.id), [1]);
+    expect(split.finished, isEmpty);
+  });
 }
 
 /// Recently watched in memory, recording what was asked of it.

@@ -785,6 +785,12 @@ List<Widget> homeRows(
   var next = 0;
   List<MediaItem> take() => lead[next++];
   final shownContinue = take();
+  // Beta121: the finished cards get their own row below the
+  // in-progress rail instead of sitting at its far right (positions
+  // 17–19), where they were invisible at scroll position 0.
+  final continueSplit = splitContinueWatching(shownContinue);
+  final shownInProgress = continueSplit.inProgress;
+  final shownWatched = continueSplit.finished;
   final topTen = <MediaKind, List<MediaItem>>{for (final k in kinds) k: take()};
   final trending = <MediaKind, List<MediaItem>>{
     for (final k in kinds) k: take(),
@@ -829,8 +835,15 @@ List<Widget> homeRows(
       ),
     // Directly below the hero.
     adSlot('hero'),
-    if (shownContinue.isNotEmpty)
-      ContinueRow(title: tr('continue_watching'), items: shownContinue),
+    if (shownContinue.isNotEmpty) ...<Widget>[
+      if (shownInProgress.isNotEmpty)
+        ContinueRow(
+          title: tr('continue_watching'),
+          items: shownInProgress,
+        ),
+      if (shownWatched.isNotEmpty)
+        ContinueRow(title: tr('watched'), items: shownWatched),
+    ],
     for (final kind in kinds)
       if (topTen[kind]!.isNotEmpty)
         TopTenRow(

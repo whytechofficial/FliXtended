@@ -284,10 +284,13 @@ void main() {
     );
 
     expect(tester.takeException(), isNull);
-    // No separate Watch history section: the finished title is a foot
-    // card of Continue Watching instead.
+    // No separate Watch history section: the finished title is a card
+    // of the Watched row below Continue Watching instead. Beta121
+    // moved it out of the in-progress rail into its own row — with
+    // nothing in progress here, only the Watched row renders.
     expect(find.text('watch_history'), findsNothing);
-    expect(find.text('continue_watching'), findsOneWidget);
+    expect(find.text('continue_watching'), findsNothing);
+    expect(find.text('watched'), findsOneWidget);
     expect(find.text('Series 7'), findsWidgets);
     expect(find.text('S2:E6  ·  watched'), findsOneWidget);
   });

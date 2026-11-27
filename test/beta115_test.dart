@@ -15,10 +15,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   // Beta115 (Aadil, Nov 27, "we will enable it on pills"): the pill
   // blur is ON by default, at the Android 17 frosted strength
-  // (sigma 12 — "not too heavy, but a bit heavy"), on EVERY pill in
-  // the app — nav bar, header pills, filter pills, chips, segmented
-  // rails, action pills, overlay pills, sheet pills. The player
-  // stays exactly as it is: zero blur, no BackdropFilter added there.
+  // (sigma 8 since beta121 — was 12, "not too heavy, but a bit
+  // heavy"; beta121 cut it because sigma 12 was too laggy on his
+  // phone — weaker, not gone), on EVERY pill in the app — nav bar,
+  // header pills, filter pills, chips, segmented rails, action pills,
+  // overlay pills, sheet pills. The player stays exactly as it is:
+  // zero blur, no BackdropFilter added there.
   // The Glassmorphism toggle stays the off-switch: toggle off, the
   // app turns back into the flat Material 3 design, no blur.
 
@@ -41,8 +43,8 @@ void main() {
       expect(await SettingsPreferences().getGlassmorphismEnabled(), isFalse);
     });
 
-    test('the pill standard is the frosted strength, 12', () {
-      expect(LiquidGlass.pillBlurSigma, 12);
+    test('the pill standard is the frosted strength, 8', () {
+      expect(LiquidGlass.pillBlurSigma, 8);
     });
   });
 
@@ -71,16 +73,16 @@ void main() {
     ImageFilter backdropFilterOf(WidgetTester tester) =>
         tester.widget<BackdropFilter>(find.byType(BackdropFilter)).filter;
 
-    testWidgets('the nav/search pill blurs at sigma 12', (tester) async {
+    testWidgets('the nav/search pill blurs at sigma 8', (tester) async {
       await pumpPill(tester, const LiquidGlassPill(child: Text('x')));
       expect(find.byType(BackdropFilter), findsOneWidget);
       expect(
         backdropFilterOf(tester),
-        ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
+        ImageFilter.blur(sigmaX: 8.0, sigmaY: 8.0),
       );
     });
 
-    testWidgets('an unselected chip blurs at sigma 12', (tester) async {
+    testWidgets('an unselected chip blurs at sigma 8', (tester) async {
       await pumpPill(
         tester,
         const GlassChip(child: Text('All')),
@@ -88,11 +90,11 @@ void main() {
       expect(find.byType(BackdropFilter), findsOneWidget);
       expect(
         backdropFilterOf(tester),
-        ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
+        ImageFilter.blur(sigmaX: 8.0, sigmaY: 8.0),
       );
     });
 
-    testWidgets('a selected chip blurs at sigma 12 (frosted accent, beta119)',
+    testWidgets('a selected chip blurs at sigma 8 (frosted accent, beta119)',
         (tester) async {
       // Beta119 (Aadil, Nov 27, "the selected pills doesn't apply the
       // blur"): a selected chip no longer skips its blur — it is the
@@ -106,7 +108,7 @@ void main() {
       expect(find.byType(BackdropFilter), findsOneWidget);
       expect(
         backdropFilterOf(tester),
-        ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
+        ImageFilter.blur(sigmaX: 8.0, sigmaY: 8.0),
       );
       final context = tester.element(find.byType(GlassChip));
       final fills = tester.widgetList<ColoredBox>(
@@ -122,7 +124,7 @@ void main() {
       );
     });
 
-    testWidgets('a segmented rail blurs at sigma 12', (tester) async {
+    testWidgets('a segmented rail blurs at sigma 8', (tester) async {
       await pumpPill(
         tester,
         SegmentSwitch<String>(
@@ -137,11 +139,11 @@ void main() {
       expect(find.byType(BackdropFilter), findsOneWidget);
       expect(
         backdropFilterOf(tester),
-        ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
+        ImageFilter.blur(sigmaX: 8.0, sigmaY: 8.0),
       );
     });
 
-    testWidgets('a header title pill blurs at sigma 12', (tester) async {
+    testWidgets('a header title pill blurs at sigma 8', (tester) async {
       await pumpPill(
         tester,
         const GlassHeaderRow(title: 'Title', glass: true),
@@ -152,7 +154,7 @@ void main() {
       for (final filter in tester
           .widgetList<BackdropFilter>(find.byType(BackdropFilter))
           .map((w) => w.filter)) {
-        expect(filter, ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0));
+        expect(filter, ImageFilter.blur(sigmaX: 8.0, sigmaY: 8.0));
       }
     });
 
@@ -171,7 +173,7 @@ void main() {
       expect(find.byType(BackdropFilter), findsNothing);
     });
 
-    testWidgets('a round action circle blurs at sigma 12', (tester) async {
+    testWidgets('a round action circle blurs at sigma 8', (tester) async {
       await pumpPill(
         tester,
         GlassRoundButton(
@@ -183,7 +185,7 @@ void main() {
       expect(find.byType(BackdropFilter), findsOneWidget);
       expect(
         backdropFilterOf(tester),
-        ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
+        ImageFilter.blur(sigmaX: 8.0, sigmaY: 8.0),
       );
     });
 
@@ -199,7 +201,7 @@ void main() {
       expect(find.byType(BackdropFilter), findsNothing);
     });
 
-    testWidgets('a hero button on artwork blurs at sigma 12',
+    testWidgets('a hero button on artwork blurs at sigma 8',
         (tester) async {
       await pumpPill(
         tester,
@@ -215,7 +217,7 @@ void main() {
       expect(find.byType(BackdropFilter), findsOneWidget);
       expect(
         backdropFilterOf(tester),
-        ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
+        ImageFilter.blur(sigmaX: 8.0, sigmaY: 8.0),
       );
     });
 

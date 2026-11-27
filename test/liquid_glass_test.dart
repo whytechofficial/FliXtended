@@ -439,7 +439,10 @@ void main() {
     // same try/catch default-on pattern LiquidGlass uses). The
     // translucent fill + faint hairline carry the glass look; the
     // blur is the frosted strength, not the old light sigma.
-    expect(LiquidGlass.pillBlurSigma, 12);
+    // Beta121 cut the standard 12 → 8: sigma 12 was too laggy on his
+    // phone ("too laggy" with blur on, "smooth like butter" with it
+    // off) — weaker, not gone.
+    expect(LiquidGlass.pillBlurSigma, 8);
     await tester.pumpWidget(
       MaterialApp(
         theme: ThemeData(brightness: Brightness.dark),
@@ -466,8 +469,9 @@ void main() {
     // Beta107: the home header itself went flat with the M3 migration,
     // but the constant and the glass opt-in path keep the sigma-6
     // standard for the surfaces that still blur at it. Beta115: the
-    // hero Play button moved to the pill standard (12); this test
-    // pins the explicit-maxSigma path itself, not the hero button.
+    // hero Play button moved to the pill standard (8 since beta121);
+    // this test pins the explicit-maxSigma path itself, not the hero
+    // button.
     expect(LiquidGlass.homeBlurSigma, 6);
     expect(LiquidGlass.lightBlurSigma, 3);
     await tester.pumpWidget(

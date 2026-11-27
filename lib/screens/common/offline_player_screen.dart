@@ -447,7 +447,15 @@ class _OfflinePlayerScreenState extends State<OfflinePlayerScreen> {
     final recent = _recent;
     final download = widget.download;
     final contentId = download.contentId;
-    if (recent == null || contentId == null) return;
+    if (recent == null || contentId == null) {
+      // Beta121: log the skip — a downloaded finish with no content id
+      // would otherwise leave no trace in logcat at all.
+      debugPrint(
+        '[Player] Offline finish not recorded: ${download.title} '
+        'has no content id',
+      );
+      return;
+    }
     final posterPath = tmdbPosterPathFromDownloadUrl(download.posterUrl);
     if (download.mediaType == 'movie') {
       await recent.recordHistory(
@@ -458,18 +466,25 @@ class _OfflinePlayerScreenState extends State<OfflinePlayerScreen> {
           posterPath: posterPath,
         ),
       );
-      return;
+    } else {
+      await recent.recordHistory(
+        WatchHistoryEntry.episode(
+          contentId: contentId,
+          title: download.title,
+          episodeName: download.subtitle,
+          seasonNumber: download.seasonNumber,
+          episodeNumber: download.episodeNumber,
+          watchedAt: DateTime.now(),
+          posterPath: posterPath,
+        ),
+      );
     }
-    await recent.recordHistory(
-      WatchHistoryEntry.episode(
-        contentId: contentId,
-        title: download.title,
-        episodeName: download.subtitle,
-        seasonNumber: download.seasonNumber,
-        episodeNumber: download.episodeNumber,
-        watchedAt: DateTime.now(),
-        posterPath: posterPath,
-      ),
+    // Beta121: the offline path was silent, so the beta120 Aambala
+    // finish had to be inferred from the rail line + wellness. Log it
+    // like the streamed save does.
+    debugPrint(
+      '[Player] Offline finish recorded in history: ${download.title} '
+      '(contentId=$contentId)',
     );
   }
 

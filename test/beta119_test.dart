@@ -136,7 +136,7 @@ void main() {
   });
 
   group('beta119: a selected GlassChip frosts with glass on', () {
-    testWidgets('glass on: blur at sigma 12, translucent accent fill',
+    testWidgets('glass on: blur at sigma 8, translucent accent fill',
         (tester) async {
       await pumpWithSettings(
         tester,
@@ -146,7 +146,7 @@ void main() {
       expect(find.byType(BackdropFilter), findsOneWidget);
       expect(
         tester.widget<BackdropFilter>(find.byType(BackdropFilter)).filter,
-        ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
+        ImageFilter.blur(sigmaX: 8.0, sigmaY: 8.0),
       );
       final fills = tester.widgetList<ColoredBox>(
         find.descendant(
