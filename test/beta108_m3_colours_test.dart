@@ -90,7 +90,7 @@ void main() {
       await tester.pump();
     }
 
-    testWidgets('ChoicePill: selected is solid gold, label dark on it',
+    testWidgets('ChoicePill: selected is the frosted accent, label dark on it',
         (tester) async {
       await pumpBrand(
         tester,
@@ -106,8 +106,15 @@ void main() {
         ),
       );
       expect(fills, hasLength(1));
-      expect(fills.single.color, LiquidGlass.solidGoldOf(context));
-      expect(fills.single.color.a, 1.0);
+      // Beta119: with the toggle on the selected pill is the frosted
+      // accent (the solid accent at 0.70), not the opaque solid —
+      // these pumps have no SettingsProvider, so the no-provider
+      // fallback (glass on) applies. The label stays dark on it.
+      expect(
+        fills.single.color,
+        LiquidGlass.solidGoldOf(context).withValues(alpha: 0.70),
+      );
+      expect(fills.single.color.a, 0.70);
       expect(
         tester.widget<Text>(find.text('All')).style?.color,
         LiquidGlass.onSolidGold,
@@ -154,7 +161,7 @@ void main() {
       );
     });
 
-    testWidgets('TogglePill: selected label and check go dark on gold',
+    testWidgets('TogglePill: selected label and check go dark on the frosted fill',
         (tester) async {
       await pumpBrand(
         tester,
@@ -167,7 +174,12 @@ void main() {
           matching: find.byType(ColoredBox),
         ),
       );
-      expect(fills.single.color, LiquidGlass.solidGoldOf(context));
+      // Beta119: the frosted accent with the toggle on (see the
+      // ChoicePill test above); the label and check stay dark on it.
+      expect(
+        fills.single.color,
+        LiquidGlass.solidGoldOf(context).withValues(alpha: 0.70),
+      );
       expect(
         tester.widget<Text>(find.text('Movies')).style?.color,
         LiquidGlass.onSolidGold,

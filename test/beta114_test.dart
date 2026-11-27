@@ -95,11 +95,15 @@ void main() {
 
   group('beta114 item 2: square SegmentSwitch selected fill is the solid accent',
       () {
-    testWidgets('light dynamic scheme: selected is solidGoldOf, not the dark primary',
+    testWidgets('light dynamic scheme: selected is the frosted accent, not the dark primary',
         (tester) async {
       // A light M3 scheme from a teal seed: its primary is the dark
       // "40" tone — the exact case Aadil saw (dark teal Series segment
-      // next to a bright teal Most popular pill).
+      // next to a bright teal Most popular pill). Beta119: the
+      // selected segment is the frosted accent (the vivid accent at
+      // 0.70) — never the dark primary, and no longer the opaque
+      // solid either. This pump has no SettingsProvider, so the
+      // no-provider fallback (glass on) applies.
       final scheme = ColorScheme.fromSeed(
         seedColor: const Color(0xFF00838F),
         brightness: Brightness.light,
@@ -137,7 +141,7 @@ void main() {
       expect(fills, hasLength(1));
       final expected = LiquidGlass.solidGoldOf(
         tester.element(find.byType(SegmentSwitch<String>)),
-      );
+      ).withValues(alpha: LiquidGlass.selectedFillAlpha);
       expect(fills.single, expected);
       // The old fill was the raw primary — the dark tone itself.
       expect(fills.single, isNot(scheme.primary));
@@ -258,10 +262,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Titles'), findsOneWidget);
       expect(find.text('Time'), findsNothing);
-      // The selected capsule is the shared solid accent (beta114
-      // item 2's colour fix, on the new tab row) — scoped to the
-      // Titles tab, since the Week/Month range picker above has a
-      // solid segment of its own.
+      // The selected capsule is the frosted accent (beta114 item 2's
+      // colour fix, on the new tab row; beta119's translucency) —
+      // scoped to the Titles tab, since the Week/Month range picker
+      // above has a solid segment of its own.
       final capsule = tester.widgetList<AnimatedContainer>(
         find.descendant(
           of: find.bySemanticsLabel('Titles'),
@@ -271,7 +275,7 @@ void main() {
           (container.decoration as BoxDecoration?)?.color ==
           LiquidGlass.solidGoldOf(
             tester.element(find.bySemanticsLabel('Titles')),
-          ));
+          ).withValues(alpha: LiquidGlass.selectedFillAlpha));
       expect(capsule, hasLength(1));
       expect(tester.takeException(), isNull);
     });

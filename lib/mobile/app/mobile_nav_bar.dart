@@ -41,10 +41,13 @@ const _unselectedIconHalfWidth = 12.0;
 /// The phone's bottom bar: a floating SOLID pill — no blur, the page
 /// never shows through it (beta106: Aadil, "we don't need blur on the
 /// pill... that's the whole point we have to lose the blur"). The
-/// current tab sits in a solid gold capsule — the MidoriSU model: icon
-/// + label inside the capsule, bare icons elsewhere. The capsule is
-/// the shared solid gold (see [LiquidGlass.solidGoldOf]), so it reads
-/// as the same gold as the selected "All" pill in both themes.
+/// current tab sits in a frosted accent capsule with the toggle on
+/// (beta119: the solid accent at 0.70, [LiquidGlass.selectedFillOf],
+/// so the bar's blur shows through it) and a solid gold capsule with
+/// it off — the MidoriSU model: icon + label inside the capsule,
+/// bare icons elsewhere. The capsule is the shared solid gold (see
+/// [LiquidGlass.solidGoldOf]), so it reads as the same gold as the
+/// selected "All" pill in both themes.
 ///
 /// The bar is WIDE again, like it was before beta107 (beta108 item 1):
 /// it spans nearly the full width with 16dp side margins, not the
@@ -428,11 +431,20 @@ class _MobileNavBarState extends State<MobileNavBar>
                     .toDouble();
                 return Stack(
                   children: <Widget>[
-                    // The solid gold capsule, riding the spring. It
-                    // carries the selected tab's icon + label, so the
-                    // content is always centred on the capsule itself
-                    // — never on the slot, which the clamped capsule
-                    // can sit off-centre from on the end tabs.
+                    // The capsule, riding the spring. It carries the
+                    // selected tab's icon + label, so the content is
+                    // always centred on the capsule itself — never on
+                    // the slot, which the clamped capsule can sit
+                    // off-centre from on the end tabs. Beta119: the
+                    // frosted accent ([LiquidGlass.selectedFillOf]) —
+                    // translucent at 0.70 with the toggle on, so the
+                    // bar's blur shows through the capsule the way
+                    // Instagram's selected capsule reads inside its
+                    // frosted nav pill; opaque solid with the toggle
+                    // off, exactly as before. The capsule needs no
+                    // filter of its own: the bar's filter already
+                    // blurs what is behind it (and the glass scope
+                    // would suppress an inner one anyway).
                     Positioned(
                       left: clampedLeft,
                       top: (MobileNavBar.height -
@@ -443,7 +455,7 @@ class _MobileNavBarState extends State<MobileNavBar>
                       child: Container(
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(999),
-                          color: LiquidGlass.solidGoldOf(context),
+                          color: LiquidGlass.selectedFillOf(context),
                         ),
                         child: Center(
                           // Beta108 item 1: the capsule's width is

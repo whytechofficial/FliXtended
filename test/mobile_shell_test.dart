@@ -297,17 +297,22 @@ void main() {
     expect(find.text('home 0 resets 1'), findsOneWidget);
   });
 
-  // Beta106 (gold, MidoriSU model): the selected tab is a solid gold
-  // capsule holding icon + label, in black on the gold; unselected
-  // tabs are bare icons with no label. The gold is the shared solid
-  // gold (the accent's hue lifted to a vivid mid-tone), never the
-  // theme's primary-container — that read as pale beige in light
-  // mode, and the hero button's bronze read as brown.
-  testWidgets('the selected tab is a solid gold capsule', (tester) async {
+  // Beta106 (gold, MidoriSU model): the selected tab is a frosted
+  // accent capsule holding icon + label, in black on the accent;
+  // unselected tabs are bare icons with no label. The accent is the
+  // shared solid accent at 0.70 with the toggle on (beta119 — the
+  // bar's blur shows through the capsule), opaque solid with it
+  // off; never the theme's primary-container — that read as pale
+  // beige in light mode, and the hero button's bronze read as brown.
+  // This shell pumps a fresh SettingsProvider, so the toggle is on.
+  testWidgets('the selected tab is a frosted accent capsule',
+      (tester) async {
     await _pumpShell(tester);
     final context = tester.element(find.byType(MobileNavBar));
-    final gold = LiquidGlass.solidGoldOf(context);
-    // One solid capsule in the bar, exactly the shared solid gold.
+    final gold = LiquidGlass.solidGoldOf(context)
+        .withValues(alpha: LiquidGlass.selectedFillAlpha);
+    // One frosted capsule in the bar, exactly the shared solid
+    // accent at 0.70.
     expect(
       find.descendant(
         of: find.byType(MobileNavBar),
@@ -352,7 +357,10 @@ void main() {
     );
   });
 
-  /// The solid gold capsule, wherever it is in the bar.
+  /// The frosted accent capsule, wherever it is in the bar. Matches
+  /// on the accent's RGB, not its alpha: with the toggle on the
+  /// capsule is the frosted accent at 0.70 (beta119), with the toggle
+  /// off — or reduced motion — it is the opaque solid.
   Rect capsuleRect(WidgetTester tester) {
     final context = tester.element(find.byType(MobileNavBar));
     final gold = LiquidGlass.solidGoldOf(context);
@@ -363,7 +371,11 @@ void main() {
           (widget) =>
               widget is Container &&
               widget.decoration is BoxDecoration &&
-              (widget.decoration as BoxDecoration).color == gold,
+              (widget.decoration as BoxDecoration).color != null &&
+              (widget.decoration as BoxDecoration)
+                      .color!
+                      .withValues(alpha: 1.0) ==
+                  gold,
         ),
       ),
     );
@@ -525,7 +537,7 @@ void main() {
     // again — the Android 17 dock look, blur at the pill standard
     // when the toggle is on (a fresh provider starts on). One
     // BackdropFilter in the bar (the pill's); the selected capsule
-    // stays solid gold, opaque.
+    // is the frosted accent (beta119), not the opaque solid.
     await _pumpShell(tester);
     final filters = find.descendant(
       of: find.byType(MobileNavBar),
@@ -545,7 +557,21 @@ void main() {
       ),
     );
     expect(fills, isNotEmpty);
-    // The frosted pill panel is translucent; the gold capsule is opaque.
+    // The frosted pill panel is translucent; the capsule is the
+    // frosted accent too (beta119) — the solid accent at 0.70, so
+    // the bar's blur shows through it. No opaque fill is left in
+    // the bar with the toggle on.
+    final context = tester.element(find.byType(MobileNavBar));
+    final frosted = LiquidGlass.solidGoldOf(context)
+        .withValues(alpha: LiquidGlass.selectedFillAlpha);
+    expect(
+      fills.any(
+        (container) =>
+            (container.decoration as BoxDecoration).color == frosted,
+      ),
+      isTrue,
+      reason: 'the selected capsule is the frosted accent',
+    );
     expect(
       fills.any(
         (container) =>
@@ -554,14 +580,6 @@ void main() {
       ),
       isTrue,
       reason: 'the frosted pill panel is translucent',
-    );
-    expect(
-      fills.any(
-        (container) =>
-            (container.decoration as BoxDecoration).color?.a == 1.0,
-      ),
-      isTrue,
-      reason: 'the selected capsule stays solid opaque gold',
     );
   });
 

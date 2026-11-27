@@ -263,7 +263,7 @@ void main() {
       );
     });
 
-    testWidgets('a selected chip is solid gold, never a stroke',
+    testWidgets('a selected chip is the frosted accent, never a stroke',
         (tester) async {
       await tester.pumpWidget(
         Builder(
@@ -285,12 +285,15 @@ void main() {
       );
       final chip = tester.widget<GlassChip>(find.byType(GlassChip));
       expect(chip.selected, isTrue);
-      // Beta108 item 2: the selection is SOLID opaque gold — the old
-      // 22% tint over charcoal read brown, so the tint is gone. The
-      // chip is frosted by default (beta115), so the panel carries
-      // the faint neutral hairline (beta96) — the selection is still
-      // the solid gold fill, never a stroke; the hairline is the
-      // glass edge, not a selection stroke.
+      // Beta119 supersedes beta108 item 2's opaque solid here: the
+      // selection is the frosted accent — the solid accent at 0.70
+      // (the PillButton hero precedent), never the old 22% tint over
+      // charcoal, which read brown. The chip is frosted by default
+      // (beta115), so the panel carries the faint neutral hairline
+      // (beta96) — the selection is still the accent fill, never a
+      // stroke; the hairline is the glass edge, not a selection
+      // stroke. This pump has no SettingsProvider, so the
+      // no-provider fallback (glass on) applies.
       final fills = tester.widgetList<ColoredBox>(
         find.descendant(
           of: find.byType(GlassChip),
@@ -300,9 +303,12 @@ void main() {
       expect(fills, hasLength(1));
       expect(
         fills.single.color,
-        LiquidGlass.solidGoldOf(tester.element(find.byType(GlassChip))),
+        LiquidGlass.solidGoldOf(tester.element(find.byType(GlassChip)))
+            .withValues(alpha: LiquidGlass.selectedFillAlpha),
       );
-      expect(find.byType(BackdropFilter), findsNothing);
+      // The selected chip blurs like every other pill now (beta119) —
+      // the blur is the chip's own filter at the pill standard.
+      expect(find.byType(BackdropFilter), findsOneWidget);
       final decorations = tester
           .widgetList<Container>(
             find.descendant(

@@ -296,7 +296,7 @@ void main() {
     expect(panelBorder(tester, GlassChip), isNull);
   });
 
-  testWidgets('beta108: glass:true selected chip keeps the solid gold fill',
+  testWidgets('beta119: glass:true selected chip is the frosted accent',
       (tester) async {
     await pumpChip(
       tester,
@@ -312,14 +312,29 @@ void main() {
       ),
     );
     expect(fills, hasLength(1));
-    // Solid gold with the glass on or off — the glass only blurs what
-    // is behind the chip, never its fill.
+    // Beta119 supersedes beta108's "solid gold with the glass on or
+    // off": with the toggle on, the selected chip is the frosted
+    // accent — the solid accent at 0.70 — with the pill blur, so the
+    // blurred content behind shows through the tint. The toggle-off
+    // state keeps the opaque solid (see beta119_test); these pumps
+    // have no SettingsProvider, so the no-provider fallback (glass
+    // on) applies here.
     final context = tester.element(find.byType(GlassChip));
-    expect(fills.single.color, LiquidGlass.solidGoldOf(context));
-    expect(fills.single.color.a, 1.0);
+    expect(
+      fills.single.color,
+      LiquidGlass.solidGoldOf(context).withValues(alpha: 0.70),
+    );
+    expect(fills.single.color.a, 0.70);
+    expect(
+      find.descendant(
+        of: find.byType(GlassChip),
+        matching: find.byType(BackdropFilter),
+      ),
+      findsOneWidget,
+    );
     // And the border stays the faint neutral hairline in the
     // decoration — no stronger accent edge on the selected chip —
-    // even though the opaque fill covers it at the very edge.
+    // even though the fill covers it at the very edge.
     expectUniformFaintBorder(tester, GlassChip);
     expect(
       panelBorder(tester, GlassChip)!.top.color,

@@ -36,9 +36,11 @@ import '../provider/settings_provider.dart';
 /// is plain M3 and blur is the individual user's choice. The player
 /// is exempt from the toggle the other way: its blur is gone
 /// entirely, toggle on or off (beta108 item 4, fork). Selected pills
-/// are solid gold, not a tint (see [GlassChip]); unselected pills are
-/// the background's own colour family, a step lighter (see
-/// [AppColor.flixtendedDefault]).
+/// are the frosted accent with the toggle on (beta119: the solid
+/// accent at 0.70, [selectedFillOf], with the pill blur — so the blur
+/// shows through the tint) and solid gold with it off (see
+/// [GlassChip]); unselected pills are the background's own colour
+/// family, a step lighter (see [AppColor.flixtendedDefault]).
 ///
 /// Before beta107 this widget was glass by default (the Instagram/
 /// Telegram model: translucent fill + backdrop blur + faint neutral
@@ -191,6 +193,42 @@ class LiquidGlass extends StatelessWidget {
   /// What sits on [solidGoldOf]: black in both themes — the gold's
   /// luminance (~0.42) reads dark text at about 9:1.
   static const Color onSolidGold = Color(0xFF000000);
+
+  /// The selected pill's tint (beta119): the shared solid accent at
+  /// this alpha when the glass toggle is on — the PillButton hero
+  /// precedent (beta107 item 4b: the title gold at 0.70 over blurred
+  /// artwork, "strong enough to read as gold, translucent enough for
+  /// the blur to show through"). Beta106 bounds it from below: 0.55
+  /// over dark artwork came out brown (#887249), so 0.70 is the
+  /// floor for an accent that must read as the accent every day. The
+  /// black ink ([onSolidGold]) stays readable on it in both themes —
+  /// even blended over a black backdrop it holds ~6.8:1 (see
+  /// beta119_test). A missing provider (a bare widget test) leaves
+  /// glass on, the same try/catch default-on pattern [build] uses.
+  static const double selectedFillAlpha = 0.70;
+
+  /// The fill for a selected pill (beta119): the translucent accent
+  /// above when the glass toggle is on (and motion is allowed), so
+  /// the pill blur shows through the tint and the selected pill reads
+  /// as frosted accent — the way the hero Play button already does.
+  /// When the toggle is off (or motion is reduced) it is the opaque
+  /// [solidGoldOf] — exactly the beta108 solid selected fill — so
+  /// glass-off is untouched. Callers that are not glass surfaces of
+  /// their own (a chip with [GlassChip.glass] false) keep the opaque
+  /// solid; only a glass surface passes its tint through here.
+  static Color selectedFillOf(BuildContext context) {
+    var glassEnabled = true;
+    try {
+      glassEnabled = context.watch<SettingsProvider>().glassmorphismEnabled;
+    } catch (_) {
+      glassEnabled = true;
+    }
+    final solid = solidGoldOf(context);
+    final reduceMotion =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (!glassEnabled || reduceMotion) return solid;
+    return solid.withValues(alpha: selectedFillAlpha);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -580,6 +618,13 @@ class GlassCard extends StatelessWidget {
 /// [LiquidGlass.pillBlurSigma] when the toggle is on. A selected chip
 /// is opaque solid gold, so its blur is skipped (the filter would
 /// sample a backdrop nobody can see through the opaque fill).
+/// Beta119: Aadil, Nov 27 — the selected pills must blur too. A
+/// selected chip is now the frosted accent: the shared solid accent
+/// at [LiquidGlass.selectedFillAlpha] (0.70) with the pill blur at
+/// [LiquidGlass.pillBlurSigma], so the blurred content behind shows
+/// through the tint while the pill still reads as the accent. With
+/// the toggle off (or [glass] false) it stays exactly as before —
+/// opaque solid gold, flat M3, no blur.
 class GlassChip extends StatelessWidget {
   const GlassChip({
     required this.child,
@@ -606,14 +651,27 @@ class GlassChip extends StatelessWidget {
   Widget build(BuildContext context) => LiquidGlass(
         blurSigma: blurSigma,
         maxSigma: LiquidGlass.pillBlurSigma,
-        blur: blur && !selected,
+        // Beta119: a selected chip blurs like every other pill — the
+        // filter is no longer skipped for selected chips. The blur
+        // only runs when the surface is actually glass (toggle on,
+        // [glass] true); with the toggle off there is no filter
+        // anyway, so the glass-off chip is unchanged.
+        blur: blur,
         glass: glass,
         // Beta108 item 2: the selected fill is the solid gold itself,
         // opaque — a translucent gold over dark charcoal reads brown.
-        // The tint is drawn over the flat tonal surface, so an opaque
-        // tint IS the solid fill; the caller's label and icon go dark
-        // on it (LiquidGlass.onSolidGold).
-        tint: selected ? LiquidGlass.solidGoldOf(context) : null,
+        // Beta119: with the toggle on it is the frosted accent
+        // ([LiquidGlass.selectedFillOf] — the solid accent at 0.70,
+        // the PillButton hero precedent, strong enough to read as
+        // gold while the blur shows through). A chip that is not a
+        // glass surface ([glass] false) keeps the opaque solid, and
+        // the toggle-off state is the opaque solid too. The caller's
+        // label and icon go dark on it (LiquidGlass.onSolidGold).
+        tint: selected
+            ? (glass
+                ? LiquidGlass.selectedFillOf(context)
+                : LiquidGlass.solidGoldOf(context))
+            : null,
         child: child,
       );
 }

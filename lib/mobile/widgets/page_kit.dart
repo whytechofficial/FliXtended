@@ -238,13 +238,18 @@ class Segment<T> {
 /// with the shared solid accent, its label and icon in dark ink on it.
 /// The rail itself is liquid glass.
 ///
-/// The fill is [LiquidGlass.solidGoldOf] — the vivid mid-tone of the
-/// theme accent — NOT the raw [LiquidGlass.accentOf]: in Light, a
-/// dynamic-colour scheme's primary is M3's dark "40" tone, so the
-/// chosen segment read dark teal while the round pills (TogglePill,
-/// the nav capsule) showed the bright accent (beta114 item 2). The
+/// The fill is [LiquidGlass.selectedFillOf] — the vivid mid-tone of
+/// the theme accent ([LiquidGlass.solidGoldOf]) at 0.70 with the
+/// toggle on, so the rail's blur shows through the chosen segment
+/// while it still reads as the accent (beta119; the PillButton hero
+/// precedent — 0.70 over a blurred backdrop reads gold, 0.55 read
+/// brown). With the toggle off it is the opaque solid accent. The
 /// brand theme is unchanged — there the solid treatment IS the gold —
-/// and a near-grey (monochrome) accent stays grey, by design.
+/// and a near-grey (monochrome) accent stays grey, by design. In
+/// Light, a dynamic-colour scheme's primary is M3's dark "40" tone,
+/// so the chosen segment read dark teal while the round pills
+/// (TogglePill, the nav capsule) showed the bright accent (beta114
+/// item 2) — the fill uses the solid accent, never the raw primary.
 class SegmentSwitch<T> extends StatelessWidget {
   const SegmentSwitch({
     required this.segments,
@@ -281,6 +286,12 @@ class SegmentSwitch<T> extends StatelessWidget {
       // when the toggle is on. The selected segment stays solid
       // gold; the unselected segments stay transparent, so the
       // blur shows through the rail's translucent fill.
+      // Beta119: the selected segment is the frosted accent
+      // ([LiquidGlass.selectedFillOf]) — translucent at 0.70 with
+      // the toggle on, so the rail's blur shows through it too;
+      // opaque solid with the toggle off, exactly as before. The
+      // segment needs no filter of its own: the rail's filter
+      // already blurs what is behind it.
       glass: true,
       maxSigma: LiquidGlass.pillBlurSigma,
       child: Container(
@@ -312,8 +323,11 @@ class SegmentSwitch<T> extends StatelessWidget {
                         // reads through gold text on a chip (see
                         // GlassChip); here the fill itself is the solid
                         // accent, so the label goes dark with it.
+                        // Beta119: the frosted accent with the toggle
+                        // on (translucent at 0.70 — the rail's blur
+                        // shows through), opaque solid with it off.
                         color: segment.value == selected
-                            ? LiquidGlass.solidGoldOf(context)
+                            ? LiquidGlass.selectedFillOf(context)
                             : const Color(0x00000000),
                         borderRadius: BorderRadius.circular(AppRadii.chip - 2),
                       ),

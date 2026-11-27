@@ -1270,11 +1270,13 @@ class _SectionNavigatorState extends State<_SectionNavigator> {
   @override
   Widget build(BuildContext context) {
     // Beta114 item 4: the tabs read like the bottom navigation bar
-    // (MidoriSU/M3E) — the SELECTED tab is a solid capsule with its
-    // icon + label, the unselected tabs are bare icons. The old
-    // SegmentSwitch showed icon + label on every tab, and its selected
-    // segment went dark in Light (beta114 item 2); the capsule here is
-    // the shared solid accent, so it reads as the round pills do.
+    // (MidoriSU/M3E) — the SELECTED tab is a frosted accent capsule
+    // with its icon + label (beta119: the solid accent at 0.70 with
+    // the toggle on, opaque solid with it off), the unselected tabs
+    // are bare icons. The old SegmentSwitch showed icon + label on
+    // every tab, and its selected segment went dark in Light
+    // (beta114 item 2); the capsule here is the shared solid accent,
+    // so it reads as the round pills do.
     const sections = _InsightsSection.values;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1304,9 +1306,10 @@ class _SectionNavigatorState extends State<_SectionNavigator> {
   }
 }
 
-/// One tab of the section navigator: the selected tab is a solid
-/// capsule (icon + label, dark ink on the shared solid accent); an
-/// unselected tab is a bare icon. The label grows into the capsule
+/// One tab of the section navigator: the selected tab is a frosted
+/// accent capsule (icon + label, dark ink on the shared solid accent
+/// at 0.70 with the toggle on, opaque solid with it off — beta119);
+/// an unselected tab is a bare icon. The label grows into the capsule
 /// (200 ms) so the icon slides over to make room for it — the bottom
 /// bar's reveal, without the travelling spring.
 class _SectionTab extends StatelessWidget {
@@ -1363,8 +1366,15 @@ class _SectionTab extends StatelessWidget {
             padding: EdgeInsets.symmetric(horizontal: selected ? 12 : 0),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(999),
+              // Beta119: the frosted accent with the toggle on
+              // ([LiquidGlass.selectedFillOf] — the solid accent at
+              // 0.70), opaque solid with it off, like every other
+              // selected pill. No BackdropFilter here: the row sits
+              // in the scroll flow over the flat page background,
+              // so there is nothing behind it to blur — the frost
+              // reads through the translucent tint itself.
               color: selected
-                  ? LiquidGlass.solidGoldOf(context)
+                  ? LiquidGlass.selectedFillOf(context)
                   : Colors.transparent,
             ),
             child: AnimatedSize(

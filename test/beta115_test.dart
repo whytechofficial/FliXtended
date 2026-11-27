@@ -92,13 +92,34 @@ void main() {
       );
     });
 
-    testWidgets('a selected chip skips the blur (opaque solid gold)',
+    testWidgets('a selected chip blurs at sigma 12 (frosted accent, beta119)',
         (tester) async {
+      // Beta119 (Aadil, Nov 27, "the selected pills doesn't apply the
+      // blur"): a selected chip no longer skips its blur — it is the
+      // frosted accent (the solid accent at 0.70) with the pill blur,
+      // like every other pill. The old skip was beta115's settlement;
+      // beta119 supersedes it.
       await pumpPill(
         tester,
         const GlassChip(selected: true, child: Text('All')),
       );
-      expect(find.byType(BackdropFilter), findsNothing);
+      expect(find.byType(BackdropFilter), findsOneWidget);
+      expect(
+        backdropFilterOf(tester),
+        ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
+      );
+      final context = tester.element(find.byType(GlassChip));
+      final fills = tester.widgetList<ColoredBox>(
+        find.descendant(
+          of: find.byType(GlassChip),
+          matching: find.byType(ColoredBox),
+        ),
+      );
+      expect(fills, hasLength(1));
+      expect(
+        fills.single.color,
+        LiquidGlass.solidGoldOf(context).withValues(alpha: 0.70),
+      );
     });
 
     testWidgets('a segmented rail blurs at sigma 12', (tester) async {

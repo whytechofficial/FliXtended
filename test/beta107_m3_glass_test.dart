@@ -45,13 +45,13 @@ void main() {
       ),
     );
     await tester.pump();
-    // Exactly two BackdropFilters in the column — the pill and the
-    // header's back circle (both are pills, both frosted at the pill
-    // standard, beta115). The card, sheet, header title pill (flat
-    // without glass), button and round button stay flat; the
-    // selected chip skips its blur (opaque solid-gold fill —
-    // nothing to see through it).
-    expect(find.byType(BackdropFilter), findsNWidgets(2));
+    // Exactly three BackdropFilters in the column — the selected
+    // chip, the pill and the header's back circle (all pills, all
+    // frosted at the pill standard, beta115). Beta119: the selected
+    // chip blurs like every other pill now — its frosted accent fill
+    // lets the blur show through. The card, sheet, header title pill
+    // (flat without glass), button and round button stay flat.
+    expect(find.byType(BackdropFilter), findsNWidgets(3));
   });
 
   testWidgets('beta107: hero Play button has liquid-glass blur',
