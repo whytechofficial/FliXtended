@@ -237,6 +237,7 @@ class _TvSignInApprovalScreenState extends State<TvSignInApprovalScreen> {
               right: gutter,
               // Header model: back circle / "Sign in a TV" title pill.
               child: GlassHeaderRow(
+                glass: true,
                 title: tr('tv_sign_in_approve_title'),
                 leading: Navigator.of(context).canPop()
                     ? const GlassBackButton(size: 40)

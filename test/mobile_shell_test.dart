@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flixquest/catalog/home_feed_controller.dart';
 import 'package:flixquest/constants/app_constants.dart';
 import 'package:flixquest/mobile/app/mobile_nav_bar.dart';
@@ -517,15 +519,22 @@ void main() {
   // Beta106 item 3: the nav panel is solid — no BackdropFilter
   // anywhere in it, and every fill in it is opaque, so the page can
   // never show through the bar.
-  testWidgets('the nav bar is solid: no blur, no see-through fill',
+  testWidgets('the nav bar is frosted: blur at the pill standard',
       (tester) async {
+    // Beta115 reverses beta106's solid nav: the nav pill is frosted
+    // again — the Android 17 dock look, blur at the pill standard
+    // when the toggle is on (a fresh provider starts on). One
+    // BackdropFilter in the bar (the pill's); the selected capsule
+    // stays solid gold, opaque.
     await _pumpShell(tester);
+    final filters = find.descendant(
+      of: find.byType(MobileNavBar),
+      matching: find.byType(BackdropFilter),
+    );
+    expect(filters, findsOneWidget);
     expect(
-      find.descendant(
-        of: find.byType(MobileNavBar),
-        matching: find.byType(BackdropFilter),
-      ),
-      findsNothing,
+      tester.widget<BackdropFilter>(filters).filter,
+      ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
     );
     final fills = tester.widgetList<Container>(
       find.descendant(
@@ -536,12 +545,24 @@ void main() {
       ),
     );
     expect(fills, isNotEmpty);
-    for (final container in fills) {
-      final color = (container.decoration as BoxDecoration).color;
-      if (color != null) {
-        expect(color.a, 1.0, reason: 'every fill in the solid bar is opaque');
-      }
-    }
+    // The frosted pill panel is translucent; the gold capsule is opaque.
+    expect(
+      fills.any(
+        (container) =>
+            (container.decoration as BoxDecoration).color?.a != null &&
+            (container.decoration as BoxDecoration).color!.a < 1.0,
+      ),
+      isTrue,
+      reason: 'the frosted pill panel is translucent',
+    );
+    expect(
+      fills.any(
+        (container) =>
+            (container.decoration as BoxDecoration).color?.a == 1.0,
+      ),
+      isTrue,
+      reason: 'the selected capsule stays solid opaque gold',
+    );
   });
 
   // Beta106 item 4: Material 3 Expressive motion. The pill stretches

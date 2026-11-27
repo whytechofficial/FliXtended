@@ -106,6 +106,7 @@ class _CollectionScreenState extends State<CollectionScreen> {
               // (beta89 item 14). The title pill stays centred whether or
               // not a logo is shown.
               child: GlassHeaderRow(
+                glass: true,
                 title: first.title,
                 subtitle:
                     first.kicker.isEmpty ? null : first.kicker.toUpperCase(),

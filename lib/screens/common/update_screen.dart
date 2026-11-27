@@ -246,6 +246,7 @@ class _UpdateScreenState extends State<UpdateScreen> {
                     padding: EdgeInsets.symmetric(
                         horizontal: AppSpace.gutter(context)),
                     child: GlassHeaderRow(
+                      glass: true,
                       title: tr('check_for_update'),
                     ),
                   ),

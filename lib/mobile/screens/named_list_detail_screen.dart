@@ -167,6 +167,7 @@ class NamedListDetailScreen extends StatelessWidget {
               left: AppSpace.gutter(context),
               right: AppSpace.gutter(context),
               child: GlassHeaderRow(
+                glass: true,
                 title: list?.name ?? tr('my_lists'),
                 // The theme's name as the kicker: "Marvel" over the list name.
                 subtitle: theme?.displayName,
@@ -180,6 +181,7 @@ class NamedListDetailScreen extends StatelessWidget {
                           // own glass circle (40dp, the beta89 header
                           // standard), never a bare icon.
                           GlassRoundButton(
+                            glass: true,
                             size: 40,
                             icon: PhosphorIcons.image(),
                             tooltip: tr('change_cover'),
@@ -188,6 +190,7 @@ class NamedListDetailScreen extends StatelessWidget {
                           ),
                           const SizedBox(width: AppSpace.sm),
                           GlassRoundButton(
+                            glass: true,
                             size: 40,
                             icon: PhosphorIcons.shareNetwork(),
                             tooltip: tr('share_list'),
@@ -196,6 +199,7 @@ class NamedListDetailScreen extends StatelessWidget {
                           ),
                           const SizedBox(width: AppSpace.sm),
                           GlassRoundButton(
+                            glass: true,
                             size: 40,
                             icon: PhosphorIcons.pencilSimple(),
                             tooltip: tr('rename_list'),
@@ -204,6 +208,7 @@ class NamedListDetailScreen extends StatelessWidget {
                           ),
                           const SizedBox(width: AppSpace.sm),
                           GlassRoundButton(
+                            glass: true,
                             size: 40,
                             icon: PhosphorIcons.trash(),
                             tooltip: tr('delete_list'),

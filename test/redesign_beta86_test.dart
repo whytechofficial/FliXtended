@@ -287,8 +287,10 @@ void main() {
       expect(chip.selected, isTrue);
       // Beta108 item 2: the selection is SOLID opaque gold — the old
       // 22% tint over charcoal read brown, so the tint is gone. The
-      // chip is flat by default, and there is no border at all (no
-      // hairline, no stroke).
+      // chip is frosted by default (beta115), so the panel carries
+      // the faint neutral hairline (beta96) — the selection is still
+      // the solid gold fill, never a stroke; the hairline is the
+      // glass edge, not a selection stroke.
       final fills = tester.widgetList<ColoredBox>(
         find.descendant(
           of: find.byType(GlassChip),
@@ -313,7 +315,13 @@ void main() {
           .where((decoration) => decoration.color != null)
           .toList();
       expect(decorations, hasLength(1));
-      expect(decorations.single.border, isNull);
+      final border = decorations.single.border as Border?;
+      expect(border, isNotNull);
+      expect(border!.top.color, Colors.white.withValues(alpha: 0.14));
+      expect(border.top.color, border.left.color);
+      expect(border.left.color, border.right.color);
+      expect(border.right.color, border.bottom.color);
+      expect(border.top.width, 1.0);
     });
 
     testWidgets('a glass button keeps its label readable', (tester) async {

@@ -496,6 +496,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                     child: SizedBox(
                       height: 56,
                       child: GlassHeaderRow(
+                        glass: true,
                         title: tr('browse_with_filters'),
                         titleHeight: 56,
                         titleFontSize: 20,
@@ -1462,6 +1463,10 @@ class _ShowResultsBar extends StatelessWidget {
               blurSigma: 12,
               tint: LiquidGlass.accentOf(context).withValues(alpha: 0.22),
               borderColor: LiquidGlass.accentOf(context).withValues(alpha: 0.5),
+              // Beta115: the "Show titles" pill is frosted at the
+              // pill standard when the toggle is on.
+              glass: true,
+              maxSigma: LiquidGlass.pillBlurSigma,
               child: Material(
                 color: Colors.transparent,
                 borderRadius: BorderRadius.circular(999),

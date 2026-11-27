@@ -321,12 +321,11 @@ class _MobileNavBarState extends State<MobileNavBar>
         8 + media.padding.bottom,
       ),
       child: LiquidGlassPill(
-        // Beta106: the nav panel is SOLID — no blur at all (Aadil:
-        // "we don't need blur on the pill... that's the whole point
-        // we have to lose the blur"). The glass toggle no longer
-        // affects this surface; the rest of the app keeps its blur.
-        solid: true,
-        blur: false,
+        // Beta115: the nav pill is frosted again — the Android 17
+        // dock look, blur at the pill standard when the toggle is
+        // on. This reverses beta106's solid nav (Aadil, Nov 27:
+        // "we will enable it on pills" — the navigation bar
+        // included). Toggle off renders the flat M3 tonal panel.
         // Beta93 item 4: Christmas snow settles on the nav pill.
         snowCap: true,
         child: SizedBox(

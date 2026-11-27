@@ -151,8 +151,10 @@ class _ServerStatusScreenState extends State<ServerStatusScreen> {
                   child: Padding(
                     padding: EdgeInsets.symmetric(horizontal: gutter),
                     child: GlassHeaderRow(
+                      glass: true,
                       title: tr('check_server'),
                       trailing: GlassRoundButton(
+                        glass: true,
                         size: 40,
                         tooltip: tr('check'),
                         icon: PhosphorIcons.arrowsClockwise(),
@@ -531,6 +533,10 @@ class _ProvidersListHeader extends StatelessWidget {
             child: LiquidGlass(
               borderRadius: BorderRadius.circular(999),
               blurSigma: 12,
+              // Beta115: the provider-list title pill is frosted at
+              // the pill standard when the toggle is on.
+              glass: true,
+              maxSigma: LiquidGlass.pillBlurSigma,
               child: Center(
                 child: Text(
                   tr('provider_list'),
@@ -557,6 +563,10 @@ class _ProvidersListHeader extends StatelessWidget {
                   LiquidGlass.accentOf(context).withValues(alpha: 0.22),
               borderColor:
                   LiquidGlass.accentOf(context).withValues(alpha: 0.5),
+              // Beta115: the accent circle is a frosted pill at the
+              // pill standard when the toggle is on.
+              glass: true,
+              maxSigma: LiquidGlass.pillBlurSigma,
               child: Center(
                 child: Text(
                   '$total',

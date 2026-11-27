@@ -351,11 +351,13 @@ class _WellnessScreenState extends State<WellnessScreen> {
               // the options as their own glass circle, instead of the
               // left-aligned PageAppBar title with a bare back arrow.
               child: GlassHeaderRow(
+                glass: true,
                 title: tr('ins_title'),
                 leading: Navigator.of(context).canPop()
                     ? const GlassBackButton(size: 40)
                     : const SizedBox.square(dimension: 48),
                 trailing: GlassRoundButton(
+                  glass: true,
                   size: 40,
                   tooltip: tr('ins_options'),
                   icon: PhosphorIcons.dotsThreeVertical(),
@@ -754,6 +756,7 @@ class _ShareRecapSheetState extends State<_ShareRecapSheet> {
                           ),
                         ),
                         GlassRoundButton(
+                          glass: true,
                           size: 40,
                           tooltip: tr('close'),
                           icon: PhosphorIcons.x(),
@@ -2352,6 +2355,7 @@ class _HistoryRow extends StatelessWidget {
           ),
         ),
         GlassRoundButton(
+          glass: true,
           size: 40,
           iconSize: 18,
           iconColor: colors.onSurfaceVariant,
@@ -2792,6 +2796,7 @@ class _BucketCallout extends StatelessWidget {
                     ),
                   ),
                   GlassRoundButton(
+                    glass: true,
                     size: 36,
                     iconSize: 16,
                     tooltip: tr('ins_clear_selection'),

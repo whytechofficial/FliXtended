@@ -246,6 +246,10 @@ class DetailsCircleAction extends StatelessWidget {
               borderRadius: BorderRadius.circular(999),
               blurSigma: 12,
               tint: active ? LiquidGlass.accentOf(context).withValues(alpha: 0.22) : null,
+              // Beta115: the round button is a frosted pill at the
+              // pill standard.
+              glass: true,
+              maxSigma: LiquidGlass.pillBlurSigma,
               // Beta96: an active button is a soft tint capsule — the
               // border stays the faint neutral hairline, never a
               // stronger accent stroke.

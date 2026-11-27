@@ -64,17 +64,15 @@ class SectionHeader extends StatelessWidget {
             ),
           ),
           // Beta90 items 15/18: "See all" is a glass pill, not bare text.
-          // Beta104 (corrected, then lowered again): the home screen
-          // KEEPS its light blur — Aadil, Nov 26: first "eight or
-          // seven", then "bring it a little further down". The section
-          // headers are home-screen surfaces, so they opt out of the
-          // light standard's clamp and blur at the home standard (6 —
-          // the explicit 12 clamps to 6).
+          // Beta115: the pill blurs at the pill standard (12 — the
+          // Android 17 frosted strength), replacing the home
+          // standard (6) every pill used to share.
           if (onSeeAll != null)
             LiquidGlass(
               borderRadius: BorderRadius.circular(999),
               blurSigma: 12,
-              maxSigma: LiquidGlass.homeBlurSigma,
+              glass: true,
+              maxSigma: LiquidGlass.pillBlurSigma,
               child: Material(
                 color: Colors.transparent,
                 borderRadius: BorderRadius.circular(999),

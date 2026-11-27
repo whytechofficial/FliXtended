@@ -102,6 +102,7 @@ class DownloadsScreen extends StatelessWidget {
               left: 20,
               right: 20,
               child: GlassHeaderRow(
+                glass: true,
                 title: tr('downloads'),
                 leading: const SizedBox.square(dimension: 48),
               ),
@@ -143,6 +144,7 @@ class DownloadsScreen extends StatelessWidget {
               // right-side action, so the title pill stretches to the
               // right edge (beta89 item 16 + Nov 24 header variant).
               child: GlassHeaderRow(
+                glass: true,
                 title: tr('downloads'),
                 leading: Navigator.of(context).canPop()
                     ? const GlassBackButton(size: 40)
@@ -689,6 +691,7 @@ class _GroupedEpisodeRow extends StatelessWidget {
               ),
             ),
             GlassRoundButton(
+              glass: true,
               size: 40,
               iconSize: 26,
               icon: PhosphorIcons.playCircle(PhosphorIconsStyle.fill),
@@ -948,6 +951,7 @@ class _DownloadActions extends StatelessWidget {
   Widget build(BuildContext context) {
     final provider = context.read<OfflineDownloadProvider>();
     return GlassRoundButton(
+      glass: true,
       size: 40,
       key: ValueKey('download-actions-${download.id}'),
       tooltip: 'Download options',

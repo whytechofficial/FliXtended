@@ -364,6 +364,7 @@ class _SyncScreenState extends State<SyncScreen>
               left: gutter,
               right: gutter,
               child: GlassHeaderRow(
+                glass: true,
                 title: tr('sync'),
                 leading: Navigator.of(context).canPop()
                     ? const GlassBackButton(size: 40)
@@ -627,6 +628,7 @@ class _SyncScreenState extends State<SyncScreen>
                 top: 4,
                 end: 4,
                 child: GlassRoundButton(
+                  glass: true,
                   size: 40,
                   iconSize: 16,
                   iconColor: const Color(0xFFFFFFFF),

@@ -16,8 +16,13 @@ void main() {
   // every non-exempt surface is flat, and every exempt one still
   // blurs. (The player controls live in the fork; their shape-matched
   // blur is pinned by better_player_glass_blur_test.dart there.)
+  // Beta115 (Aadil, Nov 27, "we will enable it on pills"): the
+  // boundary moves — EVERY pill is frosted at the pill standard
+  // (Android 17 frosted strength), the player untouched. The pill
+  // below is the one blur in this column; the card, sheet, header,
+  // button and round button stay flat.
 
-  testWidgets('beta107: non-exempt surfaces are flat, no blur anywhere',
+  testWidgets('beta115: pills blur, non-pill chrome stays flat',
       (tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -40,9 +45,13 @@ void main() {
       ),
     );
     await tester.pump();
-    // No BackdropFilter anywhere in the flat app chrome: no glass
-    // blur outside the exempt areas.
-    expect(find.byType(BackdropFilter), findsNothing);
+    // Exactly two BackdropFilters in the column — the pill and the
+    // header's back circle (both are pills, both frosted at the pill
+    // standard, beta115). The card, sheet, header title pill (flat
+    // without glass), button and round button stay flat; the
+    // selected chip skips its blur (opaque solid-gold fill —
+    // nothing to see through it).
+    expect(find.byType(BackdropFilter), findsNWidgets(2));
   });
 
   testWidgets('beta107: hero Play button has liquid-glass blur',

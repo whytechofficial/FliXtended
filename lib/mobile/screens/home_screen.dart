@@ -648,6 +648,7 @@ class _HomeHeader extends StatelessWidget {
                 header: true,
                 label: 'FliXtended',
                 child: GlassHeaderRow(
+                  glass: true,
                   title: 'FLIXTENDED',
                   titleHeight: 40,
                   hugTitle: true,
@@ -663,6 +664,10 @@ class _HomeHeader extends StatelessWidget {
                     child: LiquidGlass(
                       borderRadius: BorderRadius.circular(999),
                       blurSigma: 12,
+                      // Beta115: the header logo circle is a frosted
+                      // pill at the pill standard.
+                      glass: true,
+                      maxSigma: LiquidGlass.pillBlurSigma,
                       child: Center(
                         child: AppLogo(
                           fallbackAsset:
@@ -686,6 +691,10 @@ class _HomeHeader extends StatelessWidget {
                           child: LiquidGlass(
                             borderRadius: BorderRadius.circular(999),
                             blurSigma: 12,
+                            // Beta115: the downloads circle is a
+                            // frosted pill at the pill standard.
+                            glass: true,
+                            maxSigma: LiquidGlass.pillBlurSigma,
                             child: const SizedBox.expand(),
                           ),
                         ),

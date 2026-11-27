@@ -912,6 +912,10 @@ class _TopSearchRow extends StatelessWidget {
                     child: LiquidGlass(
                       borderRadius: BorderRadius.circular(999),
                       blurSigma: 12,
+                      // Beta115: the Play circle over the poster is a
+                      // frosted pill at the pill standard.
+                      glass: true,
+                      maxSigma: LiquidGlass.pillBlurSigma,
                       child: Material(
                         color: Colors.transparent,
                         shape: const CircleBorder(),

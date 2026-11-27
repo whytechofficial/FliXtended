@@ -36,30 +36,30 @@ void main() {
     });
 
     testWidgets('the glass pill builds with its gold edge', (tester) async {
-      // Beta107: flat by default (M3 tonal pill, no blur); glass is
-      // opt-in, and the glass pill still blurs.
+      // Beta115: pills are glass by default — the frosted blur at the
+      // pill standard. glass:false renders the flat M3 tonal pill.
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(
             body: LiquidGlassPill(
-              child: SizedBox(width: 120, height: 48),
-            ),
-          ),
-        ),
-      );
-      expect(find.byType(BackdropFilter), findsNothing);
-      expect(find.byType(LiquidGlassPill), findsOneWidget);
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: LiquidGlassPill(
-              glass: true,
               child: SizedBox(width: 120, height: 48),
             ),
           ),
         ),
       );
       expect(find.byType(BackdropFilter), findsOneWidget);
+      expect(find.byType(LiquidGlassPill), findsOneWidget);
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: LiquidGlassPill(
+              glass: false,
+              child: SizedBox(width: 120, height: 48),
+            ),
+          ),
+        ),
+      );
+      expect(find.byType(BackdropFilter), findsNothing);
     });
 
     testWidgets('the glass sheet builds with rounded top corners', (tester) async {

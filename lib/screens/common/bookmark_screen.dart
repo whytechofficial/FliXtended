@@ -129,11 +129,13 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
               // and the sync circle is a true circle, so there is clear
               // breathing room down to the toggle below.
               child: GlassHeaderRow(
+                glass: true,
                 title: tr('bookmarks'),
                 leading: widget.embedded || !Navigator.of(context).canPop()
                     ? const SizedBox.square(dimension: 48)
                     : const GlassBackButton(size: 40),
                 trailing: GlassRoundButton(
+                  glass: true,
                   tooltip: tr('sync'),
                   icon: PhosphorIcons.arrowsClockwise(),
                   size: 40,

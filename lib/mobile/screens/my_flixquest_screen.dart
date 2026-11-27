@@ -319,6 +319,10 @@ class _MyFlixQuestScreenState extends State<MyFlixQuestScreen> {
                   child: LiquidGlass(
                     borderRadius: BorderRadius.circular(999),
                     blurSigma: 12,
+                    // Beta115: the My Flix title pill is frosted at
+                    // the pill standard when the toggle is on.
+                    glass: true,
+                    maxSigma: LiquidGlass.pillBlurSigma,
                     child: Center(
                       child: Text(
                         tr('my_flixquest'),
@@ -757,6 +761,10 @@ class _MyFlixSectionHeader extends StatelessWidget {
             LiquidGlass(
               borderRadius: BorderRadius.circular(999),
               blurSigma: 12,
+              // Beta115: the "See all" pill is frosted at the pill
+              // standard when the toggle is on.
+              glass: true,
+              maxSigma: LiquidGlass.pillBlurSigma,
               child: Material(
                 color: Colors.transparent,
                 borderRadius: BorderRadius.circular(999),
@@ -829,6 +837,10 @@ class _ViewingInsightsPill extends StatelessWidget {
     return LiquidGlass(
       borderRadius: BorderRadius.circular(999),
       blurSigma: 12,
+      // Beta115: the weekly-insights summary pill is frosted at the
+      // pill standard when the toggle is on.
+      glass: true,
+      maxSigma: LiquidGlass.pillBlurSigma,
       child: Material(
         color: Colors.transparent,
         borderRadius: BorderRadius.circular(999),
@@ -923,6 +935,10 @@ class _GlassPillButton extends StatelessWidget {
     return LiquidGlass(
       borderRadius: BorderRadius.circular(999),
       blurSigma: 12,
+      // Beta115: the icon-and-label pill button is frosted at the
+      // pill standard when the toggle is on.
+      glass: true,
+      maxSigma: LiquidGlass.pillBlurSigma,
       child: Material(
         color: Colors.transparent,
         borderRadius: BorderRadius.circular(999),

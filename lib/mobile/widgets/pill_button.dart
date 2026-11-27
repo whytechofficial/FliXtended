@@ -216,8 +216,17 @@ class PillButton extends StatelessWidget {
     return LiquidGlass(
       borderRadius: BorderRadius.circular(999),
       blurSigma: 12,
+      // Beta115: a button ON artwork blurs at the pill standard
+      // ([LiquidGlass.pillBlurSigma] — the Android 17 frosted
+      // strength), so the hero Play and My List buttons are frosted
+      // pills over the artwork. Every other PillButton keeps the
+      // light standard — including the player preview sheet's Play
+      // (primary, not on artwork), which stays exactly as it is:
+      // the player stays zero-blur (beta115 item 3). Buttons on
+      // pages and sheets blur over a solid backdrop anyway, so the
+      // light sigma reads the same there.
       maxSigma:
-          heroPrimary ? LiquidGlass.homeBlurSigma : LiquidGlass.lightBlurSigma,
+          onArtwork ? LiquidGlass.pillBlurSigma : LiquidGlass.lightBlurSigma,
       glass: !unselectedOnSurface,
       snowCap: snowCap,
       tint: primary

@@ -82,6 +82,17 @@ class LiquidGlass extends StatelessWidget {
   /// used to; since beta106 it is solid, no blur at all.
   static const double homeBlurSigma = 6;
 
+  /// The pill blur (beta115): the Android 17 frosted-glass strength —
+  /// "not too heavy, but a bit heavy" (Aadil, Nov 27). Every pill in
+  /// the app blurs at this sigma when the glass toggle is on: the
+  /// background behind the pill is clearly blurred but still
+  /// readable, the way the frosted Search pill, dock and recents
+  /// pills look on his Android 17 home screen. Stronger than the old
+  /// 3–6 split — the old split is superseded for pills. Pill widgets
+  /// pass this as [maxSigma]; the player keeps zero blur (beta115
+  /// item 3 — nothing in the player opts into this).
+  static const double pillBlurSigma = 12;
+
   /// The pill shape; pass [BorderRadius.circular] for sheets and cards.
   final BorderRadiusGeometry? borderRadius;
 
@@ -391,6 +402,12 @@ class _SnowCapPainter extends CustomPainter {
 
 /// A floating pill: [LiquidGlass] in the stadium shape, for the search bar
 /// and the bottom nav.
+///
+/// Beta115: pills are glass by default — the Android 17 frosted blur at
+/// [LiquidGlass.pillBlurSigma] when the glass toggle is on. The toggle
+/// off (or [glass] false) renders the flat opaque M3 tonal surface.
+/// The nav pill is frosted again (beta115 reverses beta106's solid nav,
+/// Aadil: "we will enable it on pills" — the nav bar included).
 class LiquidGlassPill extends StatelessWidget {
   const LiquidGlassPill({
     required this.child,
@@ -398,8 +415,8 @@ class LiquidGlassPill extends StatelessWidget {
     this.margin,
     this.blur = true,
     this.solid = false,
-    this.glass = false,
-    this.maxSigma = LiquidGlass.lightBlurSigma,
+    this.glass = true,
+    this.maxSigma = LiquidGlass.pillBlurSigma,
     this.snowCap = false,
     super.key,
   });
@@ -415,16 +432,19 @@ class LiquidGlassPill extends StatelessWidget {
   final bool blur;
 
   /// True renders the opaque solid panel, never a [BackdropFilter]:
-  /// the bottom nav pill passes it (beta106 — the nav panel loses
+  /// the bottom nav pill passed it (beta106 — the nav panel loses
   /// its blur entirely, Aadil: "we don't need blur on the pill").
+  /// Beta115 reverses that — the nav pill is frosted again, so no
+  /// call site passes [solid] true any more.
   final bool solid;
 
-  /// Beta107: opt in to liquid glass. False (the default) is the
-  /// flat opaque M3 tonal surface.
+  /// Beta107: opt in to liquid glass. False is the flat opaque M3
+  /// tonal surface. Beta115: true is the default — every pill is
+  /// glass when the toggle is on.
   final bool glass;
 
   /// The ceiling [blurSigma] is clamped to — see [LiquidGlass.maxSigma].
-  /// Home surfaces pass [LiquidGlass.homeBlurSigma].
+  /// Beta115: pills blur at [LiquidGlass.pillBlurSigma].
   final double maxSigma;
 
   /// Beta93 item 4: Christmas snow settles on the pill's top edge.
@@ -437,6 +457,7 @@ class LiquidGlassPill extends StatelessWidget {
         blur: blur,
         solid: solid,
         glass: glass,
+        blurSigma: LiquidGlass.pillBlurSigma,
         maxSigma: maxSigma,
         snowCap: snowCap,
         child: child,
@@ -555,13 +576,17 @@ class GlassCard extends StatelessWidget {
 /// Beta107: flat by default (M3 tonal chip); pass [glass] to keep the
 /// glass. A selected chip is solid gold with the glass on or off —
 /// the glass only blurs what is behind the chip, never its fill.
+/// Beta115: glass by default — every chip is a frosted pill at
+/// [LiquidGlass.pillBlurSigma] when the toggle is on. A selected chip
+/// is opaque solid gold, so its blur is skipped (the filter would
+/// sample a backdrop nobody can see through the opaque fill).
 class GlassChip extends StatelessWidget {
   const GlassChip({
     required this.child,
     this.selected = false,
-    this.blurSigma = 6,
+    this.blurSigma = LiquidGlass.pillBlurSigma,
     this.blur = true,
-    this.glass = false,
+    this.glass = true,
     super.key,
   });
 
@@ -572,14 +597,16 @@ class GlassChip extends StatelessWidget {
   final double blurSigma;
   final bool blur;
 
-  /// Beta107: opt in to liquid glass. False (the default) is the
-  /// flat opaque M3 tonal surface.
+  /// Beta107: opt in to liquid glass. False is the flat opaque M3
+  /// tonal surface. Beta115: true is the default — every chip is a
+  /// frosted pill when the toggle is on.
   final bool glass;
 
   @override
   Widget build(BuildContext context) => LiquidGlass(
         blurSigma: blurSigma,
-        blur: blur,
+        maxSigma: LiquidGlass.pillBlurSigma,
+        blur: blur && !selected,
         glass: glass,
         // Beta108 item 2: the selected fill is the solid gold itself,
         // opaque — a translucent gold over dark charcoal reads brown.
@@ -595,6 +622,13 @@ class GlassChip extends StatelessWidget {
 /// buttons from Live TV, reused wherever a screen needs a floating
 /// circular action. The icon is centred in the circle; a null [onPressed]
 /// dims it instead of changing its shape.
+///
+/// Beta115: pass [glass] true for a frosted circle at
+/// [LiquidGlass.pillBlurSigma] (header back/refresh circles and the
+/// other floating action circles). False (the default) is the flat
+/// M3 tonal circle. The ad overlay's close button keeps false —
+/// it sits over video, and the player stays zero-blur (beta115
+/// item 3), so it must never opt into glass.
 class GlassRoundButton extends StatelessWidget {
   const GlassRoundButton({
     required this.icon,
@@ -603,6 +637,7 @@ class GlassRoundButton extends StatelessWidget {
     this.size = 48,
     this.iconSize = 20,
     this.iconColor,
+    this.glass = false,
     super.key,
   });
 
@@ -612,6 +647,11 @@ class GlassRoundButton extends StatelessWidget {
   final double size;
   final double iconSize;
   final Color? iconColor;
+
+  /// Beta115: opt in to the frosted pill blur. False (the default)
+  /// is the flat M3 tonal circle. The ad overlay over video keeps
+  /// false — the player stays zero-blur.
+  final bool glass;
 
   @override
   Widget build(BuildContext context) {
@@ -649,7 +689,9 @@ class GlassRoundButton extends StatelessWidget {
           dimension: size,
           child: LiquidGlass(
             borderRadius: BorderRadius.circular(999),
-            blurSigma: 6,
+            blurSigma: LiquidGlass.pillBlurSigma,
+            glass: glass,
+            maxSigma: LiquidGlass.pillBlurSigma,
             child: Material(
               color: Colors.transparent,
               shape: const CircleBorder(),
@@ -697,6 +739,8 @@ class GlassBackButton extends StatelessWidget {
           icon: PhosphorIcons.arrowLeft(),
           size: size,
           tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          // Beta115: the header back circle is a frosted pill.
+          glass: true,
           onPressed: onPressed ?? () => Navigator.of(context).maybePop(),
         ),
       );
@@ -757,6 +801,7 @@ class GlassHeaderRow extends StatelessWidget {
     this.titleFontSize = 17,
     this.hugTitle = false,
     this.titleStyle,
+    this.glass = false,
     super.key,
   });
 
@@ -787,6 +832,13 @@ class GlassHeaderRow extends StatelessWidget {
   /// title uses it; the subtitle branch keeps its own styles.
   final TextStyle? titleStyle;
 
+  /// Beta115: the title pill is a frosted pill at
+  /// [LiquidGlass.pillBlurSigma] when true. False (the default) is
+  /// the flat M3 tonal pill. The player settings header keeps false
+  /// — the player stays zero-blur (beta115 item 3) — every other
+  /// header passes true.
+  final bool glass;
+
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
@@ -799,7 +851,9 @@ class GlassHeaderRow extends StatelessWidget {
       height: titleHeight,
       child: LiquidGlass(
         borderRadius: BorderRadius.circular(999),
-        blurSigma: 6,
+        blurSigma: LiquidGlass.pillBlurSigma,
+        glass: glass,
+        maxSigma: LiquidGlass.pillBlurSigma,
         child: Center(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),

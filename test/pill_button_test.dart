@@ -197,15 +197,16 @@ void main() {
   });
 
   testWidgets(
-      'beta108: hero Play button is solid gold with glass off (the default)',
-      (tester) async {
+      'beta108: hero Play button is solid gold with glass off', (tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     sharedPrefsSingleton = await SharedPreferences.getInstance();
     final settings = SettingsProvider();
-    // Glass OFF is the shipped default (beta108 item 2e): no stored
-    // value, so the provider starts off. The hero button is solid
-    // gold instead of the translucent glass tint — the same gold,
-    // black label, no blur behind it.
+    // Glass OFF (set explicitly — beta115 flipped the default to
+    // on): no stored value, so the provider starts on; turning it
+    // off here keeps the beta108 assertion — the hero button is
+    // solid gold instead of the translucent glass tint — the same
+    // gold, black label, no blur behind it.
+    settings.glassmorphismEnabled = false;
     expect(settings.glassmorphismEnabled, isFalse);
     const seed = Color(0xFFC5A577);
     final scheme = ColorScheme.fromSeed(

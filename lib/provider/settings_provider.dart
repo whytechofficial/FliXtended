@@ -605,16 +605,17 @@ class SettingsProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  /// Beta91 item 6: the glassmorphism toggle. Off (default, beta108
-  /// item 2e — Aadil: "we will ship the blur off by default... the
-  /// only enabling it will be the per user's choice") every
-  /// [LiquidGlass] surface renders as a solid surface — no blur
-  /// anywhere. Flipping it on notifies listeners, so the whole app
-  /// (rebuilt from the root Consumer on any settings change)
-  /// re-reads the flag at once. A stored value from an earlier
-  /// install is kept: only a fresh install (or a cleared value)
-  /// starts off.
-  bool _glassmorphismEnabled = false;
+  /// Beta91 item 6: the glassmorphism toggle. On (default, beta115 —
+  /// Aadil, Nov 27: "we will enable it on pills") every pill blurs
+  /// at the frosted strength; off, every [LiquidGlass] surface
+  /// renders as a solid surface — no blur anywhere. Flipping it on
+  /// notifies listeners, so the whole app (rebuilt from the root
+  /// Consumer on any settings change) re-reads the flag at once. A
+  /// stored value from an earlier install is kept: only a fresh
+  /// install (or a cleared value) starts on. The player is exempt
+  /// either way — nothing in the player opts into blur (beta115
+  /// item 3).
+  bool _glassmorphismEnabled = true;
   bool get glassmorphismEnabled => _glassmorphismEnabled;
 
   Future<void> getGlassmorphismEnabled() async {

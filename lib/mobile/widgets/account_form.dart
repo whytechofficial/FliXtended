@@ -123,6 +123,7 @@ class AccountFormPage extends StatelessWidget {
               left: gutter,
               right: gutter,
               child: GlassHeaderRow(
+                glass: true,
                 title: title,
                 leading: Navigator.of(context).canPop()
                     ? const GlassBackButton(size: 40)

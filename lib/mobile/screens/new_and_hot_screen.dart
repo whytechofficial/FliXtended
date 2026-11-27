@@ -255,6 +255,7 @@ class _NewAndHotScreenState extends State<NewAndHotScreen> {
                   padding: EdgeInsetsDirectional.fromSTEB(
                       gutter, AppSpace.sm, gutter, 0),
                   child: GlassHeaderRow(
+                    glass: true,
                     title: tr('new_and_hot'),
                     titleHeight: 48,
                     titleFontSize: 20,

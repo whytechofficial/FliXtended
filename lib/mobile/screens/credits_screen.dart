@@ -82,6 +82,7 @@ class _CreditsScreenState extends State<CreditsScreen> {
               left: AppSpace.gutter(context),
               right: AppSpace.gutter(context),
               child: GlassHeaderRow(
+                glass: true,
                 title: tr('cast_and_crew'),
                 subtitle: switch ((widget.kicker, widget.title)) {
                   (final String kicker, final String title) =>

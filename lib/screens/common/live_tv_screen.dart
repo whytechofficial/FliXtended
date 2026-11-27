@@ -764,6 +764,7 @@ class _ChannelListState extends State<ChannelList> {
                       // three side elements stay as they are (option 2,
                       // agreed); they are not reshaped into pills.
                       GlassHeaderRow(
+                        glass: true,
                         title: tr('live_tv'),
                         titleHeight: 40,
                         hugTitle: true,
@@ -790,6 +791,7 @@ class _ChannelListState extends State<ChannelList> {
                             if (_sourceKnown)
                               const SizedBox(width: AppSpace.sm),
                             GlassRoundButton(
+                              glass: true,
                               icon: PhosphorIcons.arrowsClockwise(),
                               size: 40,
                               tooltip: tr('refresh'),

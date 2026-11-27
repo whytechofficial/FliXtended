@@ -468,6 +468,7 @@ class _ProfileEditState extends State<ProfileEdit> {
               left: AppSpace.gutter(context),
               right: AppSpace.gutter(context),
               child: GlassHeaderRow(
+                glass: true,
                 title: tr('edit_profile'),
                 leading: Navigator.of(context).canPop()
                     ? const GlassBackButton(size: 40)

@@ -138,6 +138,10 @@ class SearchPill extends StatelessWidget {
     return LiquidGlass(
       borderRadius: BorderRadius.circular(AppRadii.hero),
       blurSigma: 12,
+      // Beta115: the search field is a frosted pill at the pill
+      // standard when the toggle is on.
+      glass: true,
+      maxSigma: LiquidGlass.pillBlurSigma,
       child: SizedBox(
         height: height,
         child: Row(
@@ -273,6 +277,12 @@ class SegmentSwitch<T> extends StatelessWidget {
     return LiquidGlass(
       borderRadius: BorderRadius.circular(AppRadii.chip),
       blurSigma: 12,
+      // Beta115: the rail is a frosted pill at the pill standard
+      // when the toggle is on. The selected segment stays solid
+      // gold; the unselected segments stay transparent, so the
+      // blur shows through the rail's translucent fill.
+      glass: true,
+      maxSigma: LiquidGlass.pillBlurSigma,
       child: Container(
         height: railHeight,
         padding: contentPadding,

@@ -180,6 +180,7 @@ class AboutPage extends StatelessWidget {
               // cards below keep their grouping but lose the glass (beta89
               // item 11; SettingsGroup now renders PlainGroupCard).
               child: GlassHeaderRow(
+                glass: true,
                 title: tr('about'),
                 leading: Navigator.of(context).canPop()
                     ? const GlassBackButton(size: 40)

@@ -114,8 +114,13 @@ void main() {
       );
     });
 
-    testWidgets('ChoicePill: unselected is the neutral tonal surface',
+    testWidgets('ChoicePill: unselected is the frosted glass pill',
         (tester) async {
+      // Beta115: an unselected chip is a frosted pill by default —
+      // the translucent glass fill (white 0.16 in dark) over the
+      // blurred backdrop, not the flat tonal surface. The flat
+      // tonal surface (0xFF1D2023) is what the toggle-off state
+      // renders — the scheme test above still pins that colour.
       await pumpBrand(
         tester,
         ChoicePill(
@@ -145,7 +150,7 @@ void main() {
       );
       expect(
         (panel.decoration as BoxDecoration).color,
-        const Color(0xFF1D2023),
+        Colors.white.withValues(alpha: 0.16),
       );
     });
 
@@ -174,15 +179,15 @@ void main() {
     });
   });
 
-  group('blur ships off by default', () {
-    test('a fresh SettingsProvider starts with glass off', () {
-      expect(SettingsProvider().glassmorphismEnabled, isFalse);
+  group('blur ships on by default', () {
+    test('a fresh SettingsProvider starts with glass on', () {
+      expect(SettingsProvider().glassmorphismEnabled, isTrue);
     });
 
-    test('no stored value reads as off', () async {
+    test('no stored value reads as on', () async {
       SharedPreferences.setMockInitialValues(<String, Object>{});
       sharedPrefsSingleton = await SharedPreferences.getInstance();
-      expect(await SettingsPreferences().getGlassmorphismEnabled(), isFalse);
+      expect(await SettingsPreferences().getGlassmorphismEnabled(), isTrue);
     });
 
     test('a stored on stays on', () async {
@@ -191,6 +196,14 @@ void main() {
       });
       sharedPrefsSingleton = await SharedPreferences.getInstance();
       expect(await SettingsPreferences().getGlassmorphismEnabled(), isTrue);
+    });
+
+    test('a stored off stays off', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'glassmorphism_enabled': false,
+      });
+      sharedPrefsSingleton = await SharedPreferences.getInstance();
+      expect(await SettingsPreferences().getGlassmorphismEnabled(), isFalse);
     });
   });
 

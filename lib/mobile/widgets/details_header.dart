@@ -241,6 +241,10 @@ class DetailsRoundButton extends StatelessWidget {
               child: LiquidGlass(
                 borderRadius: BorderRadius.circular(999),
                 blurSigma: 12,
+                // Beta115: the round button over artwork is a
+                // frosted pill at the pill standard.
+                glass: true,
+                maxSigma: LiquidGlass.pillBlurSigma,
                 child: const SizedBox.expand(),
               ),
             ),

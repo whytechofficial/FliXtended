@@ -255,22 +255,19 @@ class _SettingsState extends State<Settings> {
                         // add keys to the JSON assets without running
                         // the codegen regen — the translation catalog
                         // test fails when assets and generated code
-                        // drift). OFF is the default (beta108 item 2e,
-                        // Aadil: blur ships off, turning it on is the
-                        // user's own choice): solid Material 3
-                        // surfaces. ON brings the full glass feel —
-                        // the frosted blur on the circled surfaces.
-                        // OFF keeps every pill, circle and shape
-                        // exactly as it is, only the blur goes (solid
-                        // surfaces) — the escape hatch for low-end
-                        // phones and for light mode, where glass can
-                        // read washed out.
+                        // drift). ON is the default (beta115, Aadil:
+                        // "we will enable it on pills"): the frosted
+                        // blur on every pill. OFF turns the blur off
+                        // and the app turns back into the Material 3
+                        // design — solid surfaces, no blur — the
+                        // escape hatch for low-end phones and for
+                        // light mode, where glass can read washed out.
                         SwitchRow(
                           value: settingsValues.glassmorphismEnabled,
                           icon: PhosphorIcons.squaresFour(),
                           label: 'Glassmorphism',
                           subtitle:
-                              'Frosted blur on pills, cards and sheets. Turn off for solid surfaces instead.',
+                              'Frosted blur on every pill. Turn off for solid Material 3 surfaces instead.',
                           onChanged: (value) {
                             settingsValues.glassmorphismEnabled = value;
                           },
@@ -494,6 +491,7 @@ class _SettingsState extends State<Settings> {
                   0,
                 ),
                 child: GlassHeaderRow(
+                  glass: true,
                   title: tr('settings'),
                   leading: Navigator.of(context).canPop()
                       ? const GlassBackButton(size: 40)

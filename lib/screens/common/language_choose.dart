@@ -101,6 +101,7 @@ class AppLanguageChoose extends StatelessWidget {
               left: gutter,
               right: gutter,
               child: GlassHeaderRow(
+                glass: true,
                 title: tr('choose_language'),
               ),
             ),
