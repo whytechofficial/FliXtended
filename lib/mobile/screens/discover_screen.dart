@@ -254,12 +254,15 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       body: SafeArea(
         top: true,
         bottom: false,
-        // Beta109 problem 3: the header and the Movies/Series rail float
-        // over the scrolling filters with a transparent band — both carry
-        // their own solid fills, and the sections run under them and show
-        // through around them, instead of being cut off at a hard edge
-        // below the rail. The scroll view's leading spacer clears the
-        // floating block, so the first section sits exactly where it did.
+        // Beta109 problem 3: the heading floats over the scrolling
+        // filters with a transparent band — it carries its own solid
+        // fill, and the sections run under it and show through around
+        // it, instead of being cut off at a hard edge below it. The
+        // scroll view's leading spacer clears the floating heading, so
+        // the first section sits exactly where it did. Beta114 item 1:
+        // ONLY the heading floats now — the Movies/Series rail moved
+        // into the scrolling content (the first sliver, below) and
+        // scrolls away with the filters.
         child: Stack(
           fit: StackFit.expand,
           children: <Widget>[
@@ -268,13 +271,54 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
               controller: MobileTabScope.maybeOf(context)
                   ?.scrollController(MobileTab.discover),
               slivers: <Widget>[
-                // The floating block's height: header (8 + 56) + gap
-                // 28 + rail 48 + gap 8. Beta113 item 1: the rail sits
-                // further down from the heading (28, was 20) so the
-                // heading pill stands independent, and closer to the
-                // Sort By pills below (8 + 12, was 12 + 20).
+                // The floating block's height: header (8 + 56) only.
+                // Beta114 item 1: the rail is no longer in the
+                // floating block — it is the next sliver, so at rest
+                // the layout reads exactly as before (heading, 28 gap,
+                // rail, 8 gap, sections) and the rail scrolls away
+                // with the content.
                 const SliverToBoxAdapter(
-                  child: SizedBox(height: 8.0 + 56.0 + 28.0 + 48.0 + 8.0),
+                  child: SizedBox(height: 8.0 + 56.0),
+                ),
+                // Beta114 item 1: the Movies/Series control is the
+                // first thing in the scrolling content, not a floating
+                // one — it scrolls away while the heading stays pinned.
+                // Same size and position as it had floating (240 dp at
+                // most, centred, 28 dp below the heading, 8 dp above
+                // the sections), so at rest nothing moves.
+                SliverToBoxAdapter(
+                  child: Column(
+                    children: <Widget>[
+                      const SizedBox(height: 28),
+                      Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 240),
+                          child: SegmentSwitch<MediaKind>(
+                            railHeight: 48,
+                            // No vertical inset: the segments stay 48 dp
+                            // tall, the tap-target floor, on the rail.
+                            contentPadding:
+                                const EdgeInsets.symmetric(horizontal: 2),
+                            segments: <Segment<MediaKind>>[
+                              Segment(
+                                MediaKind.movie,
+                                tr('movies'),
+                                icon: PhosphorIcons.filmSlate(),
+                              ),
+                              Segment(
+                                MediaKind.series,
+                                tr('series'),
+                                icon: PhosphorIcons.television(),
+                              ),
+                            ],
+                            selected: _kind,
+                            onChanged: _switchKind,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                  ),
                 ),
                 if (active.isNotEmpty)
                   SliverPadding(
@@ -396,8 +440,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                 ),
               ],
             ),
-            // Beta109 problem 3: the floating block — header + rail,
-            // pinned at the top over the scrolling sections.
+            // Beta109 problem 3: the floating block — the heading
+            // only, pinned at the top over the scrolling sections.
+            // Beta114 item 1: the rail left the block and scrolls
+            // with the content, so the scrim covers the heading
+            // alone (8 + 56).
             // Beta111 item 3: the heading is back in its pill (see
             // below), so the same subtle top-gradient scrim as New &
             // Hot sits behind the block and keeps it readable while
@@ -406,7 +453,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
               top: 0,
               left: 0,
               right: 0,
-              height: 8.0 + 56.0 + 28.0 + 48.0 + 8.0,
+              height: 8.0 + 56.0,
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -499,45 +546,13 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                       ),
                     ),
                   ),
-                  // Beta113 item 1: the Movies/Series control is the
-                  // rectangle selection button — the previous model,
-                  // SegmentSwitch — SMALLER still (240 dp at most,
-                  // centred) and further down from the heading (28 dp)
-                  // so the heading pill stands independent above it,
-                  // and closer to the Sort By pills below (8 dp + the
-                  // sections' 12 dp). The rail stays 48 dp tall: the
-                  // tap-target floor — the Discover screen has a test
-                  // enforcing 48 dp targets (the beta110 comment said
-                  // the same), so the "smaller" is the width and the
-                  // position, never the height.
-                  const SizedBox(height: 28),
-                  Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 240),
-                      child: SegmentSwitch<MediaKind>(
-                        railHeight: 48,
-                        // No vertical inset: the segments stay 48 dp
-                        // tall, the tap-target floor, on the rail.
-                        contentPadding:
-                            const EdgeInsets.symmetric(horizontal: 2),
-                        segments: <Segment<MediaKind>>[
-                          Segment(
-                            MediaKind.movie,
-                            tr('movies'),
-                            icon: PhosphorIcons.filmSlate(),
-                          ),
-                          Segment(
-                            MediaKind.series,
-                            tr('series'),
-                            icon: PhosphorIcons.television(),
-                          ),
-                        ],
-                        selected: _kind,
-                        onChanged: _switchKind,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
+                  // Beta114 item 1: the Movies/Series rail is no
+                  // longer here — it scrolls with the content (the
+                  // first sliver above). This floating column holds
+                  // the heading pill alone, so only the heading
+                  // floats. The rail's old spot (28 gap, 48 rail,
+                  // 8 gap) now lives in the scroll view, in the
+                  // same place at rest.
                 ],
               ),
             ),

@@ -574,10 +574,20 @@ class _HotTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
+    // Beta114 item 3: the fallback is the name as text, and in Light it
+    // sits ON the charcoal plate below — so it must be light ink there.
+    // palette.foreground is near-black in Light and vanished on the
+    // plate (the name was invisible whenever a title had no logo, or
+    // while its logo was still loading). With no plate — Dark, or
+    // logos off — the foreground stays.
+    final onPlate = showTitleLogos && !palette.dark;
     final fallback = Text(item.title,
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
-        style: AppType.sectionHeader.copyWith(color: palette.foreground));
+        style: AppType.sectionHeader.copyWith(
+            color: onPlate
+                ? const Color(0xFFF7F7F7)
+                : palette.foreground));
     if (!showTitleLogos) return fallback;
     final logo = TitleLogo(
       item: item,

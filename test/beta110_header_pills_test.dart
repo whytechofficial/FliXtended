@@ -269,8 +269,10 @@ void main() {
         find.byType(SliverToBoxAdapter),
       );
       final spacer = slivers.first.child as SizedBox;
-      // Header (8 + 56) + gap 28 + rail 48 + gap 8 = 148.
-      expect(spacer.height, 148.0);
+      // Header (8 + 56) only. Beta114 item 1: the rail left the
+      // floating block and scrolls with the content, so the spacer
+      // clears the heading alone (was 148 with the rail in it).
+      expect(spacer.height, 64.0);
     });
 
     testWidgets('rail sits down from the heading, close to Sort By',

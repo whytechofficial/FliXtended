@@ -1233,7 +1233,8 @@ class _RangePicker extends StatelessWidget {
     // Beta90 item 13: Week / Month / Year / All time sit close together
     // side by side as ONE segmented group, not four separate full-width
     // pills with a word each. SegmentSwitch is the established one-group
-    // control (Bookmarks); its fill follows the accent via accentOf.
+    // control (Bookmarks); its fill is the shared solid accent
+    // (beta114 item 2), so it reads as the round pills do.
     return SegmentSwitch<WellnessRange>(
       selected: selected,
       onChanged: onSelected,
@@ -1265,27 +1266,132 @@ class _SectionNavigatorState extends State<_SectionNavigator> {
 
   @override
   Widget build(BuildContext context) {
-    // Beta90 item 13: Time / Titles / Taste / Patterns / Playback as one
-    // compact segmented group, side by side — not five long pills with a
-    // short word each. SegmentSwitch is the established one-group control.
-    return SegmentSwitch<_InsightsSection>(
-      selected: _selected,
-      onChanged: (section) {
-        setState(() => _selected = section);
-        widget.onSelected(section);
+    // Beta114 item 4: the tabs read like the bottom navigation bar
+    // (MidoriSU/M3E) — the SELECTED tab is a solid capsule with its
+    // icon + label, the unselected tabs are bare icons. The old
+    // SegmentSwitch showed icon + label on every tab, and its selected
+    // segment went dark in Light (beta114 item 2); the capsule here is
+    // the shared solid accent, so it reads as the round pills do.
+    const sections = _InsightsSection.values;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final slotWidth = constraints.maxWidth / sections.length;
+        return SizedBox(
+          height: 52,
+          child: Row(
+            children: <Widget>[
+              for (final section in sections)
+                SizedBox(
+                  width: slotWidth,
+                  child: _SectionTab(
+                    section: section,
+                    selected: section == _selected,
+                    maxWidth: slotWidth - 8,
+                    onTap: () {
+                      setState(() => _selected = section);
+                      widget.onSelected(section);
+                    },
+                  ),
+                ),
+            ],
+          ),
+        );
       },
-      segments: <Segment<_InsightsSection>>[
-        Segment(_InsightsSection.time, tr('ins_time'),
-            icon: PhosphorIcons.clock()),
-        Segment(_InsightsSection.titles, tr('ins_titles'),
-            icon: PhosphorIcons.filmSlate()),
-        Segment(_InsightsSection.taste, tr('ins_taste'),
-            icon: PhosphorIcons.palette()),
-        Segment(_InsightsSection.patterns, tr('ins_patterns'),
-            icon: PhosphorIcons.calendarDots()),
-        Segment(_InsightsSection.playback, tr('ins_playback'),
-            icon: PhosphorIcons.devices()),
-      ],
+    );
+  }
+}
+
+/// One tab of the section navigator: the selected tab is a solid
+/// capsule (icon + label, dark ink on the shared solid accent); an
+/// unselected tab is a bare icon. The label grows into the capsule
+/// (200 ms) so the icon slides over to make room for it — the bottom
+/// bar's reveal, without the travelling spring.
+class _SectionTab extends StatelessWidget {
+  const _SectionTab({
+    required this.section,
+    required this.selected,
+    required this.maxWidth,
+    required this.onTap,
+  });
+
+  final _InsightsSection section;
+  final bool selected;
+
+  /// The capsule never takes more than its slot minus a little clear
+  /// space, so a long label scales down instead of crowding the
+  /// neighbouring icon.
+  final double maxWidth;
+  final VoidCallback onTap;
+
+  (IconData, String) get _look => switch (section) {
+        _InsightsSection.time => (PhosphorIcons.clock(), tr('ins_time')),
+        _InsightsSection.titles =>
+          (PhosphorIcons.filmSlate(), tr('ins_titles')),
+        _InsightsSection.taste =>
+          (PhosphorIcons.palette(), tr('ins_taste')),
+        _InsightsSection.patterns =>
+          (PhosphorIcons.calendarDots(), tr('ins_patterns')),
+        _InsightsSection.playback =>
+          (PhosphorIcons.devices(), tr('ins_playback')),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    final (icon, label) = _look;
+    final color = selected ? LiquidGlass.onSolidGold : palette.mutedText;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: Center(
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            constraints: BoxConstraints(maxWidth: maxWidth),
+            height: 46,
+            padding: EdgeInsets.symmetric(horizontal: selected ? 12 : 0),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(999),
+              color: selected
+                  ? LiquidGlass.solidGoldOf(context)
+                  : Colors.transparent,
+            ),
+            child: AnimatedSize(
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.center,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Icon(icon, size: 20, color: color),
+                    if (selected) ...<Widget>[
+                      const SizedBox(width: 6),
+                      Text(
+                        label,
+                        maxLines: 1,
+                        style: AppType.cardTitle.copyWith(
+                          fontSize: 13,
+                          color: color,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

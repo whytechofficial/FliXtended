@@ -231,8 +231,16 @@ class Segment<T> {
 }
 
 /// Two or three views of one page as one control, the chosen part filled
-/// with gold, its label and icon in dark ink on it. The rail itself is
-/// liquid glass.
+/// with the shared solid accent, its label and icon in dark ink on it.
+/// The rail itself is liquid glass.
+///
+/// The fill is [LiquidGlass.solidGoldOf] — the vivid mid-tone of the
+/// theme accent — NOT the raw [LiquidGlass.accentOf]: in Light, a
+/// dynamic-colour scheme's primary is M3's dark "40" tone, so the
+/// chosen segment read dark teal while the round pills (TogglePill,
+/// the nav capsule) showed the bright accent (beta114 item 2). The
+/// brand theme is unchanged — there the solid treatment IS the gold —
+/// and a near-grey (monochrome) accent stays grey, by design.
 class SegmentSwitch<T> extends StatelessWidget {
   const SegmentSwitch({
     required this.segments,
@@ -288,13 +296,14 @@ class SegmentSwitch<T> extends StatelessWidget {
                       alignment: Alignment.center,
                       padding: const EdgeInsets.symmetric(horizontal: 6),
                       decoration: BoxDecoration(
-                        // Gold marks the chosen segment, with dark ink on
-                        // it: the accent fill, readable in either theme.
-                        // Selection never reads through gold text on a
-                        // chip (see GlassChip); here the fill itself is
-                        // gold, so the label goes dark with it.
+                        // The shared solid accent marks the chosen
+                        // segment, with dark ink on it: the accent fill,
+                        // readable in either theme. Selection never
+                        // reads through gold text on a chip (see
+                        // GlassChip); here the fill itself is the solid
+                        // accent, so the label goes dark with it.
                         color: segment.value == selected
-                            ? LiquidGlass.accentOf(context)
+                            ? LiquidGlass.solidGoldOf(context)
                             : const Color(0x00000000),
                         borderRadius: BorderRadius.circular(AppRadii.chip - 2),
                       ),
