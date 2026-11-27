@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:flixquest/catalog/media_item.dart';
 import 'package:flixquest/constants/app_constants.dart';
 import 'package:flixquest/mobile/screens/discover_screen.dart';
 import 'package:flixquest/mobile/widgets/filter_chips.dart';
@@ -28,11 +29,11 @@ import 'package:flixquest/widgets/liquid_glass.dart';
 /// - the shared SheetOptionRow is a pill with a border (item 8);
 /// - showAppSheet's floating-card options actually reach the sheet
 ///   (item 7);
-/// - Discover's heading is back in its pill, big, and the rail is
-///   Home's filter pills, with the spacer matching the new floating
-///   block (beta111 item 3, which reverses beta110 item 4 on-device:
-///   the bare heading and the lengthier segmented rail lasted one
-///   round);
+/// - Discover's heading is back in its pill, big, and the rail is the
+///   rectangle selection button again — smaller, down from the heading
+///   and close to the Sort By pills (beta112 item 2, which revises
+///   beta111 item 3's Home filter pills on-device: the rectangle is
+///   back, smaller); the spacer matches the new floating block;
 /// - Player Settings and About float their headers over the scrolling
 ///   list with the right clearance (item 5).
 void main() {
@@ -203,7 +204,7 @@ void main() {
     });
   });
 
-  group('beta111 item 3: Discover heading back in a pill', () {
+  group('beta111 item 3 + beta112 item 2: Discover heading in a pill, smaller rectangle rail', () {
     Future<void> pumpDiscover(WidgetTester tester) async {
       // A phone surface.
       tester.view.physicalSize = const Size(390, 844);
@@ -229,7 +230,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('heading is a big title pill again, rail is Home pills',
+    testWidgets('heading is a big title pill again, rail is a smaller rectangle',
         (tester) async {
       await pumpDiscover(tester);
       // The heading is back in the 56 dp / 20 sp pill (beta109's
@@ -241,36 +242,55 @@ void main() {
       expect(find.text('browse_with_filters'), findsOneWidget);
       final title = tester.widget<Text>(find.text('browse_with_filters'));
       expect(title.style?.fontSize, 20);
-      // The segmented rail is gone: Movies/Series are Home's filter
-      // pills now, Movies selected.
-      expect(
-        find.byWidgetPredicate((widget) => widget is SegmentSwitch),
-        findsNothing,
+      // Beta112 item 2: the rail is the rectangle selection button
+      // again — the previous model, SegmentSwitch — but SMALLER
+      // (280 dp at most, centred). Beta111's Home filter pills are
+      // gone. The rail stays 48 dp tall: the tap-target floor.
+      final railFinder = find.byWidgetPredicate(
+        (widget) => widget is SegmentSwitch,
       );
-      final pills = tester
-          .widgetList<ChoicePill>(find.byType(ChoicePill))
-          .where((pill) =>
-              pill.spec.label == 'movies' || pill.spec.label == 'series')
-          .toList();
-      expect(pills, hasLength(2));
+      expect(railFinder, findsOneWidget);
+      final rail = tester.widget<SegmentSwitch<MediaKind>>(railFinder);
+      expect(rail.railHeight, 48);
+      expect(rail.selected, MediaKind.movie);
       expect(
-        pills.firstWhere((pill) => pill.spec.label == 'movies').spec.selected,
-        isTrue,
-      );
-      expect(
-        pills.firstWhere((pill) => pill.spec.label == 'series').spec.selected,
-        isFalse,
+        tester
+            .widgetList<ChoicePill>(find.byType(ChoicePill))
+            .where((pill) =>
+                pill.spec.label == 'movies' || pill.spec.label == 'series'),
+        isEmpty,
       );
     });
 
-    testWidgets('spacer matches the taller floating block', (tester) async {
+    testWidgets('spacer matches the floating block', (tester) async {
       await pumpDiscover(tester);
       final slivers = tester.widgetList<SliverToBoxAdapter>(
         find.byType(SliverToBoxAdapter),
       );
       final spacer = slivers.first.child as SizedBox;
-      // Header (8 + 56) + rail (12 + 48 + 12) = 136.
-      expect(spacer.height, 136.0);
+      // Header (8 + 56) + gap 20 + rail 48 + gap 8 = 140.
+      expect(spacer.height, 140.0);
+    });
+
+    testWidgets('rail sits down from the heading, close to Sort By',
+        (tester) async {
+      await pumpDiscover(tester);
+      final railFinder = find.byWidgetPredicate(
+        (widget) => widget is SegmentSwitch,
+      );
+      // Heading pill bottom (8 + 56) to rail top: 20 dp, so the
+      // heading stands independent above it.
+      final headerBottom =
+          tester.getBottomRight(find.byType(GlassHeaderRow)).dy;
+      final railTop = tester.getTopLeft(railFinder).dy;
+      expect(railTop - headerBottom, 20.0);
+      // Rail bottom to the Sort By kicker: 8 + 12 = 20 dp.
+      final railBottom = tester.getBottomRight(railFinder).dy;
+      final sortTop = tester.getTopLeft(find.text('SORT_BY')).dy;
+      expect(sortTop - railBottom, 20.0);
+      // The rail is smaller and centred: 280 dp on a 390 dp screen.
+      expect(tester.getSize(railFinder).width, 280.0);
+      expect(tester.getCenter(railFinder).dx, closeTo(195, 1));
     });
   });
 

@@ -173,8 +173,11 @@ class _NewAndHotScreenState extends State<NewAndHotScreen> {
     // transparent; the subtle top-gradient scrim (Home's, page colour
     // 0.55 → 0) keeps the pill readable over bright posters. The
     // list's top padding clears the floating block exactly: status bar
-    // + 8 + 48 (title pill) + 12 + 48 (chips) + 16. The pill hugs its
-    // text, centred by 40 dp spacers on both sides — no back button,
+    // + 8 + 48 (title pill) + 12 + 48 (chips) + 16. Beta112 item 1:
+    // the pill is BIGGER now — it stretches across the row instead of
+    // hugging its text, with only 12 dp spacers on both sides, so it
+    // covers the side spaces and the heading gets its hierarchy. Not
+    // full-width: the gutter + spacers keep it a pill. No back button,
     // no trailing action on a tab.
     final topClearance = MediaQuery.paddingOf(context).top +
         AppSpace.sm +
@@ -255,9 +258,8 @@ class _NewAndHotScreenState extends State<NewAndHotScreen> {
                     title: tr('new_and_hot'),
                     titleHeight: 48,
                     titleFontSize: 20,
-                    hugTitle: true,
-                    leading: const SizedBox(width: 40),
-                    trailing: const SizedBox(width: 40),
+                    leading: const SizedBox(width: 12),
+                    trailing: const SizedBox(width: 12),
                   ),
                 ),
                 const SizedBox(height: AppSpace.md),

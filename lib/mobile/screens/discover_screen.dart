@@ -16,7 +16,6 @@ import '../../provider/settings_provider.dart';
 import '../../widgets/common_widgets.dart' show appStreamingServices;
 import '../../widgets/liquid_glass.dart';
 import '../app/mobile_tabs.dart';
-import '../widgets/filter_chips.dart';
 import '../widgets/page_kit.dart';
 import 'collection_screen.dart';
 
@@ -269,11 +268,13 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
               controller: MobileTabScope.maybeOf(context)
                   ?.scrollController(MobileTab.discover),
               slivers: <Widget>[
-                // The floating block's height: header (8 + 56) + rail
-                // (12 + 48 + 12). Beta111 item 3: the title pill is 56
-                // again (was the 48 bare-text row in beta110).
+                // The floating block's height: header (8 + 56) + gap
+                // 20 + rail 48 + gap 8. Beta112 item 2: the rail sits
+                // further down from the heading (20, was 12) so the
+                // heading pill stands independent, and closer to the
+                // Sort By pills below (8 + 12, was 12 + 20).
                 const SliverToBoxAdapter(
-                  child: SizedBox(height: 8.0 + 56.0 + 12.0 + 48.0 + 12.0),
+                  child: SizedBox(height: 8.0 + 56.0 + 20.0 + 48.0 + 8.0),
                 ),
                 if (active.isNotEmpty)
                   SliverPadding(
@@ -282,8 +283,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                       child: _ActiveFilters(filters: active),
                     ),
                   ),
+                // Beta112 item 2: the sections sit closer to the rail
+                // (12 dp, was 20) so the rail reads near the Sort By
+                // pills below it.
                 SliverPadding(
-                  padding: const EdgeInsets.only(top: AppSpace.xl),
+                  padding: const EdgeInsets.only(top: AppSpace.md),
                   sliver: SliverList.list(
                     children: <Widget>[
                       _Section(
@@ -402,7 +406,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
               top: 0,
               left: 0,
               right: 0,
-              height: 8.0 + 56.0 + 12.0 + 48.0 + 12.0,
+              height: 8.0 + 56.0 + 20.0 + 48.0 + 8.0,
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -479,30 +483,47 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                       ),
                     ),
                   ),
-                  // Beta111 item 3: the Movies/Series rail is Home's
-                  // filter pills now — two ChoicePills in the same row
-                  // Home uses (selected solid gold, unselected tonal)
-                  // instead of the segmented rail. The rail must NOT
-                  // have hierarchy — the heading pill owns the screen —
-                  // so the two options sit quiet under it. The shape
-                  // choice was delegated; Home's pills are the reference
-                  // Aadil circled.
-                  const SizedBox(height: AppSpace.md),
-                  FilterChips(chips: <FilterChipSpec>[
-                    FilterChipSpec(
-                      label: tr('movies'),
-                      icon: PhosphorIcons.filmSlate(),
-                      selected: _kind == MediaKind.movie,
-                      onTap: () => _switchKind(MediaKind.movie),
+                  // Beta112 item 2: the Movies/Series control is the
+                  // rectangle selection button again — the previous
+                  // model, SegmentSwitch — but SMALLER (280 dp at most,
+                  // centred, instead of near full width). Beta111 item
+                  // 5's Home filter pills are gone: on-device he wants
+                  // the rectangle back. It sits further down from the
+                  // heading (20 dp) so the heading pill stands
+                  // independent above it, and closer to the Sort By
+                  // pills below (8 dp + the sections' 12 dp). The rail
+                  // stays 48 dp tall: the tap-target floor — the
+                  // Discover screen has a test enforcing 48 dp targets
+                  // (the beta110 comment said the same), so the
+                  // "smaller" is the width, not the height.
+                  const SizedBox(height: 20),
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 280),
+                      child: SegmentSwitch<MediaKind>(
+                        railHeight: 48,
+                        // No vertical inset: the segments stay 48 dp
+                        // tall, the tap-target floor, on the rail.
+                        contentPadding:
+                            const EdgeInsets.symmetric(horizontal: 2),
+                        segments: <Segment<MediaKind>>[
+                          Segment(
+                            MediaKind.movie,
+                            tr('movies'),
+                            icon: PhosphorIcons.filmSlate(),
+                          ),
+                          Segment(
+                            MediaKind.series,
+                            tr('series'),
+                            icon: PhosphorIcons.television(),
+                          ),
+                        ],
+                        selected: _kind,
+                        onChanged: _switchKind,
+                      ),
                     ),
-                    FilterChipSpec(
-                      label: tr('series'),
-                      icon: PhosphorIcons.television(),
-                      selected: _kind == MediaKind.series,
-                      onTap: () => _switchKind(MediaKind.series),
-                    ),
-                  ]),
-                  const SizedBox(height: AppSpace.md),
+                  ),
+                  const SizedBox(height: 8),
                 ],
               ),
             ),
