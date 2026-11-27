@@ -204,7 +204,7 @@ void main() {
     });
   });
 
-  group('beta111 item 3 + beta112 item 2: Discover heading in a pill, smaller rectangle rail', () {
+  group('beta111 item 3 + beta112 item 2 + beta113 item 1: Discover heading in a pill, smaller rectangle rail', () {
     Future<void> pumpDiscover(WidgetTester tester) async {
       // A phone surface.
       tester.view.physicalSize = const Size(390, 844);
@@ -242,10 +242,11 @@ void main() {
       expect(find.text('browse_with_filters'), findsOneWidget);
       final title = tester.widget<Text>(find.text('browse_with_filters'));
       expect(title.style?.fontSize, 20);
-      // Beta112 item 2: the rail is the rectangle selection button
+      // Beta113 item 1: the rail is the rectangle selection button
       // again — the previous model, SegmentSwitch — but SMALLER
-      // (280 dp at most, centred). Beta111's Home filter pills are
-      // gone. The rail stays 48 dp tall: the tap-target floor.
+      // still (240 dp at most, centred, was 280). Beta111's Home
+      // filter pills are gone. The rail stays 48 dp tall: the
+      // tap-target floor.
       final railFinder = find.byWidgetPredicate(
         (widget) => widget is SegmentSwitch,
       );
@@ -268,8 +269,8 @@ void main() {
         find.byType(SliverToBoxAdapter),
       );
       final spacer = slivers.first.child as SizedBox;
-      // Header (8 + 56) + gap 20 + rail 48 + gap 8 = 140.
-      expect(spacer.height, 140.0);
+      // Header (8 + 56) + gap 28 + rail 48 + gap 8 = 148.
+      expect(spacer.height, 148.0);
     });
 
     testWidgets('rail sits down from the heading, close to Sort By',
@@ -278,18 +279,18 @@ void main() {
       final railFinder = find.byWidgetPredicate(
         (widget) => widget is SegmentSwitch,
       );
-      // Heading pill bottom (8 + 56) to rail top: 20 dp, so the
+      // Heading pill bottom (8 + 56) to rail top: 28 dp, so the
       // heading stands independent above it.
       final headerBottom =
           tester.getBottomRight(find.byType(GlassHeaderRow)).dy;
       final railTop = tester.getTopLeft(railFinder).dy;
-      expect(railTop - headerBottom, 20.0);
+      expect(railTop - headerBottom, 28.0);
       // Rail bottom to the Sort By kicker: 8 + 12 = 20 dp.
       final railBottom = tester.getBottomRight(railFinder).dy;
       final sortTop = tester.getTopLeft(find.text('SORT_BY')).dy;
       expect(sortTop - railBottom, 20.0);
-      // The rail is smaller and centred: 280 dp on a 390 dp screen.
-      expect(tester.getSize(railFinder).width, 280.0);
+      // The rail is smaller and centred: 240 dp on a 390 dp screen.
+      expect(tester.getSize(railFinder).width, 240.0);
       expect(tester.getCenter(railFinder).dx, closeTo(195, 1));
     });
   });

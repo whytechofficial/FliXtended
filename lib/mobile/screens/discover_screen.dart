@@ -269,12 +269,12 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                   ?.scrollController(MobileTab.discover),
               slivers: <Widget>[
                 // The floating block's height: header (8 + 56) + gap
-                // 20 + rail 48 + gap 8. Beta112 item 2: the rail sits
-                // further down from the heading (20, was 12) so the
+                // 28 + rail 48 + gap 8. Beta113 item 1: the rail sits
+                // further down from the heading (28, was 20) so the
                 // heading pill stands independent, and closer to the
                 // Sort By pills below (8 + 12, was 12 + 20).
                 const SliverToBoxAdapter(
-                  child: SizedBox(height: 8.0 + 56.0 + 20.0 + 48.0 + 8.0),
+                  child: SizedBox(height: 8.0 + 56.0 + 28.0 + 48.0 + 8.0),
                 ),
                 if (active.isNotEmpty)
                   SliverPadding(
@@ -406,7 +406,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
               top: 0,
               left: 0,
               right: 0,
-              height: 8.0 + 56.0 + 20.0 + 48.0 + 8.0,
+              height: 8.0 + 56.0 + 28.0 + 48.0 + 8.0,
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -432,8 +432,18 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                   // (heading out of the pill as big bare text): Aadil
                   // judged it on-device and wants the pill after all.
                   // The 56 dp / 20 sp pill is the beta109 problem 5
-                  // size. The Clear All pill stays on the right, laid
-                  // out while hidden, as before.
+                  // size. Beta113 item 2: the pill is the New & Hot
+                  // wide pill — stretched across the middle slot, with
+                  // equal space on both sides — and it SHRINKS when a
+                  // filter is chosen: the Clear All pill appears in the
+                  // freed space on the right. Nothing chosen yet, the
+                  // trailing slot is a 40 dp balancing spacer (the same
+                  // width as the leading back button / spacer), so the
+                  // pill sits centred on the screen — beta112's
+                  // laid-out-while-hidden Clear All made the right slot
+                  // wider than the left and the heading looked
+                  // off-centre on-device. The size animates (200 ms)
+                  // with the fade (160 ms).
                   Padding(
                     padding: EdgeInsets.fromLTRB(gutter, AppSpace.sm, gutter, 0),
                     child: SizedBox(
@@ -448,7 +458,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                         trailing: AnimatedOpacity(
                           duration: const Duration(milliseconds: 160),
                           opacity: changed ? 1 : 0,
-                          child: GlassChip(
+                          child: AnimatedSize(
+                            duration: const Duration(milliseconds: 200),
+                            alignment: Alignment.centerRight,
+                            child: changed
+                                ? GlassChip(
                             child: Material(
                               color: Colors.transparent,
                               borderRadius: BorderRadius.circular(999),
@@ -478,28 +492,28 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                                 ),
                               ),
                             ),
+                          )
+                                : const SizedBox(width: 40),
                           ),
                         ),
                       ),
                     ),
                   ),
-                  // Beta112 item 2: the Movies/Series control is the
-                  // rectangle selection button again — the previous
-                  // model, SegmentSwitch — but SMALLER (280 dp at most,
-                  // centred, instead of near full width). Beta111 item
-                  // 5's Home filter pills are gone: on-device he wants
-                  // the rectangle back. It sits further down from the
-                  // heading (20 dp) so the heading pill stands
-                  // independent above it, and closer to the Sort By
-                  // pills below (8 dp + the sections' 12 dp). The rail
-                  // stays 48 dp tall: the tap-target floor — the
-                  // Discover screen has a test enforcing 48 dp targets
-                  // (the beta110 comment said the same), so the
-                  // "smaller" is the width, not the height.
-                  const SizedBox(height: 20),
+                  // Beta113 item 1: the Movies/Series control is the
+                  // rectangle selection button — the previous model,
+                  // SegmentSwitch — SMALLER still (240 dp at most,
+                  // centred) and further down from the heading (28 dp)
+                  // so the heading pill stands independent above it,
+                  // and closer to the Sort By pills below (8 dp + the
+                  // sections' 12 dp). The rail stays 48 dp tall: the
+                  // tap-target floor — the Discover screen has a test
+                  // enforcing 48 dp targets (the beta110 comment said
+                  // the same), so the "smaller" is the width and the
+                  // position, never the height.
+                  const SizedBox(height: 28),
                   Center(
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 280),
+                      constraints: const BoxConstraints(maxWidth: 240),
                       child: SegmentSwitch<MediaKind>(
                         railHeight: 48,
                         // No vertical inset: the segments stay 48 dp

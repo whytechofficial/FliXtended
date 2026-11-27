@@ -895,6 +895,7 @@ class GlassPillButton extends StatelessWidget {
     this.busy = false,
     this.height = 48,
     this.glass = false,
+    this.solid = false,
     this.snowCap = false,
     super.key,
   });
@@ -911,6 +912,17 @@ class GlassPillButton extends StatelessWidget {
   /// flat opaque M3 tonal surface.
   final bool glass;
 
+  /// Beta113 item 3: solid bright-red destructive button — the
+  /// sign-out button with the glassmorphism toggle off. Only
+  /// honoured with [destructive]; other combinations render as
+  /// before. The red is fixed, not the theme error: the theme's dark
+  /// error is a pale pink, and the button must read bright red in
+  /// both themes, with white icon and label on it.
+  final bool solid;
+
+  /// The solid destructive fill (beta113 item 3).
+  static const Color _solidDestructiveRed = Color(0xFFD32F2F);
+
   /// Beta93 item 4: Christmas snow settles on this button's top edge.
   final bool snowCap;
 
@@ -918,73 +930,82 @@ class GlassPillButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     final error = Theme.of(context).colorScheme.error;
-    final foreground = destructive ? error : palette.foreground;
+    final solidDestructive = solid && destructive;
+    final foreground = solidDestructive
+        ? Colors.white
+        : destructive
+            ? error
+            : palette.foreground;
     final enabled = onPressed != null && !busy;
-    return AnimatedOpacity(
-      duration: const Duration(milliseconds: 160),
-      opacity: enabled ? 1 : .45,
-      child: LiquidGlass(
-        borderRadius: BorderRadius.circular(999),
-        blurSigma: 6,
-        glass: glass,
-        snowCap: snowCap,
-        tint: primary
-            ? LiquidGlass.accentOf(context).withValues(alpha: 0.22)
-            : destructive
-                ? error.withValues(alpha: 0.14)
-                : null,
-        borderColor: primary
-            ? LiquidGlass.accentOf(context).withValues(alpha: 0.5)
-            : destructive
-                ? error.withValues(alpha: 0.5)
-                : null,
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(999),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: enabled ? onPressed : null,
-            splashColor: foreground.withValues(alpha: .12),
-            highlightColor: foreground.withValues(alpha: .06),
-            child: Container(
-              constraints: BoxConstraints(minHeight: height),
-              alignment: Alignment.center,
-              padding: const EdgeInsetsDirectional.fromSTEB(14, 6, 16, 6),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  if (busy)
-                    SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: foreground,
-                      ),
-                    )
-                  else if (icon != null)
-                    Icon(icon, size: 20, color: foreground),
-                  if (busy || icon != null) const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: AppType.semiBold,
-                        fontSize: 15,
-                        height: 1.2,
-                        color: foreground,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+    final content = Row(
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: <Widget>[
+        if (busy)
+          SizedBox.square(
+            dimension: 18,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: foreground,
+            ),
+          )
+        else if (icon != null)
+          Icon(icon, size: 20, color: foreground),
+        if (busy || icon != null) const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: AppType.semiBold,
+              fontSize: 15,
+              height: 1.2,
+              color: foreground,
             ),
           ),
         ),
+      ],
+    );
+    final button = Material(
+      color: solidDestructive ? _solidDestructiveRed : Colors.transparent,
+      borderRadius: BorderRadius.circular(999),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: enabled ? onPressed : null,
+        splashColor: foreground.withValues(alpha: .12),
+        highlightColor: foreground.withValues(alpha: .06),
+        child: Container(
+          constraints: BoxConstraints(minHeight: height),
+          alignment: Alignment.center,
+          padding: const EdgeInsetsDirectional.fromSTEB(14, 6, 16, 6),
+          child: content,
+        ),
       ),
+    );
+    return AnimatedOpacity(
+      duration: const Duration(milliseconds: 160),
+      opacity: enabled ? 1 : .45,
+      child: solidDestructive
+          ? button
+          : LiquidGlass(
+              borderRadius: BorderRadius.circular(999),
+              blurSigma: 6,
+              glass: glass,
+              snowCap: snowCap,
+              tint: primary
+                  ? LiquidGlass.accentOf(context).withValues(alpha: 0.22)
+                  : destructive
+                      ? error.withValues(alpha: 0.14)
+                      : null,
+              borderColor: primary
+                  ? LiquidGlass.accentOf(context).withValues(alpha: 0.5)
+                  : destructive
+                      ? error.withValues(alpha: 0.5)
+                      : null,
+              child: button,
+            ),
     );
   }
 }

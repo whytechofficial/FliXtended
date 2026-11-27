@@ -282,6 +282,9 @@ class _MyFlixQuestScreenState extends State<MyFlixQuestScreen> {
                 // Beta90 item 21: sign out as a centred pill — icon and
                 // "Sign out" text together in the middle, no huge empty space
                 // to the right, and a stadium shape, not a rectangle.
+                // Beta113 item 3: the glass look only when the
+                // glassmorphism toggle is on — with glass off the
+                // sign-out is a bright red solid button instead.
                 if (_isSignedIn) ...<Widget>[
                   const SizedBox(height: AppSpace.md),
                   Padding(
@@ -291,6 +294,9 @@ class _MyFlixQuestScreenState extends State<MyFlixQuestScreen> {
                       label: tr('sign_out'),
                       icon: PhosphorIcons.signOut(),
                       destructive: true,
+                      solid: !context
+                          .watch<SettingsProvider>()
+                          .glassmorphismEnabled,
                       onPressed: _confirmSignOut,
                     ),
                   ),
