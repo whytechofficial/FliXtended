@@ -319,4 +319,146 @@ void main() {
       ['delete episode', 'clear up next', 'history series 1'],
     );
   });
+
+  // Beta117: a title whose provider metadata lacks a poster, a backdrop or
+  // a year used to throw on the null check in the save path, so it never
+  // reached Continue Watching at all — no in-progress row and no finished
+  // card — while the null-tolerant wellness session still recorded it as
+  // completed (Thuppakki). The save now tolerates missing art and year;
+  // only a missing id skips it, because nothing can key the row.
+  Future<void> saveNullArt({
+    bool movie = true,
+    int? movieId = 158945,
+    String? posterPath,
+    String? backdropPath,
+    int? releaseYear,
+    int elapsed = 95,
+  }) {
+    video.value = video.value.copyWith(position: Duration(seconds: elapsed));
+    if (movie) {
+      return data.insertRecentMovieData(
+        context: context,
+        betterPlayerController: player,
+        duration: 100,
+        movieMetadata: MovieStreamMetadata(
+          movieId: movieId,
+          movieName: 'Thuppakki',
+          posterPath: posterPath,
+          backdropPath: backdropPath,
+          releaseYear: releaseYear,
+          elapsed: 0,
+          isAdult: false,
+          releaseDate: '2012-11-13',
+        ),
+      );
+    }
+    return data.insertRecentEpisodeData(
+      context: context,
+      betterPlayerController: player,
+      duration: 100,
+      tvMetadata: TVStreamMetadata(
+        tvId: 1,
+        episodeId: 11,
+        seriesName: 'Series',
+        episodeName: 'Pilot',
+        episodeNumber: 1,
+        seasonNumber: 1,
+        posterPath: posterPath,
+        elapsed: 0,
+        airDate: '2020-01-01',
+        seasonEpisodes: [
+          EpisodeMetadata(
+            episodeId: 11,
+            episodeName: 'Pilot',
+            episodeNumber: 1,
+            seasonNumber: 1,
+            stillPath: '/still.jpg',
+          ),
+          EpisodeMetadata(
+            episodeId: 12,
+            episodeName: 'Second',
+            episodeNumber: 2,
+            seasonNumber: 1,
+            airDate: '2020-01-02',
+          ),
+        ],
+      ),
+    );
+  }
+
+  testWidgets(
+      'beta117: finishing a movie with no poster still records history',
+      (tester) async {
+    await mount(tester);
+    final pending = saveNullArt(
+        posterPath: null, backdropPath: '/backdrop.jpg', releaseYear: 2012);
+    movies.contains.complete(false);
+    await tester.pump();
+    await pending;
+    expect(recent.calls, ['history movie 158945']);
+  });
+
+  testWidgets(
+      'beta117: finishing a movie with no backdrop still records history',
+      (tester) async {
+    await mount(tester);
+    final pending = saveNullArt(
+        posterPath: '/poster.jpg', backdropPath: null, releaseYear: 2012);
+    movies.contains.complete(false);
+    await tester.pump();
+    await pending;
+    expect(recent.calls, ['history movie 158945']);
+  });
+
+  testWidgets(
+      'beta117: finishing a movie with no art and no year still records history',
+      (tester) async {
+    await mount(tester);
+    final pending =
+        saveNullArt(posterPath: null, backdropPath: null, releaseYear: null);
+    movies.contains.complete(false);
+    await tester.pump();
+    await pending;
+    expect(recent.calls, ['history movie 158945']);
+  });
+
+  testWidgets(
+      'beta117: an in-progress movie with no art still saves its row',
+      (tester) async {
+    await mount(tester);
+    final pending = saveNullArt(
+        posterPath: null,
+        backdropPath: null,
+        releaseYear: null,
+        elapsed: 50);
+    movies.contains.complete(false);
+    await tester.pump();
+    await pending;
+    expect(recent.calls, ['add movie']);
+    expect(recent.movie?.posterPath, isNull);
+    expect(recent.movie?.backdropPath, isNull);
+    expect(recent.movie?.elapsed, 50);
+  });
+
+  testWidgets(
+      'beta117: finishing an episode with no poster still records history and up next',
+      (tester) async {
+    await mount(tester);
+    final pending = saveNullArt(movie: false, posterPath: null);
+    episodes.contains.complete(false);
+    await tester.pump();
+    await pending;
+    expect(recent.calls, ['up next 2', 'history series 1']);
+  });
+
+  testWidgets('beta117: finishing a movie with no id is skipped, not thrown',
+      (tester) async {
+    await mount(tester);
+    await saveNullArt(
+        movieId: null,
+        posterPath: '/poster.jpg',
+        backdropPath: '/backdrop.jpg',
+        releaseYear: 2012);
+    expect(recent.calls, isEmpty);
+  });
 }

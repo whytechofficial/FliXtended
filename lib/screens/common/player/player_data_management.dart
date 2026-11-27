@@ -46,20 +46,29 @@ class PlayerDataManagement {
     int remaining = duration - elapsed;
     String dt = DateTime.now().toString();
 
+    // The stream metadata's art and year are nullable: a title whose
+    // provider metadata lacks a poster or backdrop must still save, or it
+    // vanishes from Continue Watching entirely — no in-progress row and no
+    // finished card — while the null-tolerant wellness session still records
+    // it as completed (beta117: Thuppakki). Only the id keys the row, so
+    // only a missing id skips the save.
+    final movieId = movieMetadata.movieId;
+    if (movieId == null) return;
+
     RecentMovie rMov = RecentMovie(
         dateTime: dt,
         elapsed: elapsed,
-        id: movieMetadata.movieId!,
-        posterPath: movieMetadata.posterPath!,
-        releaseYear: movieMetadata.releaseYear!,
+        id: movieId,
+        posterPath: movieMetadata.posterPath,
+        releaseYear: movieMetadata.releaseYear,
         remaining: remaining,
         title: movieMetadata.movieName,
-        backdropPath: movieMetadata.backdropPath!,
+        backdropPath: movieMetadata.backdropPath,
         providerCode: providerCode);
 
     double percentage = (elapsed / duration) * 100;
     final isBookmarked =
-        await recentlyWatchedMoviesController.contain(rMov.id!);
+        await recentlyWatchedMoviesController.contain(movieId);
 
     // A save without a known provider must not blank the one already on
     // the row: keep the existing sticky rather than writing null over it.
@@ -71,13 +80,13 @@ class PlayerDataManagement {
     // If completion is > 85%, remove from recents (if exists) and don't add
     if (percentage > 85) {
       if (isBookmarked) {
-        await prv.deleteMovie(rMov.id!);
+        await prv.deleteMovie(movieId);
       }
       // Don't add to recents if already completed
       // The finish still leaves a trace: the title goes to Watch history.
       await prv.recordHistory(
         WatchHistoryEntry.movie(
-          contentId: rMov.id!,
+          contentId: movieId,
           title: rMov.title ?? '',
           watchedAt: DateTime.now(),
           posterPath: rMov.posterPath,
@@ -89,7 +98,7 @@ class PlayerDataManagement {
       if (!isBookmarked) {
         await prv.addMovie(rMov);
       } else {
-        await prv.updateMovie(rMov, rMov.id!);
+        await prv.updateMovie(rMov, movieId);
       }
     }
   }
@@ -123,24 +132,38 @@ class PlayerDataManagement {
       }
     }
 
+    // See the movie path: only the ids key the row, so only a missing one
+    // skips the save — a missing poster or series name must not lose the
+    // episode (beta117).
+    final episodeId = tvMetadata.episodeId;
+    final seriesId = tvMetadata.tvId;
+    final episodeNum = tvMetadata.episodeNumber;
+    final seasonNum = tvMetadata.seasonNumber;
+    if (episodeId == null ||
+        seriesId == null ||
+        episodeNum == null ||
+        seasonNum == null) {
+      return;
+    }
+
     RecentEpisode rEpisode = RecentEpisode(
         dateTime: dt,
         elapsed: elapsed,
-        id: tvMetadata.episodeId!,
-        posterPath: tvMetadata.posterPath!,
+        id: episodeId,
+        posterPath: tvMetadata.posterPath,
         backdropPath: backdropPath ?? tvMetadata.posterPath,
         remaining: remaining,
-        seriesName: tvMetadata.seriesName!,
-        episodeName: tvMetadata.episodeName!,
-        episodeNum: tvMetadata.episodeNumber!,
-        seasonNum: tvMetadata.seasonNumber!,
-        seriesId: tvMetadata.tvId!,
+        seriesName: tvMetadata.seriesName,
+        episodeName: tvMetadata.episodeName,
+        episodeNum: episodeNum,
+        seasonNum: seasonNum,
+        seriesId: seriesId,
         providerCode: providerCode);
 
     double percentage = (elapsed / duration) * 100;
     final next = percentage > 85 ? UpNext.after(tvMetadata) : null;
     final isBookmarked =
-        await recentlyWatchedEpisodeController.contain(rEpisode.id!);
+        await recentlyWatchedEpisodeController.contain(episodeId);
 
     // See the movie path: never blank an existing sticky with null.
     rEpisode.providerCode ??= prv.episodes
@@ -151,19 +174,18 @@ class PlayerDataManagement {
     // If completion is > 85%, remove from recents (if exists) and don't add
     if (percentage > 85) {
       if (isBookmarked) {
-        await prv.deleteEpisode(
-            rEpisode.id!, rEpisode.episodeNum!, rEpisode.seasonNum!);
+        await prv.deleteEpisode(episodeId, episodeNum, seasonNum);
       }
       // Keep the series in Continue Watching, one episode on; a series with
       // nothing more to watch leaves it.
       next == null
-          ? await prv.clearUpNext(rEpisode.seriesId!)
+          ? await prv.clearUpNext(seriesId)
           : await prv.recordUpNext(next);
       // Don't add to recents if already completed
       // The finish still leaves a trace: the episode goes to Watch history.
       await prv.recordHistory(
         WatchHistoryEntry.episode(
-          contentId: rEpisode.seriesId!,
+          contentId: seriesId,
           title: rEpisode.seriesName ?? '',
           episodeName: rEpisode.episodeName,
           seasonNumber: rEpisode.seasonNum,
@@ -179,7 +201,7 @@ class PlayerDataManagement {
         await prv.addEpisode(rEpisode);
       } else {
         await prv.updateEpisode(
-            rEpisode, rEpisode.id!, rEpisode.episodeNum!, rEpisode.seasonNum!);
+            rEpisode, episodeId, episodeNum, seasonNum);
       }
     }
   }
