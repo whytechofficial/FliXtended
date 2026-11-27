@@ -146,6 +146,54 @@ void main() {
           ['movie:3', 'series:7:S2:E6']);
     });
 
+    // Beta120 regression: WatchHistoryStore.load() used to return a
+    // fixed-length list, so record() threw "Unsupported operation:
+    // Cannot remove from a fixed-length list" on every finish after the
+    // first one ever recorded — the Kalki finish in the beta119 log threw
+    // three times identically, and the movie vanished with no card.
+    test('records a second entry after reload', () async {
+      final book = WatchHistoryBook(store: store);
+      await book.record(_movie(1, DateTime(2026, 11, 10)));
+      final reloaded = WatchHistoryBook(store: store);
+      await reloaded.record(_movie(2, DateTime(2026, 11, 11)));
+      expect(
+        reloaded.entries.map((entry) => entry.contentId),
+        [2, 1],
+      );
+      final persisted = WatchHistoryBook(store: store);
+      expect(
+        persisted.entries.map((entry) => entry.contentId),
+        [2, 1],
+      );
+    });
+
+    test('re-watching a title after reload replaces its entry', () async {
+      final book = WatchHistoryBook(store: store);
+      await book.record(_movie(1, DateTime(2026, 11, 10)));
+      await book.record(_movie(2, DateTime(2026, 11, 10)));
+      final reloaded = WatchHistoryBook(store: store);
+      await reloaded.record(_movie(1, DateTime(2026, 11, 11)));
+      expect(reloaded.entries.map((entry) => entry.contentId), [1, 2]);
+    });
+
+    test('removes an entry after reload', () async {
+      final book = WatchHistoryBook(store: store);
+      final entry = _movie(1, DateTime(2026, 11, 10));
+      await book.record(entry);
+      await book.record(_movie(2, DateTime(2026, 11, 10)));
+      final reloaded = WatchHistoryBook(store: store);
+      expect(await reloaded.remove(entry), isTrue);
+      expect(
+        reloaded.entries.map((known) => known.contentId),
+        [2],
+      );
+      final persisted = WatchHistoryBook(store: store);
+      expect(
+        persisted.entries.map((known) => known.contentId),
+        [2],
+      );
+    });
+
     test('corrupt stored json loads empty', () async {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(WatchHistoryStore.key, 'not json');

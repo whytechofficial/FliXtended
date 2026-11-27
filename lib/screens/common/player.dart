@@ -24,6 +24,7 @@ import '../../functions/player_subtitle_configuration.dart';
 import '../../functions/player_buffering_configuration.dart';
 import '../../functions/language_names.dart';
 import '../../functions/player_recent_checkpoint.dart';
+import '../../functions/player_monitor_log.dart';
 import '../../functions/subtitle_options.dart';
 import '/constants/app_constants.dart';
 import '/widgets/common_widgets.dart';
@@ -318,6 +319,9 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
   /// `_playbackCompletionHandled = false` sites below).
   DateTime? _lastRecentSaveAt;
   int? _lastRecentSavePositionMs;
+  /// Beta120 diagnostics: throttle for the playback-monitor state lines
+  /// and early-return reasons (see `PlaybackMonitorLog`).
+  final _monitorLog = PlaybackMonitorLog();
   DateTime? _analyticsPlayingStartedAt;
   DateTime? _analyticsBufferingStartedAt;
   int _analyticsWatchedMs = 0;
@@ -1088,6 +1092,24 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
         final value = _betterPlayerController.videoPlayerController!.value;
 
         final now = DateTime.now();
+        // Beta120 diagnostics: log what the Dart side sees, throttled to
+        // once per 5 s (or immediately when the playback state changes) —
+        // the beta118 log had zero [Player] lines across 144 s of real
+        // playback, so the monitor's view of the playback was invisible.
+        // The position is printed but not part of the change key: it
+        // advances every second and must not trigger a line on its own.
+        if (_monitorLog.shouldLogState(
+          now: now,
+          stateKey: 'true|${value.isPlaying}|${value.isBuffering}|'
+              '$_preRollActive|${duration?.inSeconds}',
+        )) {
+          debugPrint(
+            '[Player] monitor: initialized=true '
+            'playing=${value.isPlaying} buffering=${value.isBuffering} '
+            'position=${position.inSeconds}s '
+            'duration=${duration?.inSeconds}s preRoll=$_preRollActive',
+          );
+        }
         if (!_preRollActive &&
             value.isPlaying &&
             !value.isBuffering &&
@@ -1098,7 +1120,14 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
         }
 
         if (duration != null && duration.inMilliseconds > 0) {
-          if (_preRollActive) return;
+          if (_preRollActive) {
+            // Beta120 diagnostics: this exit used to return silently on
+            // every tick for the whole pre-roll.
+            if (_monitorLog.shouldLogExit('pre-roll')) {
+              debugPrint('[Player] monitor exit: pre-roll');
+            }
+            return;
+          }
 
           // Completion exclusively owns the post-play surface. Without this
           // guard the periodic monitor sees 100% progress and recreates the
@@ -1202,6 +1231,15 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
               _hideNextEpisodeOverlay();
             }
           }
+        }
+      } else {
+        // Beta120 diagnostics: the other silent exit of the monitor tick
+        // — the player is not initialized yet, or its controller is gone.
+        // It used to return without a word on every tick.
+        final reason =
+            !initialized ? 'not-initialized' : 'controller-null';
+        if (_monitorLog.shouldLogExit(reason)) {
+          debugPrint('[Player] monitor exit: $reason');
         }
       }
     });

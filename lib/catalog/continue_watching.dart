@@ -21,6 +21,13 @@ import 'watch_history.dart';
 /// first, one card per series — the newest finished episode. A series
 /// already here at its episode in progress or its next episode does not
 /// also show the finished one before it.
+///
+/// The in-progress section is capped at [limit]; finished titles get
+/// their own cap ([finishedLimit]) instead of sharing it. Sharing the cap
+/// starved them out: finished entries were appended after the in-progress
+/// ones and then cut by the same take, so with a full store they could
+/// never surface — the beta118 log showed history=1 -> finished=0 on
+/// 396 of 396 loads.
 List<MediaItem> continueWatchingItems({
   required List<RecentMovie> movies,
   required List<RecentEpisode> episodes,
@@ -28,6 +35,7 @@ List<MediaItem> continueWatchingItems({
   List<WatchHistoryEntry> history = const <WatchHistoryEntry>[],
   HomeFilter filter = HomeFilter.all,
   int limit = 16,
+  int finishedLimit = 8,
 }) {
   final entries = <(DateTime, int, MediaItem)>[];
   var order = 0;
@@ -70,14 +78,15 @@ List<MediaItem> continueWatchingItems({
     final byTime = b.$1.compareTo(a.$1);
     return byTime != 0 ? byTime : a.$2.compareTo(b.$2);
   });
-  final items = entries.map((entry) => entry.$3).toList();
+  final inProgress = entries.map((entry) => entry.$3).toList();
+  final finishedItems = <MediaItem>[];
   if (history.isNotEmpty) {
     final coveredMovies = <int>{
-      for (final item in items)
+      for (final item in inProgress)
         if (item.kind == MediaKind.movie) item.id,
     };
     final coveredSeries = <int>{
-      for (final item in items)
+      for (final item in inProgress)
         if (item.kind == MediaKind.series) item.id,
     };
     // Newest first, whatever order the list arrived in.
@@ -97,21 +106,60 @@ List<MediaItem> continueWatchingItems({
         }
         coveredSeries.add(entry.contentId);
       }
-      items.add(MediaItem.fromWatchHistory(entry));
+      finishedItems.add(MediaItem.fromWatchHistory(entry));
     }
   }
-  // Beta118 diagnostics: log what the rail received and what it produced,
-  // so a logcat shows whether a finished entry exists but is filtered out
-  // (covered title, limit) or never arrived in the history list.
-  final result = items.take(limit).toList(growable: false);
-  debugPrint(
-    '[ContinueWatching] rail load: movies=${movies.length} '
-    'episodes=${episodes.length} upNext=${upNext.length} '
-    'history=${history.length} filter=$filter '
-    '-> items=${result.length} '
-    'finished=${result.where((item) => item.finishedHistory != null).length}',
+  // Beta120: the limit applies to the in-progress entries only; finished
+  // entries get their own cap, so a full in-progress rail can no longer
+  // cut them off before they appear.
+  final result = [
+    ...inProgress.take(limit),
+    ...finishedItems.take(finishedLimit),
+  ].toList(growable: false);
+  _logRailLoad(
+    movies: movies.length,
+    episodes: episodes.length,
+    upNext: upNext.length,
+    history: history,
+    filter: filter,
+    inProgressCount: inProgress.length,
+    result: result,
   );
   return result;
+}
+
+/// Last rail-load signature logged. The line only prints when the counts
+/// change, so a rebuild loop doesn't spam the log — beta118 logged the
+/// same line ~2x/second (396 lines in ~200 s).
+String? _lastRailLoadSignature;
+
+/// Beta118 diagnostics, enriched in beta120: log what the rail received
+/// and what it produced, so a logcat shows whether a finished entry
+/// exists but is filtered out (covered title, limit) or never arrived in
+/// the history list. The history entries' ids (and kinds) and the
+/// pre-limit in-progress count are what decides covered-title vs limit
+/// for the actual entry.
+void _logRailLoad({
+  required int movies,
+  required int episodes,
+  required int upNext,
+  required List<WatchHistoryEntry> history,
+  required HomeFilter filter,
+  required int inProgressCount,
+  required List<MediaItem> result,
+}) {
+  final historyIds = history
+      .map((entry) => '${entry.kind.name}:${entry.contentId}')
+      .join(', ');
+  final finished =
+      result.where((item) => item.finishedHistory != null).length;
+  final signature = 'movies=$movies episodes=$episodes upNext=$upNext '
+      'history=${history.length} filter=$filter '
+      'inProgress=$inProgressCount historyIds=[$historyIds] '
+      '-> items=${result.length} finished=$finished';
+  if (signature == _lastRailLoadSignature) return;
+  _lastRailLoadSignature = signature;
+  debugPrint('[ContinueWatching] rail load: $signature');
 }
 
 /// When a recently watched row was last played: the local time the player

@@ -159,7 +159,11 @@ void main() {
     expect(series.map((item) => item.id), [7]);
   });
 
-  test('finished entries count against the limit', () {
+  // Beta120: the limit applies to the in-progress entries only; finished
+  // entries get their own cap, so a full in-progress rail can no longer
+  // starve them out (beta118 log: history=1 -> finished=0, 396/396).
+  test('the limit applies to in-progress only; finished get their own cap',
+      () {
     final items = continueWatchingItems(
       movies: [_movieRow(1, _now)],
       episodes: const [],
@@ -169,7 +173,51 @@ void main() {
       ],
       limit: 2,
     );
-    expect(items.map((item) => item.id), [1, 2]);
+    expect(items.map((item) => item.id), [1, 2, 3]);
+  });
+
+  test('finished entries survive a full in-progress rail', () {
+    final movies = [
+      for (var i = 0; i < 20; i++)
+        _movieRow(100 + i, _now.subtract(Duration(minutes: i))),
+    ];
+    final items = continueWatchingItems(
+      movies: movies,
+      episodes: const [],
+      history: [_finishedMovie(7, _now.subtract(const Duration(days: 1)))],
+    );
+    expect(items.length, 17);
+    expect(
+      items.take(16).every((item) => item.finishedHistory == null),
+      isTrue,
+    );
+    expect(items.last.id, 7);
+    expect(items.last.finishedHistory, isNotNull);
+  });
+
+  test('finished entries are capped separately from in-progress', () {
+    final items = continueWatchingItems(
+      movies: [_movieRow(1, _now)],
+      episodes: const [],
+      history: [
+        _finishedMovie(2, _now.subtract(const Duration(hours: 1))),
+        _finishedMovie(3, _now.subtract(const Duration(hours: 2))),
+        _finishedMovie(4, _now.subtract(const Duration(hours: 3))),
+      ],
+      limit: 2,
+      finishedLimit: 2,
+    );
+    expect(items.map((item) => item.id), [1, 2, 3]);
+  });
+
+  test('a finished title already in progress still shows once', () {
+    final items = continueWatchingItems(
+      movies: [_movieRow(1, _now)],
+      episodes: const [],
+      history: [_finishedMovie(1, _now.subtract(const Duration(hours: 1)))],
+    );
+    expect(items.map((item) => item.id), [1]);
+    expect(items.single.finishedHistory, isNull);
   });
 
   // Beta118: the rail logs what it received and produced, so a logcat
@@ -195,9 +243,47 @@ void main() {
       logs,
       contains(
         '[ContinueWatching] rail load: movies=1 episodes=0 upNext=0 '
-        'history=2 filter=HomeFilter.all -> items=3 finished=2',
+        'history=2 filter=HomeFilter.all inProgress=1 '
+        'historyIds=[movie:2, series:7] -> items=3 finished=2',
       ),
     );
+  });
+
+  // Beta120: the rail line only prints when the counts change, so a
+  // rebuild loop doesn't spam the log (beta118: ~2 lines/sec).
+  test('beta120: the rail log is throttled to count changes', () {
+    final logs = <String>[];
+    final previous = debugPrint;
+    debugPrint = (String? message, {int? wrapWidth}) {
+      if (message != null) logs.add(message);
+    };
+    try {
+      continueWatchingItems(
+        movies: [_movieRow(9, _now)],
+        episodes: const [],
+        history: [_finishedMovie(8, _now.subtract(const Duration(hours: 1)))],
+      );
+      continueWatchingItems(
+        movies: [_movieRow(9, _now)],
+        episodes: const [],
+        history: [_finishedMovie(8, _now.subtract(const Duration(hours: 1)))],
+      );
+      expect(
+        logs.where((line) => line.startsWith('[ContinueWatching]')),
+        hasLength(1),
+      );
+      continueWatchingItems(
+        movies: [_movieRow(9, _now), _movieRow(10, _now)],
+        episodes: const [],
+        history: [_finishedMovie(8, _now.subtract(const Duration(hours: 1)))],
+      );
+      expect(
+        logs.where((line) => line.startsWith('[ContinueWatching]')),
+        hasLength(2),
+      );
+    } finally {
+      debugPrint = previous;
+    }
   });
 
   test('removing a finished title forgets it, undo puts it back', () async {

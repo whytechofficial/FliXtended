@@ -143,7 +143,7 @@ class WatchHistoryStore {
       return decoded
           .map(WatchHistoryEntry.fromJson)
           .whereType<WatchHistoryEntry>()
-          .toList(growable: false);
+          .toList();
     } on FormatException {
       return <WatchHistoryEntry>[];
     }
