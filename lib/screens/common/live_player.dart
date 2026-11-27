@@ -657,9 +657,13 @@ class _LivePlayerState extends State<LivePlayer> {
     // Beta85 TS diagnostics: the native side logs the media source it
     // builds; this line records the Dart decision that feeds it, so the
     // next log proves the TS path was taken for raw-TS channels.
+    // Beta116 (Kaveri): also records whether a ClearKey was attached
+    // (presence only, never the value), so the next Kaveri diagnosis
+    // starts from the answer instead of the absence.
     debugPrint(
       'FliXtended live data source: mediaType=$mediaType '
       'format=${isDash ? 'dash' : isTs ? 'other (progressive TS)' : 'hls'} '
+      'clearKey=${clearKey == null ? 'none' : 'present'} '
       'channel=$_currentChannelName',
     );
     final keyParts = clearKey?.split(':');
