@@ -100,7 +100,18 @@ List<MediaItem> continueWatchingItems({
       items.add(MediaItem.fromWatchHistory(entry));
     }
   }
-  return items.take(limit).toList(growable: false);
+  // Beta118 diagnostics: log what the rail received and what it produced,
+  // so a logcat shows whether a finished entry exists but is filtered out
+  // (covered title, limit) or never arrived in the history list.
+  final result = items.take(limit).toList(growable: false);
+  debugPrint(
+    '[ContinueWatching] rail load: movies=${movies.length} '
+    'episodes=${episodes.length} upNext=${upNext.length} '
+    'history=${history.length} filter=$filter '
+    '-> items=${result.length} '
+    'finished=${result.where((item) => item.finishedHistory != null).length}',
+  );
+  return result;
 }
 
 /// When a recently watched row was last played: the local time the player

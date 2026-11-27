@@ -1897,8 +1897,17 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
   }
 
   Future<void> insertRecentMovieData() async {
-    if (!mounted) return;
-    if (_deferRecentInsertDuringPreRoll()) return;
+    // Beta118 diagnostics: these exits are silent in the background saver,
+    // so log them — otherwise a logcat cannot tell a skipped save from a
+    // save that never ran.
+    if (!mounted) {
+      debugPrint('[Player] Save movie skipped: player unmounted');
+      return;
+    }
+    if (_deferRecentInsertDuringPreRoll()) {
+      debugPrint('[Player] Save movie deferred: pre-roll active');
+      return;
+    }
     await _dataManagement.insertRecentMovieData(
       context: context,
       betterPlayerController: _betterPlayerController,
@@ -1909,8 +1918,14 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
   }
 
   Future<void> insertRecentEpisodeData() async {
-    if (!mounted) return;
-    if (_deferRecentInsertDuringPreRoll()) return;
+    if (!mounted) {
+      debugPrint('[Player] Save episode skipped: player unmounted');
+      return;
+    }
+    if (_deferRecentInsertDuringPreRoll()) {
+      debugPrint('[Player] Save episode deferred: pre-roll active');
+      return;
+    }
     await _dataManagement.insertRecentEpisodeData(
       context: context,
       betterPlayerController: _betterPlayerController,
@@ -2385,7 +2400,15 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
       );
       return;
     }
-    debugPrint('[Player] Playback completed via $source');
+    // Beta118 diagnostics: position/duration at completion, so a logcat
+    // shows whether the finish fired at the end or far from it. The save
+    // outcome follows as the '[Player] Save ...' lines from the insert
+    // functions (percentage, branch, id), or a 'Save ... skipped' line.
+    debugPrint(
+      '[Player] Playback completed via $source '
+      'position=${value?.position.inSeconds}s '
+      'duration=${value?.duration?.inSeconds}s',
+    );
     _playbackCompletionHandled = true;
     _feedbackSession.recordCompletion();
     _stopAnalyticsWatchClock();

@@ -172,6 +172,34 @@ void main() {
     expect(items.map((item) => item.id), [1, 2]);
   });
 
+  // Beta118: the rail logs what it received and produced, so a logcat
+  // shows whether a finished entry exists but is filtered out or never
+  // arrived in the history list.
+  test('beta118: the rail logs its inputs and its finished count', () {
+    final logs = <String>[];
+    final previous = debugPrint;
+    debugPrint = (String? message, {int? wrapWidth}) {
+      if (message != null) logs.add(message);
+    };
+    addTearDown(() => debugPrint = previous);
+    final items = continueWatchingItems(
+      movies: [_movieRow(1, _now)],
+      episodes: const [],
+      history: [
+        _finishedMovie(2, _now.subtract(const Duration(hours: 2))),
+        _finishedEpisode(7, 2, 6, _now.subtract(const Duration(hours: 1))),
+      ],
+    );
+    expect(items.map((item) => item.id), [1, 7, 2]);
+    expect(
+      logs,
+      contains(
+        '[ContinueWatching] rail load: movies=1 episodes=0 upNext=0 '
+        'history=2 filter=HomeFilter.all -> items=3 finished=2',
+      ),
+    );
+  });
+
   test('removing a finished title forgets it, undo puts it back', () async {
     final recent = _FakeRecent(
       history: [_finishedMovie(1, _now)],

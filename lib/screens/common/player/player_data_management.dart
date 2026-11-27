@@ -34,9 +34,26 @@ class PlayerDataManagement {
     // already on the row, because the cloud map omits a null provider.
     String? providerCode,
   }) async {
-    if (!context.mounted || duration <= 0) return;
+    // Beta118 diagnostics: every exit of this save logs, so an on-device
+    // logcat can tell "save ran" from "save silently skipped". A save that
+    // ran and succeeded is otherwise indistinguishable from one that
+    // early-returned, because the background saver only logs failures.
+    if (!context.mounted) {
+      debugPrint('[Player] Save movie skipped: context unmounted');
+      return;
+    }
+    if (duration <= 0) {
+      debugPrint('[Player] Save movie skipped: duration=$duration');
+      return;
+    }
     final video = betterPlayerController.videoPlayerController?.value;
-    if (video == null || !video.initialized) return;
+    if (video == null || !video.initialized) {
+      debugPrint(
+        '[Player] Save movie skipped: '
+        'video ${video == null ? 'null' : 'uninitialised'}',
+      );
+      return;
+    }
 
     // Capture everything before yielding: exiting can unmount the route and
     // dispose the player while the database is still working.
@@ -53,7 +70,10 @@ class PlayerDataManagement {
     // it as completed (beta117: Thuppakki). Only the id keys the row, so
     // only a missing id skips the save.
     final movieId = movieMetadata.movieId;
-    if (movieId == null) return;
+    if (movieId == null) {
+      debugPrint('[Player] Save movie skipped: movieId null');
+      return;
+    }
 
     RecentMovie rMov = RecentMovie(
         dateTime: dt,
@@ -93,6 +113,10 @@ class PlayerDataManagement {
           backdropPath: rMov.backdropPath,
         ),
       );
+      debugPrint(
+        '[Player] Save movie id=$movieId: '
+        '${percentage.toStringAsFixed(1)}% >85% -> history recorded',
+      );
     } else {
       // If completion <= 85%, add or update
       if (!isBookmarked) {
@@ -100,6 +124,11 @@ class PlayerDataManagement {
       } else {
         await prv.updateMovie(rMov, movieId);
       }
+      debugPrint(
+        '[Player] Save movie id=$movieId: '
+        '${percentage.toStringAsFixed(1)}% <=85% -> recents '
+        '${isBookmarked ? 'updated' : 'added'}',
+      );
     }
   }
 
@@ -111,9 +140,23 @@ class PlayerDataManagement {
     // See [insertRecentMovieData]: the provider actually playing.
     String? providerCode,
   }) async {
-    if (!context.mounted || duration <= 0) return;
+    // Beta118 diagnostics: see the movie path — every exit logs.
+    if (!context.mounted) {
+      debugPrint('[Player] Save episode skipped: context unmounted');
+      return;
+    }
+    if (duration <= 0) {
+      debugPrint('[Player] Save episode skipped: duration=$duration');
+      return;
+    }
     final video = betterPlayerController.videoPlayerController?.value;
-    if (video == null || !video.initialized) return;
+    if (video == null || !video.initialized) {
+      debugPrint(
+        '[Player] Save episode skipped: '
+        'video ${video == null ? 'null' : 'uninitialised'}',
+      );
+      return;
+    }
 
     final prv = context.read<RecentProvider>();
     final elapsed = video.position.inSeconds;
@@ -143,6 +186,11 @@ class PlayerDataManagement {
         seriesId == null ||
         episodeNum == null ||
         seasonNum == null) {
+      debugPrint(
+        '[Player] Save episode skipped: missing id '
+        '(episodeId=$episodeId seriesId=$seriesId '
+        'episodeNum=$episodeNum seasonNum=$seasonNum)',
+      );
       return;
     }
 
@@ -195,6 +243,11 @@ class PlayerDataManagement {
           backdropPath: rEpisode.backdropPath,
         ),
       );
+      debugPrint(
+        '[Player] Save episode id=$episodeId S$seasonNum E$episodeNum: '
+        '${percentage.toStringAsFixed(1)}% >85% -> history recorded, '
+        'upNext=${next == null ? 'cleared' : 'episode ${next.episode}'}',
+      );
     } else {
       // If completion <= 85%, add or update
       if (!isBookmarked) {
@@ -203,6 +256,11 @@ class PlayerDataManagement {
         await prv.updateEpisode(
             rEpisode, episodeId, episodeNum, seasonNum);
       }
+      debugPrint(
+        '[Player] Save episode id=$episodeId S$seasonNum E$episodeNum: '
+        '${percentage.toStringAsFixed(1)}% <=85% -> recents '
+        '${isBookmarked ? 'updated' : 'added'}',
+      );
     }
   }
 

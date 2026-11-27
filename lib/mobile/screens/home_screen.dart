@@ -208,7 +208,12 @@ class _HomeScreenState extends State<HomeScreen>
 
   List<MediaItem> _continueWatching(BuildContext context) {
     final recent = context.watch<RecentProvider?>();
-    if (recent == null) return const <MediaItem>[];
+    if (recent == null) {
+      // Beta118 diagnostics: the rail loads empty when there is no
+      // provider yet — log it so it is not mistaken for an empty store.
+      debugPrint('[ContinueWatching] rail load: no RecentProvider (empty)');
+      return const <MediaItem>[];
+    }
     return continueWatchingItems(
       movies: recent.movies,
       episodes: recent.episodes,

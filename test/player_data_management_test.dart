@@ -461,4 +461,149 @@ void main() {
         releaseYear: 2012);
     expect(recent.calls, isEmpty);
   });
+
+  // Beta118: every exit of the save logs, so an on-device logcat can tell
+  // "save ran" from "save silently skipped". These tests assert the lines
+  // themselves; behaviour is unchanged (the `calls` expectations stay).
+  testWidgets('beta118: finishing a movie logs percentage, branch and id',
+      (tester) async {
+    await mount(tester);
+    await withCapturedLogs((logs) async {
+      video.value =
+          video.value.copyWith(position: const Duration(seconds: 90));
+      final pending = save(true);
+      movies.contains.complete(false);
+      await tester.pump();
+      await pending;
+      expect(recent.calls, ['history movie 1']);
+      expect(
+        logs,
+        contains('[Player] Save movie id=1: 90.0% >85% -> history recorded'),
+      );
+    });
+  });
+
+  testWidgets('beta118: an in-progress movie save logs the recents branch',
+      (tester) async {
+    await mount(tester);
+    await withCapturedLogs((logs) async {
+      final pending = save(true);
+      movies.contains.complete(false);
+      await tester.pump();
+      await pending;
+      expect(recent.calls, ['add movie']);
+      expect(
+        logs,
+        contains('[Player] Save movie id=1: 50.0% <=85% -> recents added'),
+      );
+    });
+  });
+
+  testWidgets('beta118: finishing an episode logs the branch and up next',
+      (tester) async {
+    await mount(tester);
+    await withCapturedLogs((logs) async {
+      video.value =
+          video.value.copyWith(position: const Duration(seconds: 90));
+      final pending = save(false);
+      episodes.contains.complete(false);
+      await tester.pump();
+      await pending;
+      expect(recent.calls, ['up next 2', 'history series 1']);
+      expect(
+        logs,
+        contains(
+          '[Player] Save episode id=11 S1 E1: 90.0% >85% -> history recorded, '
+          'upNext=episode 2',
+        ),
+      );
+    });
+  });
+
+  testWidgets('beta118: a movie save with no id logs the skip reason',
+      (tester) async {
+    await mount(tester);
+    await withCapturedLogs((logs) async {
+      await saveNullArt(
+          movieId: null,
+          posterPath: '/poster.jpg',
+          backdropPath: '/backdrop.jpg',
+          releaseYear: 2012);
+      expect(recent.calls, isEmpty);
+      expect(logs, contains('[Player] Save movie skipped: movieId null'));
+    });
+  });
+
+  testWidgets('beta118: a movie save with zero duration logs the skip reason',
+      (tester) async {
+    await mount(tester);
+    await withCapturedLogs((logs) async {
+      await save(true, duration: 0);
+      expect(recent.calls, isEmpty);
+      expect(logs, contains('[Player] Save movie skipped: duration=0'));
+    });
+  });
+
+  testWidgets('beta118: an unmounted movie save logs the skip reason',
+      (tester) async {
+    await mount(tester);
+    await withCapturedLogs((logs) async {
+      await tester.pumpWidget(const SizedBox());
+      expect(context.mounted, isFalse);
+      await save(true);
+      expect(recent.calls, isEmpty);
+      expect(
+          logs, contains('[Player] Save movie skipped: context unmounted'));
+    });
+  });
+
+  testWidgets('beta118: an episode save with a missing id logs the skip',
+      (tester) async {
+    await mount(tester);
+    await withCapturedLogs((logs) async {
+      await data.insertRecentEpisodeData(
+        context: context,
+        betterPlayerController: player,
+        duration: 100,
+        tvMetadata: TVStreamMetadata(
+          tvId: 1,
+          episodeId: 11,
+          seriesName: 'Series',
+          episodeName: 'Pilot',
+          episodeNumber: null,
+          seasonNumber: 1,
+          posterPath: '/poster.jpg',
+          elapsed: 0,
+          airDate: '2020-01-01',
+        ),
+      );
+      expect(recent.calls, isEmpty);
+      expect(
+        logs,
+        contains(
+          '[Player] Save episode skipped: missing id '
+          '(episodeId=11 seriesId=1 episodeNum=null seasonNum=1)',
+        ),
+      );
+    });
+  });
+}
+
+/// Beta118: run [body] with debugPrint captured into [logs], restoring the
+/// previous handler before the test body returns — the framework verifies
+/// foundation debug variables are unset at the end of the body, so a
+/// tearDown restore would be too late.
+Future<void> withCapturedLogs(
+  Future<void> Function(List<String> logs) body,
+) async {
+  final logs = <String>[];
+  final previous = debugPrint;
+  debugPrint = (String? message, {int? wrapWidth}) {
+    if (message != null) logs.add(message);
+  };
+  try {
+    await body(logs);
+  } finally {
+    debugPrint = previous;
+  }
 }
