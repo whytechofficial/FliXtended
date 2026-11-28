@@ -15,9 +15,6 @@ final _catalog = <VideoProvider>[
   VideoProvider.directMxPlayer,
   VideoProvider.directYoutube,
   VideoProvider.directDramacool,
-  VideoProvider.directFlixHq,
-  VideoProvider.directMoviesDrive,
-  VideoProvider.directHdHub4u,
   VideoProvider.directNetMirror,
   VideoProvider.directVixSrc,
   _scraper('movy', 'Zeila'),
@@ -98,7 +95,7 @@ void main() {
 
   group('applyCategoryOrder', () {
     test('an Indian title tries Karamara, Hampi, Nalanda, Dholavira, '
-        'Travancore, Ujjain, Thanjavur first', () {
+        'Travancore first', () {
       final ordered = applyCategoryOrder(
         _catalog,
         countries: ['India'],
@@ -106,23 +103,20 @@ void main() {
         languages: ['Hindi'],
       );
       expect(
-        _codes(ordered).take(7),
+        _codes(ordered).take(5),
         [
           'scraper:aethoflix',
           'direct:castle',
           'direct:netmirror',
           'direct:mxplayer',
           'direct:youtube',
-          'direct:moviesdrive',
-          'direct:hdhub4u',
         ],
       );
       // Everything else follows in its existing relative order.
       expect(
-        _codes(ordered).skip(7),
+        _codes(ordered).skip(5),
         [
           'direct:dramacool',
-          'direct:flixhq',
           'direct:vixsrc',
           'scraper:movy',
           'scraper:animekai',
@@ -198,8 +192,6 @@ void main() {
         VideoProvider.directNetMirror,
         VideoProvider.directMxPlayer,
         VideoProvider.directYoutube,
-        VideoProvider.directMoviesDrive,
-        VideoProvider.directHdHub4u,
         VideoProvider.directVixSrc,
       ];
       final ordered = applyCategoryOrder(
@@ -209,19 +201,17 @@ void main() {
         languages: ['Hindi'],
       );
       expect(
-        _codes(ordered).take(7),
+        _codes(ordered).take(5),
         [
           'scraper:aethoflix',
           'direct:castle',
           'direct:netmirror',
           'direct:mxplayer',
           'direct:youtube',
-          'direct:moviesdrive',
-          'direct:hdhub4u',
         ],
       );
       expect(
-        _codes(ordered).skip(7).take(3),
+        _codes(ordered).skip(5).take(3),
         ['scraper:movy', 'scraper:cinejoy', 'scraper:vidup'],
       );
     });

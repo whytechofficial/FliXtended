@@ -19,12 +19,6 @@ List<VideoProvider> _providersFor(List<String> codes) => codes.map((code) {
           return VideoProvider.directYoutube;
         case 'direct:dramacool':
           return VideoProvider.directDramacool;
-        case 'direct:flixhq':
-          return VideoProvider.directFlixHq;
-        case 'direct:moviesdrive':
-          return VideoProvider.directMoviesDrive;
-        case 'direct:hdhub4u':
-          return VideoProvider.directHdHub4u;
         case 'direct:vixsrc':
           return VideoProvider.directVixSrc;
         default:

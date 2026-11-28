@@ -96,9 +96,6 @@ class _TvProviderOrderContentState extends State<TvProviderOrderContent> {
           VideoProvider.directMxPlayer,
           VideoProvider.directYoutube,
           VideoProvider.directDramacool,
-          VideoProvider.directFlixHq,
-          VideoProvider.directMoviesDrive,
-          VideoProvider.directHdHub4u,
         ]);
       }
       _discoveryFailed = discovered == null;

@@ -57,8 +57,7 @@
 
 - **Dynamic Provider System**: Integrated with the FlixQuest Scraper API v2 backend for scraping high-quality streams.
 - **Live Provider Health Status**: Real-time provider uptime monitoring (`/providers/status`) with in-app status indicators.
-- **Direct providers, built in**: Hampi (Castle), Nalanda (NetMirror), Dholavira (MxPlayer), Travancore (YouTube — old films from official channels first, up to 720p), Madurai (Dramacool — Asian drama), Dwaraka (FlixHQ), Ujjain (MoviesDrive) and Thanjavur (HDHub4u) for Indian films, plus VixSrc Direct. They keep working even if the scraper backend goes down.
-- **Honest note**: some of the newest sources are shaky on some networks — Dwaraka and Thanjavur often find nothing on Jio.
+- **Direct providers, built in**: Hampi (Castle), Nalanda (NetMirror), Dholavira (MxPlayer), Travancore (YouTube — old films from official channels first, up to 720p) and Madurai (Dramacool — Asian drama), plus VixSrc Direct. They keep working even if the scraper backend goes down.
 - **Custom Provider Prioritization**: Reorder and prioritize your preferred streaming providers in Settings.
 - **Stream Formats**: Full support for HLS (.m3u8), DASH (.mpd), and direct MP4 streams with custom header support.
 

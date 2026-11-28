@@ -80,8 +80,8 @@ class _ServerStatusScreenState extends State<ServerStatusScreen> {
     }
   }
 
-  /// Pings the eight direct providers (Hampi, Nalanda, Dholavira,
-  /// Travancore, Madurai, Dwaraka, Ujjain, Thanjavur) and returns a
+  /// Pings the five direct providers (Hampi, Nalanda, Dholavira,
+  /// Travancore, Madurai) and returns a
   /// health result for each. Any HTTP response (even 4xx) means the
   /// server is up; only connection failures, timeouts, or 5xx =
   /// offline.
@@ -92,9 +92,6 @@ class _ServerStatusScreenState extends State<ServerStatusScreen> {
       MapEntry('direct:mxplayer', 'https://api.mxplayer.in'),
       MapEntry('direct:youtube', 'https://www.youtube.com'),
       MapEntry('direct:dramacool', 'https://asianc.id'),
-      MapEntry('direct:flixhq', 'https://flixhq.to'),
-      MapEntry('direct:moviesdrive', 'https://new5.moviesdrive.cyou'),
-      MapEntry('direct:hdhub4u', 'https://new17.hdhub4u.cl'),
     ];
     const names = <String, String>{
       'direct:castle': 'Hampi',
@@ -102,9 +99,6 @@ class _ServerStatusScreenState extends State<ServerStatusScreen> {
       'direct:mxplayer': 'Dholavira',
       'direct:youtube': 'Travancore',
       'direct:dramacool': 'Madurai',
-      'direct:flixhq': 'Dwaraka',
-      'direct:moviesdrive': 'Ujjain',
-      'direct:hdhub4u': 'Thanjavur',
     };
     final results = await Future.wait(
       checks.map((check) async {

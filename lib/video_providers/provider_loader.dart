@@ -5,9 +5,6 @@ import 'package:http/http.dart' as http;
 import 'common.dart';
 import 'castle.dart';
 import 'dramacool.dart';
-import 'flixhq.dart';
-import 'hdhub4u.dart';
-import 'moviesdrive.dart';
 import 'names.dart';
 import 'netmirror.dart';
 import 'mxplayer.dart';
@@ -203,30 +200,6 @@ abstract final class ProviderLoader {
           runtimeMinutes: runtimeMinutes,
           client: client,
         );
-      case VideoProviderType.directFlixHq:
-        return FlixHQ.loadMovie(
-          tmdbId: movieId,
-          title: title,
-          releaseYear: releaseYear,
-          runtimeMinutes: runtimeMinutes,
-          client: client,
-        );
-      case VideoProviderType.directMoviesDrive:
-        return MoviesDrive.loadMovie(
-          tmdbId: movieId,
-          title: title,
-          releaseYear: releaseYear,
-          runtimeMinutes: runtimeMinutes,
-          client: client,
-        );
-      case VideoProviderType.directHdHub4u:
-        return HDHub4u.loadMovie(
-          tmdbId: movieId,
-          title: title,
-          releaseYear: releaseYear,
-          runtimeMinutes: runtimeMinutes,
-          client: client,
-        );
       case VideoProviderType.scraperApi:
         final providerId = provider.apiId;
         if (providerId == null || providerId.isEmpty) {
@@ -287,27 +260,6 @@ abstract final class ProviderLoader {
         );
       case VideoProviderType.directDramacool:
         return Dramacool.loadEpisode(
-          tvId: tvId,
-          seasonNumber: seasonNumber,
-          episodeNumber: episodeNumber,
-          title: title,
-        );
-      case VideoProviderType.directFlixHq:
-        return FlixHQ.loadEpisode(
-          tvId: tvId,
-          seasonNumber: seasonNumber,
-          episodeNumber: episodeNumber,
-          title: title,
-        );
-      case VideoProviderType.directMoviesDrive:
-        return MoviesDrive.loadEpisode(
-          tvId: tvId,
-          seasonNumber: seasonNumber,
-          episodeNumber: episodeNumber,
-          title: title,
-        );
-      case VideoProviderType.directHdHub4u:
-        return HDHub4u.loadEpisode(
           tvId: tvId,
           seasonNumber: seasonNumber,
           episodeNumber: episodeNumber,

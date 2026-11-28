@@ -83,10 +83,7 @@ void main() {
       'Nalanda',
       'Dholavira',
       'Travancore',
-      'Madurai',
-      'Dwaraka',
-      'Ujjain',
-      'Thanjavur'
+      'Madurai'
     ]);
     expect(FocusManager.instance.primaryFocus?.debugLabel,
         'Provider order: Second source');
@@ -103,10 +100,7 @@ void main() {
       'Nalanda',
       'Dholavira',
       'Travancore',
-      'Madurai',
-      'Dwaraka',
-      'Ujjain',
-      'Thanjavur'
+      'Madurai'
     ]);
     expect(settings.streamProviderOrder, [
       'direct:vixsrc',
@@ -116,10 +110,7 @@ void main() {
       'direct:netmirror',
       'direct:mxplayer',
       'direct:youtube',
-      'direct:dramacool',
-      'direct:flixhq',
-      'direct:moviesdrive',
-      'direct:hdhub4u'
+      'direct:dramacool'
     ]);
     expect(
         sharedPrefsSingleton
@@ -143,16 +134,10 @@ void main() {
       'direct:netmirror',
       'direct:mxplayer',
       'direct:youtube',
-      'direct:dramacool',
-      'direct:flixhq',
-      'direct:moviesdrive',
-      'direct:hdhub4u'
+      'direct:dramacool'
     ]);
-    // Ten downs from the first row land on the last row (Thanjavur),
+    // Seven downs from the first row land on the last row (Madurai),
     // whose move dialog has no 'Move later'.
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
@@ -199,10 +184,7 @@ void main() {
       'Nalanda',
       'Dholavira',
       'Travancore',
-      'Madurai',
-      'Dwaraka',
-      'Ujjain',
-      'Thanjavur'
+      'Madurai'
     ]);
     expect(
         find.text('Could not refresh sources. Your saved order is unchanged.'),
@@ -227,10 +209,7 @@ void main() {
       'Nalanda',
       'Dholavira',
       'Travancore',
-      'Madurai',
-      'Dwaraka',
-      'Ujjain',
-      'Thanjavur'
+      'Madurai'
     ]);
     expect(
         sharedPrefsSingleton
@@ -257,7 +236,7 @@ void main() {
     expect(bounds.bottom, lessThan(512));
     await _select(tester);
     expect(
-        find.text('Priority 16 of 25. Sources are tried from top to bottom.'),
+        find.text('Priority 16 of 22. Sources are tried from top to bottom.'),
         findsOneWidget);
     expect(tester.takeException(), isNull);
   });

@@ -1,5 +1,78 @@
 # FliXtended Changelog
 
+## v4.4.2 (2026-12-01)
+
+The big catch-up — beta92 to beta126: the Material 3 redesign, live sports, new sources for old films, the Christmas hat, and a cleanup of the sources that didn't work.
+
+### 🎄 Christmas
+
+- The F logo on the Home screen wears a Santa hat while the Christmas theme is live (Dec 1–27). The launcher icon is untouched — the hat is in-app only, and it comes off by itself after Dec 27.
+
+### 🎬 New ways to find films
+
+- Travancore is here — old films from YouTube, inside the app. The old Malayalam films that were missing, like Kireedam, now play from official channels first. Full films from other channels count too if they pass the checks; clips, trailers and narrated story videos are kept out — a video has to be close to the film's length to count.
+- Travancore plays first try now — Kireedam confirmed on the phone.
+- Madurai joined for Asian dramas.
+- Dwaraka, Ujjain and Thanjavur were tried in the betas and are gone in the final — they didn't work on Jio and aren't needed. Travancore and Madurai are the new sources that stay.
+
+### 📡 Live TV
+
+- Kaveri is a fourth live TV source — live sports. An Events screen shows today's matches, plus 99 sports channels.
+- Kaveri actually plays now: the fix for its encryption means 17 of 28 channels played in testing, and a live ISL match streamed cleanly. Some channels still fail — dead links on their side, or ones that never finish loading.
+- Work on making live channels start faster ran through beta99–104, but they still don't start any faster in testing — that one's still open.
+- Sony Pal still can't play — its format needs a decoder this phone doesn't have.
+
+### 🎨 Material 3 redesign
+
+- The whole app moved to Material 3: flat solid surfaces first, with glass kept only where it was circled — the hero Play button and the details chips — and the player keeps its own look.
+- One gold everywhere now: the deep title gold (#D89838), solid, in both themes — so gold looks gold every day, on every screen.
+- The bottom bar is rebuilt on the MidoriSU model: the selected tab is a solid gold capsule holding icon + label, the rest are bare icons. The capsule no longer gets cut off at the ends, the bar itself is solid (nothing shows through it), and tab switches use the Material 3 Expressive spring — the pill stretches toward the new tab and settles with a bounce.
+- Tab switches slide now, and the splash F stays gold always.
+- Headers are transparent floating bands everywhere: a glass circle on the left, a centre title pill, an action circle on the right. The Home header is rebuilt on that model — F logo in a circle, FLIXTENDED pill, downloads circle.
+- The player lost its blur completely, and the slab behind the controls is gone. Fullscreen controls sit in one long pill bar again, and the portrait player chips are visible pills.
+- Discover and New & Hot headers settled: only the Discover heading pill floats while the rail scrolls away, the heading pill shrinks when you pick a filter (with Clear All on the right), and New & Hot titles are visible again in light mode. Selected segments no longer go dark in light mode.
+- The login screen's wordmark is gold, the logo lost its white tile, and Sign out is a bright red solid button when glass is off.
+- Viewing Insights tabs follow the bottom-nav model.
+
+### 🪟 Glass, settled
+
+- The glare saga is over: after four rounds of moving the light around, every painted highlight is gone. Glass now comes only from the translucent fill, the blur of what's behind it, a faint hairline and a soft shadow — the Instagram and Telegram model.
+- Blur lives on pills only, and it's light — the player never blurs, and nothing blurs over moving video.
+- Pills got their frosted blur back, on by default; turning Glassmorphism off gives you flat Material 3. Selected pills get the frosted treatment too.
+- The blur was lightened once more after it felt heavy on the home screen.
+
+### 📺 Continue Watching, finished properly
+
+- Finishing a title used to break after the first one — only the first finished title ever stuck. That's fixed at the root: finished titles record properly now.
+- A title with missing artwork used to vanish from your history instead of recording. It records now.
+- There's a separate Watched row under Continue Watching, on Home and in My Flix, so finished titles have their own place.
+
+### ⬇️ Downloads
+
+- Downloads keep going in the background and resume themselves after a network drop. "Save a copy" is faster for single-file downloads, and if a download is waiting on the network it says so instead of looking stuck.
+
+### 📱 Tablets
+
+- On tablets in landscape, the watch page is two-pane now: video on the left, episodes and details beside it — no more forced fullscreen when you rotate.
+
+### ❄️ Seasonal
+
+- Snow falls with wind and depth now — near flakes drift more than far ones — and snow caps sit on the nav pill, the hero buttons and a few other surfaces while Christmas is live.
+
+### 🔒 Privacy
+
+- Anonymous usage statistics: the app counts how many people use it and which screens they open — nothing else. No watch history, no searches, no titles. You can turn it all off in Settings → Privacy.
+
+### 🐛 Fixed
+
+- A rare crash on the splash screen is fixed.
+- The home screen no longer waits on a network check before showing your content — it loads straight away.
+- The Live TV header is fixed: the back arrow sits centred in its circle, and the refresh button has room to breathe.
+- Player controls no longer stick white after a tap — they stay glass, and the tap works the first time.
+- The Watchlist button on the hero is readable again in light mode with glass off.
+- The dark strip at the top of the screen in light mode is gone.
+- If a channel has picture trouble, the app now says "Channel unavailable" instead of sitting on a black screen with sound.
+
 ## v4.4.2-beta+125 (2026-11-28)
 
 The big catch-up — beta92 to beta125: the Material 3 redesign, live sports, new sources for old films, and the Christmas hat.

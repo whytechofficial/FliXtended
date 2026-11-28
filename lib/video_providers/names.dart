@@ -5,9 +5,6 @@ enum VideoProviderType {
   directMxPlayer,
   directYoutube,
   directDramacool,
-  directFlixHq,
-  directMoviesDrive,
-  directHdHub4u,
   scraperApi,
 }
 
@@ -104,33 +101,6 @@ class VideoProvider {
     apiId: 'dramacool',
   );
 
-  static const directFlixHq = VideoProvider(
-    fullName: 'Dwaraka',
-    alias: 'Dwaraka',
-    codeName: 'direct:flixhq',
-    content: 'Movies and TV | UpCloud/VidCloud | Subtitles',
-    type: VideoProviderType.directFlixHq,
-    apiId: 'flixhq',
-  );
-
-  static const directMoviesDrive = VideoProvider(
-    fullName: 'Ujjain',
-    alias: 'Ujjain',
-    codeName: 'direct:moviesdrive',
-    content: 'Movies and TV | Indian DDL | Multi-quality',
-    type: VideoProviderType.directMoviesDrive,
-    apiId: 'moviesdrive',
-  );
-
-  static const directHdHub4u = VideoProvider(
-    fullName: 'Thanjavur',
-    alias: 'Thanjavur',
-    codeName: 'direct:hdhub4u',
-    content: 'Movies and TV | Indian DDL | Multi-quality',
-    type: VideoProviderType.directHdHub4u,
-    apiId: 'hdhub4u',
-  );
-
   /// Default provider priority for fresh installs: scraper sources first
   /// (Zeila, Abyssinia, Gura, Karamara), then the direct providers
   /// (Hampi, Nalanda, Dholavira), then the rest of the scraper catalog.
@@ -144,9 +114,6 @@ class VideoProvider {
     'direct:mxplayer', // Dholavira
     'direct:youtube', // Travancore
     'direct:dramacool', // Madurai
-    'direct:flixhq', // Dwaraka
-    'direct:moviesdrive', // Ujjain
-    'direct:hdhub4u', // Thanjavur
     'scraper:reelix', // Entoto
     'scraper:animekai', // Lalibela
     'scraper:animeyy', // Magdala

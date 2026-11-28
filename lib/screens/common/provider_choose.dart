@@ -58,9 +58,6 @@ class _ProviderChooseScreenState extends State<ProviderChooseScreen> {
     available.add(VideoProvider.directMxPlayer);
     available.add(VideoProvider.directYoutube);
     available.add(VideoProvider.directDramacool);
-    available.add(VideoProvider.directFlixHq);
-    available.add(VideoProvider.directMoviesDrive);
-    available.add(VideoProvider.directHdHub4u);
 
     if (!mounted) return;
     setState(() {
