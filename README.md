@@ -7,21 +7,21 @@
 <p align="center">
   <strong>A modern, open-source streaming application for Movies, TV Shows, and Live TV built with Flutter.</strong><br>
   Optimized for <strong>Android Mobile, Tablets</strong>, and <strong>Android TV (10-Foot UI)</strong>.<br>
-  A fork of <a href="https://github.com/BeamlakAschalew/flixquest">FlixQuest</a> with its own identity — lavender and gold,
-  regional language rows, and its own domain links.
+  A fork of <a href="https://github.com/BeamlakAschalew/flixquest">FlixQuest</a> with its own identity — charcoal and gold,
+  Material 3, regional language rows, and its own domain links.
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter&logoColor=white" alt="Flutter">
   <img src="https://img.shields.io/badge/Dart-3.x-0175C2?logo=dart&logoColor=white" alt="Dart">
   <img src="https://img.shields.io/badge/Platform-Android%20%7C%20Android%20TV-3DDC84?logo=android&logoColor=white" alt="Platform">
-  <img src="https://img.shields.io/badge/Version-4.4.0-blue" alt="Version">
+  <img src="https://img.shields.io/badge/Version-4.4.2-blue" alt="Version">
   <img src="https://img.shields.io/badge/License-GPL--3.0-green" alt="License">
 </p>
 
 <p align="center">
-  📥 <strong>Latest release: v4.4.0</strong> —
-  <a href="https://github.com/whytechofficial/FliXtended/releases/tag/v4.4.0">Download the APK</a> ·
+  📥 <strong>Latest release: v4.4.2</strong> —
+  <a href="https://github.com/whytechofficial/FliXtended/releases/tag/v4.4.2">Download the APK</a> ·
   <a href="https://flixtended.pages.dev">Website</a> ·
   <a href="https://t.me/FliXtended">Telegram</a>
 </p>
@@ -44,10 +44,11 @@
 - **TV Home Shell & Rail**: TV navigation rail, catalog screens, and hero banners designed specifically for large screens.
 - **TV Search & History**: Remote-friendly search interface with recent search query history.
 - **Automatic Presentation Detection**: Automatically detects TV devices and adapts the interface between mobile touch and TV 10-foot layout.
+- **QR sign-in with your phone**: the TV shows a QR code and an 8-character code — sign in from the phone app (Account › Sign in a TV) and the TV signs in as your account. Codes last 10 minutes and work once.
 
 ### 📡 Free Live TV & Sports Streaming
 
-- **Live TV Integration**: Integrated DaddyLive service providing 24/7 TV channels and scheduled live sports events.
+- **Four live sources**: Awash (DaddyLive) and Abay (NTV) for 24/7 TV channels and scheduled live sports events; Ganga, a bundled playlist of 342 channels that needs no server; and Kaveri for live sports, with an Events screen for today's matches plus 99 sports channels.
 - **Category Browsing & Search**: Search channels by name, filter by category, and view local time-formatted schedules.
 - **Stream Recovery & Buffering**: Smart playback recovery (90-second window), auto-reconnect, and optimized live buffering.
 - **Local Caching**: Fast SQLite caching for live channels and event schedules.
@@ -56,7 +57,8 @@
 
 - **Dynamic Provider System**: Integrated with the FlixQuest Scraper API v2 backend for scraping high-quality streams.
 - **Live Provider Health Status**: Real-time provider uptime monitoring (`/providers/status`) with in-app status indicators.
-- **Direct Fallback Provider**: Built-in direct VixSrc provider fallback.
+- **Direct providers, built in**: Hampi (Castle), Nalanda (NetMirror), Dholavira (MxPlayer), Travancore (YouTube — old films from official channels first, up to 720p), Madurai (Dramacool — Asian drama), Dwaraka (FlixHQ), Ujjain (MoviesDrive) and Thanjavur (HDHub4u) for Indian films, plus VixSrc Direct. They keep working even if the scraper backend goes down.
+- **Honest note**: some of the newest sources are shaky on some networks — Dwaraka and Thanjavur often find nothing on Jio.
 - **Custom Provider Prioritization**: Reorder and prioritize your preferred streaming providers in Settings.
 - **Stream Formats**: Full support for HLS (.m3u8), DASH (.mpd), and direct MP4 streams with custom header support.
 
@@ -78,7 +80,7 @@
 
 - **Phosphor Icons**: Clean, consistent icon set using Phosphor Flutter icons across the entire app.
 - **Ambient Mode**: Dynamic color palette extraction from movie/show posters and backdrops for an immersive ambient background glow.
-- **Lavender & Gold Identity**: FliXtended's own lavender and gold theme, with a ribbon-F mark.
+- **Charcoal & Gold Identity**: FliXtended's own charcoal (#111315) and gold (#D89838) theme, Material 3 throughout, with a ribbon-F mark.
 - **Occasional & Seasonal Themes**: Dynamic holiday themes (Christmas, New Year, Halloween, Valentine's Day, Easter, Eid, Diwali, Ethiopian New Year, etc.) with animated vector particle overlays (snow, fireworks, bats, hearts, adey flowers, confetti, stars, sparkles). Configurable via Firebase Remote Config.
 - **Themes**: Light, Dark, AMOLED Pure Black, and Material 3 Dynamic Color palettes.
 
@@ -93,7 +95,7 @@
 
 - **Firebase Authentication**: User accounts with email/password authentication, profile management, and account deletion.
 - **Cross-Device Bookmark Sync**: Dual-layer bookmark synchronization between local SQLite and Cloud Firestore.
-- **Recently Watched & Resume**: Track watch progress across movies and episodes with quick resume playback.
+- **Recently Watched & Resume**: Track watch progress across movies and episodes with quick resume playback. Continue Watching resumes on the provider you actually watched on, and finished titles get their own Watched row.
 
 ### 🌍 Multi-Language Localization
 
@@ -186,6 +188,8 @@ FliXtended uses Firebase for several services:
 ## ▶️ Custom `better_player` Package
 
 This repository uses a customized version of `better_player` (`better_player_plus`) located at [github.com/BeamlakAschalew/flixquest-betterplayer](https://github.com/BeamlakAschalew/flixquest-betterplayer).
+
+FliXtended's checkout carries additional player fixes on top of that copy — the ClearKey DRM handling that makes Kaveri live sports play, plus the player-control styling. Our fork is not published separately; the clone instructions below are the build path.
 
 You can configure it in `pubspec.yaml` using a local path or git URL:
 
