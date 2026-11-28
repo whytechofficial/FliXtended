@@ -140,6 +140,7 @@ class _MovieVideoLoaderState extends State<MovieVideoLoader> {
     // The user's configured order from "Change Providers Order" is respected as-is.
     providers.add(VideoProvider.directCastle);
     providers.add(VideoProvider.directMxPlayer);
+    providers.add(VideoProvider.directYoutube);
     providers.add(VideoProvider.directNetMirror);
     providers.add(VideoProvider.directVixSrc);
     try {
@@ -149,7 +150,8 @@ class _MovieVideoLoaderState extends State<MovieVideoLoader> {
     }
     final orderedProviders = settings.orderStreamProviders(providers);
     // Category order, default only: an Indian title tries Karamara,
-    // Hampi, Nalanda and Dholavira first, anime tries its four sources
+    // Hampi, Nalanda, Dholavira and Travancore first, anime tries its
+    // four sources
     // first, Turkish tries Sebastopol first, and everything else still
     // follows as fallback. Only an explicit reorder in the dialog skips
     // this entirely; a migrated or default order still gets adjusted,
@@ -473,6 +475,8 @@ class _MovieVideoLoaderState extends State<MovieVideoLoader> {
           movieId: _metadata.movieId!,
           scraperApiUrl: _scraperApiUrl,
           title: _metadata.movieName,
+          releaseYear: _metadata.releaseYear,
+          runtimeMinutes: _metadata.runtime,
         );
       },
       onResult: (index, provider, result) {

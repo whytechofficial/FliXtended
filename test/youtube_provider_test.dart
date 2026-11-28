@@ -1,0 +1,618 @@
+import 'dart:convert';
+
+import 'package:flixquest/video_providers/names.dart';
+import 'package:flixquest/video_providers/provider_loader.dart';
+import 'package:flixquest/video_providers/youtube.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+const _millenniumChannel = 'UCrtwzlQDYRs4vReNd_Ro91w';
+
+Map<String, dynamic> _videoRenderer({
+  required String videoId,
+  required String title,
+  required String length,
+  String channelId = '',
+  String owner = 'Some Channel',
+  String description = '',
+}) {
+  return {
+    'videoId': videoId,
+    'title': {
+      'runs': [
+        {'text': title},
+      ],
+    },
+    'lengthText': {'simpleText': length},
+    'ownerText': {
+      'runs': [
+        {
+          'text': owner,
+          'navigationEndpoint': {
+            'browseEndpoint': {'browseId': channelId},
+          },
+        },
+      ],
+    },
+    if (description.isNotEmpty)
+      'descriptionSnippet': {
+        'runs': [
+          {'text': description},
+        ],
+      },
+  };
+}
+
+String _searchJson(List<Map<String, dynamic>> renderers) {
+  return jsonEncode({
+    'contents': {
+      'twoColumnSearchResultsRenderer': {
+        'primaryContents': {
+          'sectionListRenderer': {
+            'contents': [
+              {
+                'itemSectionRenderer': {
+                  'contents': renderers
+                      .map(
+                          (renderer) => {'videoRenderer': renderer})
+                      .toList(),
+                },
+              },
+            ],
+          },
+        },
+      },
+    },
+  });
+}
+
+String _playerJson({
+  required String videoId,
+  required String channelId,
+  required String author,
+  String status = 'OK',
+  String? shortDescription,
+  List<Map<String, dynamic>>? formats,
+  List<Map<String, dynamic>>? captions,
+}) {
+  return jsonEncode({
+    'playabilityStatus': {'status': status},
+    'videoDetails': {
+      'videoId': videoId,
+      'title': 'Video $videoId',
+      'lengthSeconds': '7000',
+      'channelId': channelId,
+      'author': author,
+      if (shortDescription != null) 'shortDescription': shortDescription,
+    },
+    'streamingData': {
+      'formats': formats ??
+          [
+            {
+              'itag': 18,
+              'mimeType': 'video/mp4; codecs="avc1.42001E, mp4a.40.2"',
+              'width': 640,
+              'height': 360,
+              'qualityLabel': '360p',
+              'url': 'https://example.com/video-$videoId-360.mp4',
+            },
+          ],
+    },
+    'captions': {
+      'playerCaptionsTracklistRenderer': {
+        'captionTracks': captions ??
+            [
+              {
+                'baseUrl':
+                    'https://example.com/timedtext?v=$videoId&lang=en',
+                'name': {'simpleText': 'English'},
+                'languageCode': 'en',
+              },
+            ],
+      },
+    },
+  });
+}
+
+/// Routes InnerTube search/player calls to canned fixtures. [players]
+/// maps a videoId to its player JSON; any unlisted videoId answers
+/// UNPLAYABLE.
+MockClient _youtubeClient({
+  required String search,
+  required Map<String, String> players,
+}) {
+  return MockClient((http.Request request) async {
+    if (request.url.path.contains('/search')) {
+      return http.Response(search, 200);
+    }
+    if (request.url.path.contains('/player')) {
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      final videoId = body['videoId']?.toString() ?? '';
+      final fixture = players[videoId];
+      if (fixture != null) return http.Response(fixture, 200);
+      return http.Response(
+        _playerJson(
+          videoId: videoId,
+          channelId: '',
+          author: '',
+          status: 'UNPLAYABLE',
+          formats: const [],
+          captions: const [],
+        ),
+        200,
+      );
+    }
+    return http.Response('not found', 404);
+  });
+}
+
+void main() {
+  group('Travancore (YouTube)', () {
+    test('finds the official full movie and returns its muxed stream',
+        () async {
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'narrated1',
+            title: 'Kireedam Full Movie Explained in Malayalam',
+            length: '3:30:00',
+            owner: 'Story Time',
+          ),
+          _videoRenderer(
+            videoId: 'clip1',
+            title: 'Kireedam Climax Scene',
+            length: '8:12',
+            owner: 'Clips Daily',
+          ),
+          _videoRenderer(
+            videoId: 'aJ7SwSTsiqE',
+            title:
+                'KIREEDAM Malayalam Evergreen Super Hit Full Movie | Mohanlal & Parvathy | Thilakan | Full Movie',
+            length: '2:01:59',
+            channelId: _millenniumChannel,
+            owner: 'Millennium Cinemas',
+            description: 'Kireedam Malayalam full movie',
+          ),
+        ]),
+        players: {
+          'aJ7SwSTsiqE': _playerJson(
+            videoId: 'aJ7SwSTsiqE',
+            channelId: _millenniumChannel,
+            author: 'Millennium Cinemas',
+          ),
+        },
+      );
+      final result = await YouTube.loadMovie(
+        tmdbId: 1,
+        title: 'Kireedam',
+        releaseYear: 1989,
+        runtimeMinutes: 121,
+        client: client,
+      );
+      expect(result.success, isTrue);
+      expect(result.videoLinks, hasLength(1));
+      expect(result.videoLinks!.single.url,
+          'https://example.com/video-aJ7SwSTsiqE-360.mp4');
+      expect(result.videoLinks!.single.quality, '360p');
+      expect(result.videoLinks!.single.isM3U8, isFalse);
+      expect(result.subtitleLinks, hasLength(1));
+      expect(result.subtitleLinks!.single.language, 'English');
+      expect(result.subtitleLinks!.single.url, contains('fmt=vtt'));
+    });
+
+    test('prefers 720p when the player returns it', () async {
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'vid720',
+            title: 'Traffic Malayalam Full Movie',
+            length: '1:57:00',
+            channelId: 'UCohACvzMUuJhJ7llReBHRag',
+            owner: 'TVNXT Malayalam',
+          ),
+        ]),
+        players: {
+          'vid720': _playerJson(
+            videoId: 'vid720',
+            channelId: 'UCohACvzMUuJhJ7llReBHRag',
+            author: 'TVNXT Malayalam',
+            formats: [
+              {
+                'itag': 18,
+                'mimeType': 'video/mp4; codecs="avc1.42001E, mp4a.40.2"',
+                'width': 640,
+                'height': 360,
+                'qualityLabel': '360p',
+                'url': 'https://example.com/video-vid720-360.mp4',
+              },
+              {
+                'itag': 22,
+                'mimeType': 'video/mp4; codecs="avc1.64001F, mp4a.40.2"',
+                'width': 1280,
+                'height': 720,
+                'qualityLabel': '720p',
+                'url': 'https://example.com/video-vid720-720.mp4',
+              },
+            ],
+            captions: const [],
+          ),
+        },
+      );
+      final result = await YouTube.loadMovie(
+        tmdbId: 142948,
+        title: 'Traffic',
+        releaseYear: 2011,
+        runtimeMinutes: 117,
+        client: client,
+      );
+      expect(result.success, isTrue);
+      expect(result.videoLinks!.single.url,
+          'https://example.com/video-vid720-720.mp4');
+      expect(result.videoLinks!.single.quality, '720p');
+    });
+
+    test('rejects a narrated story even when it is the only long video',
+        () async {
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'narrated1',
+            title: 'Azhakiya Ravanan Full Movie Explained in Malayalam',
+            length: '3:30:00',
+            owner: 'Story Time',
+            description: 'The full story of Azhakiya Ravanan explained',
+          ),
+        ]),
+        players: const {},
+      );
+      final result = await YouTube.loadMovie(
+        tmdbId: 237724,
+        title: 'Azhakiya Ravanan',
+        releaseYear: 1996,
+        runtimeMinutes: 153,
+        client: client,
+      );
+      expect(result.success, isFalse);
+      expect(result.videoLinks, isNull);
+      expect(result.errorMessage, contains('Travancore'));
+    });
+
+    test('duration must be close to the TMDB runtime, not merely long',
+        () async {
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'long1',
+            title: 'Azhakiya Ravanan Malayalam Full Movie',
+            length: '3:30:00',
+            owner: 'Long Movies',
+          ),
+          _videoRenderer(
+            videoId: 'right1',
+            title: 'Azhakiya Ravanan Malayalam Full Movie HD',
+            length: '2:35:00',
+            owner: 'Movie House',
+          ),
+        ]),
+        players: {
+          'right1': _playerJson(
+            videoId: 'right1',
+            channelId: '',
+            author: 'Movie House',
+            captions: const [],
+          ),
+        },
+      );
+      final result = await YouTube.loadMovie(
+        tmdbId: 237724,
+        title: 'Azhakiya Ravanan',
+        releaseYear: 1996,
+        runtimeMinutes: 153,
+        client: client,
+      );
+      expect(result.success, isTrue);
+      expect(result.videoLinks!.single.url,
+          'https://example.com/video-right1-360.mp4');
+    });
+
+    test('blocklist catches katha, vivaranam and review in title or '
+        'description', () async {
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'katha1',
+            title: 'Azhakiya Ravanan Katha',
+            length: '2:33:00',
+            owner: 'Katha Channel',
+          ),
+          _videoRenderer(
+            videoId: 'viv1',
+            title: 'Azhakiya Ravanan Full Movie',
+            length: '2:33:00',
+            owner: 'Movie House',
+            description: 'Vivaranam of the classic film',
+          ),
+          _videoRenderer(
+            videoId: 'rev1',
+            title: 'Azhakiya Ravanan Movie Review',
+            length: '2:33:00',
+            owner: 'Review Channel',
+          ),
+        ]),
+        players: const {},
+      );
+      final result = await YouTube.loadMovie(
+        tmdbId: 237724,
+        title: 'Azhakiya Ravanan',
+        releaseYear: 1996,
+        runtimeMinutes: 153,
+        client: client,
+      );
+      expect(result.success, isFalse);
+      expect(result.videoLinks, isNull);
+    });
+
+    test('a narrated story hidden in the full description is rejected '
+        'at resolve time', () async {
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'sneaky1',
+            title: 'Minnaram Malayalam Full Movie',
+            length: '2:01:30',
+            owner: 'Movie House',
+          ),
+        ]),
+        players: {
+          'sneaky1': _playerJson(
+            videoId: 'sneaky1',
+            channelId: '',
+            author: 'Movie House',
+            shortDescription: 'Minnaram full story narration in Malayalam',
+            formats: const [],
+            captions: const [],
+          ),
+        },
+      );
+      final result = await YouTube.loadMovie(
+        tmdbId: 280268,
+        title: 'Minnaram',
+        releaseYear: 1994,
+        runtimeMinutes: 121,
+        client: client,
+      );
+      expect(result.success, isFalse);
+      expect(result.videoLinks, isNull);
+    });
+
+    test('without a runtime it falls back to strict mode', () async {
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'short1',
+            title: 'Kireedam Full Movie',
+            length: '45:00',
+            owner: 'Clips Daily',
+          ),
+          _videoRenderer(
+            videoId: 'ok1',
+            title: 'Kireedam Malayalam Full Movie',
+            length: '2:05:00',
+            owner: 'Movie House',
+          ),
+        ]),
+        players: {
+          'ok1': _playerJson(
+            videoId: 'ok1',
+            channelId: '',
+            author: 'Movie House',
+            captions: const [],
+          ),
+        },
+      );
+      final result = await YouTube.loadMovie(
+        tmdbId: 1,
+        title: 'Kireedam',
+        releaseYear: 1989,
+        client: client,
+      );
+      expect(result.success, isTrue);
+      expect(result.videoLinks!.single.url,
+          'https://example.com/video-ok1-360.mp4');
+    });
+
+    test('strict fallback rejects an unofficial video whose title does '
+        'not start with the film title', () async {
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'mid1',
+            title: 'Malayalam Full Movie | Kireedam',
+            length: '2:05:00',
+            owner: 'Random Uploads',
+          ),
+        ]),
+        players: const {},
+      );
+      final result = await YouTube.loadMovie(
+        tmdbId: 1,
+        title: 'Kireedam',
+        releaseYear: 1989,
+        client: client,
+      );
+      expect(result.success, isFalse);
+      expect(result.videoLinks, isNull);
+    });
+
+    test('official channels rank first when both pass', () async {
+      var resolvedVideoId = '';
+      final client = MockClient((http.Request request) async {
+        if (request.url.path.contains('/search')) {
+          return http.Response(
+            _searchJson([
+              _videoRenderer(
+                videoId: 'unofficial1',
+                title: 'Traffic Malayalam Full Movie',
+                length: '1:57:00',
+                owner: 'Random Uploads',
+              ),
+              _videoRenderer(
+                videoId: 'official1',
+                title: 'Traffic Malayalam Full Movie',
+                length: '1:56:57',
+                channelId: 'UCohACvzMUuJhJ7llReBHRag',
+                owner: 'TVNXT Malayalam',
+              ),
+            ]),
+            200,
+          );
+        }
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        resolvedVideoId = body['videoId']?.toString() ?? '';
+        return http.Response(
+          _playerJson(
+            videoId: resolvedVideoId,
+            channelId: 'UCohACvzMUuJhJ7llReBHRag',
+            author: 'TVNXT Malayalam',
+            captions: const [],
+          ),
+          200,
+        );
+      });
+      final result = await YouTube.loadMovie(
+        tmdbId: 142948,
+        title: 'Traffic',
+        releaseYear: 2011,
+        runtimeMinutes: 117,
+        client: client,
+      );
+      expect(result.success, isTrue);
+      expect(resolvedVideoId, 'official1');
+    });
+
+    test('an unplayable first candidate falls through to the next',
+        () async {
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'blocked1',
+            title: 'Uthara Swayamvaram Malayalam Full Movie',
+            length: '2:26:56',
+            channelId: 'UCD85jumzboZE1k_tsbPzuVQ',
+            owner: 'Vee Malayalam',
+          ),
+          _videoRenderer(
+            videoId: 'good1',
+            title: 'Uthara Swayamvaram Full Movie',
+            length: '2:23:00',
+            owner: 'Movie House',
+          ),
+        ]),
+        players: {
+          'good1': _playerJson(
+            videoId: 'good1',
+            channelId: '',
+            author: 'Movie House',
+            captions: const [],
+          ),
+        },
+      );
+      final result = await YouTube.loadMovie(
+        tmdbId: 472116,
+        title: 'Uthara Swayamvaram',
+        releaseYear: 2009,
+        runtimeMinutes: 143,
+        client: client,
+      );
+      expect(result.success, isTrue);
+      expect(result.videoLinks!.single.url,
+          'https://example.com/video-good1-360.mp4');
+    });
+
+    test('a search failure is a graceful not-found, not a throw',
+        () async {
+      final client = MockClient((_) async => http.Response('boom', 500));
+      final result = await YouTube.loadMovie(
+        tmdbId: 1,
+        title: 'Kireedam',
+        releaseYear: 1989,
+        runtimeMinutes: 121,
+        client: client,
+      );
+      expect(result.success, isFalse);
+      expect(result.errorMessage, contains('Travancore'));
+    });
+
+    test('an empty title fails without any HTTP call', () async {
+      var calls = 0;
+      final client = MockClient((_) async {
+        calls++;
+        return http.Response('{}', 200);
+      });
+      final result = await YouTube.loadMovie(
+        tmdbId: 1,
+        title: '   ',
+        client: client,
+      );
+      expect(result.success, isFalse);
+      expect(calls, 0);
+    });
+
+    test('TV episodes fail fast with no HTTP call', () async {
+      // loadEpisode takes no client and performs no network call.
+      final result = await YouTube.loadEpisode(
+        tvId: 1,
+        seasonNumber: 1,
+        episodeNumber: 1,
+        title: 'Some Show',
+      );
+      expect(result.success, isFalse);
+      expect(result.errorMessage, contains('TV episodes'));
+    });
+
+    test('the provider loader routes direct:youtube to Travancore',
+        () async {
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'aJ7SwSTsiqE',
+            title: 'KIREEDAM Malayalam Full Movie',
+            length: '2:01:59',
+            channelId: _millenniumChannel,
+            owner: 'Millennium Cinemas',
+          ),
+        ]),
+        players: {
+          'aJ7SwSTsiqE': _playerJson(
+            videoId: 'aJ7SwSTsiqE',
+            channelId: _millenniumChannel,
+            author: 'Millennium Cinemas',
+            captions: const [],
+          ),
+        },
+      );
+      final result = await ProviderLoader.loadMovieFromProvider(
+        provider: VideoProvider.directYoutube,
+        movieId: 1,
+        scraperApiUrl: 'https://scraper.example',
+        title: 'Kireedam',
+        releaseYear: 1989,
+        runtimeMinutes: 121,
+        client: client,
+      );
+      expect(result.success, isTrue);
+      expect(result.videoLinks!.single.url,
+          'https://example.com/video-aJ7SwSTsiqE-360.mp4');
+    });
+
+    test('Travancore is a single constant: Travancore, direct:youtube',
+        () {
+      expect(VideoProvider.directYoutube.displayName, 'Travancore');
+      expect(VideoProvider.directYoutube.codeName, 'direct:youtube');
+      expect(VideoProvider.directYoutube.type,
+          VideoProviderType.directYoutube);
+      expect(VideoProvider.defaultOrder, contains('direct:youtube'));
+    });
+  });
+}

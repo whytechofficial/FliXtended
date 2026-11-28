@@ -184,6 +184,7 @@ abstract final class MobilePlayback {
           int.tryParse(item.year ?? '') ?? item.recentMovie?.releaseYear ?? 0,
       isAdult: movie?.adult,
       releaseDate: item.releaseDate ?? movie?.releaseDate,
+      runtime: details?.runtime,
       genres: insights?.genres ?? const <String>[],
       languages: insights?.languages ?? const <String>[],
       countries: insights?.countries ?? const <String>[],

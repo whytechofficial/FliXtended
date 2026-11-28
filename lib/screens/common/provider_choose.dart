@@ -56,6 +56,7 @@ class _ProviderChooseScreenState extends State<ProviderChooseScreen> {
     available.add(VideoProvider.directCastle);
     available.add(VideoProvider.directNetMirror);
     available.add(VideoProvider.directMxPlayer);
+    available.add(VideoProvider.directYoutube);
 
     if (!mounted) return;
     setState(() {

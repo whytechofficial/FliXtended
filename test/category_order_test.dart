@@ -13,6 +13,7 @@ List<String> _codes(List<VideoProvider> providers) =>
 final _catalog = <VideoProvider>[
   VideoProvider.directCastle,
   VideoProvider.directMxPlayer,
+  VideoProvider.directYoutube,
   VideoProvider.directNetMirror,
   VideoProvider.directVixSrc,
   _scraper('movy', 'Zeila'),
@@ -92,7 +93,8 @@ void main() {
   });
 
   group('applyCategoryOrder', () {
-    test('an Indian title tries Karamara, Hampi, Nalanda, Dholavira first', () {
+    test('an Indian title tries Karamara, Hampi, Nalanda, Dholavira, '
+        'Travancore first', () {
       final ordered = applyCategoryOrder(
         _catalog,
         countries: ['India'],
@@ -100,17 +102,18 @@ void main() {
         languages: ['Hindi'],
       );
       expect(
-        _codes(ordered).take(4),
+        _codes(ordered).take(5),
         [
           'scraper:aethoflix',
           'direct:castle',
           'direct:netmirror',
           'direct:mxplayer',
+          'direct:youtube',
         ],
       );
       // Everything else follows in its existing relative order.
       expect(
-        _codes(ordered).skip(4),
+        _codes(ordered).skip(5),
         [
           'direct:vixsrc',
           'scraper:movy',
@@ -186,6 +189,7 @@ void main() {
         VideoProvider.directCastle,
         VideoProvider.directNetMirror,
         VideoProvider.directMxPlayer,
+        VideoProvider.directYoutube,
         VideoProvider.directVixSrc,
       ];
       final ordered = applyCategoryOrder(
@@ -195,16 +199,17 @@ void main() {
         languages: ['Hindi'],
       );
       expect(
-        _codes(ordered).take(4),
+        _codes(ordered).take(5),
         [
           'scraper:aethoflix',
           'direct:castle',
           'direct:netmirror',
           'direct:mxplayer',
+          'direct:youtube',
         ],
       );
       expect(
-        _codes(ordered).skip(4).take(3),
+        _codes(ordered).skip(5).take(3),
         ['scraper:movy', 'scraper:cinejoy', 'scraper:vidup'],
       );
     });

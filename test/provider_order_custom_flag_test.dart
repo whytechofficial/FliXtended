@@ -15,6 +15,8 @@ List<VideoProvider> _providersFor(List<String> codes) => codes.map((code) {
           return VideoProvider.directNetMirror;
         case 'direct:mxplayer':
           return VideoProvider.directMxPlayer;
+        case 'direct:youtube':
+          return VideoProvider.directYoutube;
         case 'direct:vixsrc':
           return VideoProvider.directVixSrc;
         default:

@@ -567,6 +567,7 @@ class _TvMediaDetailsScreenState extends State<TvMediaDetailsScreen> {
       releaseYear: int.tryParse(_item.year ?? '') ?? 0,
       isAdult: movie.adult,
       releaseDate: movie.releaseDate,
+      runtime: _loaded?.movieDetails?.runtime,
     );
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(

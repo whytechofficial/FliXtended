@@ -94,6 +94,7 @@ class _TvProviderOrderContentState extends State<TvProviderOrderContent> {
           VideoProvider.directCastle,
           VideoProvider.directNetMirror,
           VideoProvider.directMxPlayer,
+          VideoProvider.directYoutube,
         ]);
       }
       _discoveryFailed = discovered == null;

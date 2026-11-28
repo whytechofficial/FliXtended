@@ -7,6 +7,12 @@ class MovieStreamMetadata {
   int? elapsed;
   bool? isAdult;
   String? releaseDate;
+  /// TMDB runtime in minutes, when the caller has it. Travancore
+  /// (YouTube) matches a candidate's duration against it; null means
+  /// the provider falls back to its strict mode. Not every
+  /// construction site has a runtime (recommendations and offline
+  /// downloads do not), so this stays optional.
+  int? runtime;
   List<String> genres;
   List<String> languages;
   List<String> countries;
@@ -22,6 +28,7 @@ class MovieStreamMetadata {
     required this.releaseYear,
     required this.isAdult,
     required this.releaseDate,
+    this.runtime,
     this.genres = const <String>[],
     this.languages = const <String>[],
     this.countries = const <String>[],

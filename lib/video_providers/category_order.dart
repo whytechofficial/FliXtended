@@ -58,6 +58,7 @@ const Map<TitleCategory, List<String>> _categoryPriorityCodes =
     'direct:castle', // Hampi
     'direct:netmirror', // Nalanda
     'direct:mxplayer', // Dholavira
+    'direct:youtube', // Travancore
   ],
   TitleCategory.anime: <String>[
     'scraper:animekai', // Lalibela

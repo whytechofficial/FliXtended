@@ -3,6 +3,7 @@ enum VideoProviderType {
   directCastle,
   directNetMirror,
   directMxPlayer,
+  directYoutube,
   scraperApi,
 }
 
@@ -81,6 +82,15 @@ class VideoProvider {
     apiId: 'mxplayer',
   );
 
+  static const directYoutube = VideoProvider(
+    fullName: 'Travancore',
+    alias: 'Travancore',
+    codeName: 'direct:youtube',
+    content: 'Movies | Official YouTube channels | Up to 720p',
+    type: VideoProviderType.directYoutube,
+    apiId: 'youtube',
+  );
+
   /// Default provider priority for fresh installs: scraper sources first
   /// (Zeila, Abyssinia, Gura, Karamara), then the direct providers
   /// (Hampi, Nalanda, Dholavira), then the rest of the scraper catalog.
@@ -92,6 +102,7 @@ class VideoProvider {
     'direct:castle', // Hampi
     'direct:netmirror', // Nalanda
     'direct:mxplayer', // Dholavira
+    'direct:youtube', // Travancore
     'scraper:reelix', // Entoto
     'scraper:animekai', // Lalibela
     'scraper:animeyy', // Magdala

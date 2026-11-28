@@ -127,6 +127,7 @@ class _TVVideoLoaderState extends State<TVVideoLoader> {
     // The user's configured order from "Change Providers Order" is respected as-is.
     providers.add(VideoProvider.directCastle);
     providers.add(VideoProvider.directMxPlayer);
+    providers.add(VideoProvider.directYoutube);
     providers.add(VideoProvider.directNetMirror);
     providers.add(VideoProvider.directVixSrc);
     try {

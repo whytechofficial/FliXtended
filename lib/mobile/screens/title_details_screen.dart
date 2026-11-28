@@ -353,6 +353,16 @@ class _TitleDetailsScreenState extends State<TitleDetailsScreen> {
     if (!await _online() || !mounted) return;
     final insights = await _insights();
     if (!mounted) return;
+    // The details future carries the TMDB runtime; the list-model
+    // Movie on the item does not. Awaiting the stored future again is
+    // safe — it already completed inside _insights().
+    MovieDetails? details;
+    try {
+      details = await _movie;
+    } catch (_) {
+      details = null;
+    }
+    if (!mounted) return;
     final item = _item;
     final metadata = MovieStreamMetadata(
       backdropPath: item.backdropPath,
@@ -363,6 +373,7 @@ class _TitleDetailsScreenState extends State<TitleDetailsScreen> {
       releaseYear: int.tryParse(item.year ?? '') ?? 0,
       isAdult: item.movie?.adult,
       releaseDate: item.releaseDate,
+      runtime: details?.runtime,
       genres: insights.genres,
       languages: insights.languages,
       countries: insights.countries,

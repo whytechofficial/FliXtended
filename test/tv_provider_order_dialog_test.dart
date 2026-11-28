@@ -81,7 +81,8 @@ void main() {
       'First source',
       'Hampi',
       'Nalanda',
-      'Dholavira'
+      'Dholavira',
+      'Travancore'
     ]);
     expect(FocusManager.instance.primaryFocus?.debugLabel,
         'Provider order: Second source');
@@ -96,7 +97,8 @@ void main() {
       'First source',
       'Hampi',
       'Nalanda',
-      'Dholavira'
+      'Dholavira',
+      'Travancore'
     ]);
     expect(settings.streamProviderOrder, [
       'direct:vixsrc',
@@ -104,7 +106,8 @@ void main() {
       'scraper:alpha',
       'direct:castle',
       'direct:netmirror',
-      'direct:mxplayer'
+      'direct:mxplayer',
+      'direct:youtube'
     ]);
     expect(
         sharedPrefsSingleton
@@ -126,10 +129,12 @@ void main() {
       'scraper:alpha',
       'direct:castle',
       'direct:netmirror',
-      'direct:mxplayer'
+      'direct:mxplayer',
+      'direct:youtube'
     ]);
-    // Five downs from the first row land on the last row (Dholavira),
+    // Six downs from the first row land on the last row (Travancore),
     // whose move dialog has no 'Move later'.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
@@ -169,7 +174,7 @@ void main() {
       return [beta, alpha];
     });
     expect(_displayedOrder(tester),
-        ['VixSrc Direct', 'Hampi', 'Nalanda', 'Dholavira']);
+        ['VixSrc Direct', 'Hampi', 'Nalanda', 'Dholavira', 'Travancore']);
     expect(
         find.text('Could not refresh sources. Your saved order is unchanged.'),
         findsOneWidget);
@@ -191,7 +196,8 @@ void main() {
       'VixSrc Direct',
       'Hampi',
       'Nalanda',
-      'Dholavira'
+      'Dholavira',
+      'Travancore'
     ]);
     expect(
         sharedPrefsSingleton
@@ -218,7 +224,7 @@ void main() {
     expect(bounds.bottom, lessThan(512));
     await _select(tester);
     expect(
-        find.text('Priority 16 of 20. Sources are tried from top to bottom.'),
+        find.text('Priority 16 of 21. Sources are tried from top to bottom.'),
         findsOneWidget);
     expect(tester.takeException(), isNull);
   });

@@ -528,6 +528,7 @@ const _directProviders = <VideoProvider>[
   VideoProvider.directCastle, // Hampi
   VideoProvider.directNetMirror, // Nalanda
   VideoProvider.directMxPlayer, // Dholavira
+  VideoProvider.directYoutube, // Travancore
 ];
 
 /// One direct source: its name, and the plain fact that this health check

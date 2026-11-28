@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:http/http.dart' as http;
+
 import 'common.dart';
 import 'castle.dart';
 import 'names.dart';
@@ -7,6 +9,7 @@ import 'netmirror.dart';
 import 'mxplayer.dart';
 import 'scraper_api.dart';
 import 'vixsrc.dart';
+import 'youtube.dart';
 
 typedef ProviderLoaderResult = ProviderLoadResult;
 typedef ProviderResultCallback = void Function(
@@ -167,6 +170,9 @@ abstract final class ProviderLoader {
     required String scraperApiUrl,
     bool full = false,
     String? title,
+    int? releaseYear,
+    int? runtimeMinutes,
+    http.Client? client,
   }) {
     switch (provider.type) {
       case VideoProviderType.directVixSrc:
@@ -177,6 +183,14 @@ abstract final class ProviderLoader {
         return NetMirror.loadMovie(tmdbId: movieId);
       case VideoProviderType.directMxPlayer:
         return MxPlayerDirect.loadMovie(tmdbId: movieId, title: title);
+      case VideoProviderType.directYoutube:
+        return YouTube.loadMovie(
+          tmdbId: movieId,
+          title: title,
+          releaseYear: releaseYear,
+          runtimeMinutes: runtimeMinutes,
+          client: client,
+        );
       case VideoProviderType.scraperApi:
         final providerId = provider.apiId;
         if (providerId == null || providerId.isEmpty) {
@@ -226,6 +240,13 @@ abstract final class ProviderLoader {
           tmdbId: tvId,
           season: seasonNumber,
           episode: episodeNumber,
+          title: title,
+        );
+      case VideoProviderType.directYoutube:
+        return YouTube.loadEpisode(
+          tvId: tvId,
+          seasonNumber: seasonNumber,
+          episodeNumber: episodeNumber,
           title: title,
         );
       case VideoProviderType.scraperApi:
