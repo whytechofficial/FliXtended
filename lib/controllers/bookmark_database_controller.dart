@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart';
 import '../models/genre_ids.dart';
 import '../models/movie.dart';
 import '../models/tv.dart';
+import 'db_migration.dart';
 
 class MovieDatabaseController {
   static MovieDatabaseController? _movieDatabaseController;
@@ -55,9 +56,12 @@ class MovieDatabaseController {
   }
 
   // Version 2 keeps each title's genres; earlier rows simply have none.
+  // Guarded: a table whose stored version is behind its columns must not
+  // fail the open with "duplicate column" (see db_migration.dart).
   Future<void> _upgradeDb(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
-      await db.execute('ALTER TABLE $tableName ADD COLUMN $colGenreIds TEXT');
+      await addColumnIfMissing(db,
+          table: tableName, column: colGenreIds, definition: 'TEXT');
     }
   }
 
@@ -195,9 +199,12 @@ class TVDatabaseController {
   }
 
   // Version 2 keeps each title's genres; earlier rows simply have none.
+  // Guarded: a table whose stored version is behind its columns must not
+  // fail the open with "duplicate column" (see db_migration.dart).
   Future<void> _upgradeDb(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
-      await db.execute('ALTER TABLE $tableName ADD COLUMN $colGenreIds TEXT');
+      await addColumnIfMissing(db,
+          table: tableName, column: colGenreIds, definition: 'TEXT');
     }
   }
 

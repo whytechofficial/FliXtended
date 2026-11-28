@@ -4,6 +4,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../models/recently_watched.dart';
+import 'db_migration.dart';
 
 /// Columns shared by both recently-watched tables to support cloud sync.
 const String _updatedAtCol = 'updated_at_utc';
@@ -24,11 +25,16 @@ Future<void> _addSyncColumns(
   required String table,
   required String dateColumn,
 }) async {
-  await db.execute('ALTER TABLE $table ADD COLUMN $_updatedAtCol INTEGER');
-  await db.execute('ALTER TABLE $table ADD COLUMN $_deletedAtCol INTEGER');
-  await db.execute(
-    'ALTER TABLE $table ADD COLUMN $_syncedCol INTEGER NOT NULL DEFAULT 0',
-  );
+  // Guarded: a table whose stored version is behind its columns (the
+  // 4.4.2.1 playback bug) must not fail the open with "duplicate column".
+  await addColumnIfMissing(db,
+      table: table, column: _updatedAtCol, definition: 'INTEGER');
+  await addColumnIfMissing(db,
+      table: table, column: _deletedAtCol, definition: 'INTEGER');
+  await addColumnIfMissing(db,
+      table: table,
+      column: _syncedCol,
+      definition: 'INTEGER NOT NULL DEFAULT 0');
   await db.execute(
     'UPDATE $table SET $_updatedAtCol = COALESCE('
     "CAST(strftime('%s', substr($dateColumn, 1, 19)) AS INTEGER) * 1000, 0)",
@@ -72,9 +78,10 @@ class RecentlyWatchedMoviesController {
           );
         }
         if (oldVersion < 3) {
-          await db.execute(
-            'ALTER TABLE $tableName ADD COLUMN $_providerCodeCol TEXT',
-          );
+          await addColumnIfMissing(db,
+              table: tableName,
+              column: _providerCodeCol,
+              definition: 'TEXT');
         }
       },
     );
@@ -263,9 +270,10 @@ class RecentlyWatchedEpisodeController {
       onCreate: _createDb,
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
-          await db.execute(
-            'ALTER TABLE $tableName ADD COLUMN $colBackdropPath TEXT',
-          );
+          await addColumnIfMissing(db,
+              table: tableName,
+              column: colBackdropPath,
+              definition: 'TEXT');
         }
         if (oldVersion < 3) {
           await _addSyncColumns(
@@ -275,9 +283,10 @@ class RecentlyWatchedEpisodeController {
           );
         }
         if (oldVersion < 4) {
-          await db.execute(
-            'ALTER TABLE $tableName ADD COLUMN $_providerCodeCol TEXT',
-          );
+          await addColumnIfMissing(db,
+              table: tableName,
+              column: _providerCodeCol,
+              definition: 'TEXT');
         }
       },
     );

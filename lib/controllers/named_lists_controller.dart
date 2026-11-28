@@ -5,6 +5,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../catalog/media_item.dart';
 import '../models/named_list.dart';
+import 'db_migration.dart';
 
 /// Where named lists live. The provider talks to this interface, never to
 /// the database directly, so tests can stand in with a fake and the sync
@@ -103,21 +104,23 @@ class SqfliteNamedListsStore implements NamedListsStore {
       onUpgrade: (db, oldVersion, _) async {
         // Beta 41 lists carry no description column; the column arrives
         // empty and the model reads it as "no description".
+        // Guarded (see db_migration.dart): a stored version behind the
+        // columns must not fail the open with "duplicate column".
         if (oldVersion < 2) {
-          await db.execute(
-            'ALTER TABLE named_lists '
-            "ADD COLUMN description TEXT NOT NULL DEFAULT ''",
-          );
+          await addColumnIfMissing(db,
+              table: 'named_lists',
+              column: 'description',
+              definition: "TEXT NOT NULL DEFAULT ''");
         }
         // Beta89 lists carry no cover columns; they arrive null and the
         // model reads that as the default first-poster cover.
         if (oldVersion < 3) {
-          await db.execute(
-            'ALTER TABLE named_lists ADD COLUMN cover_kind TEXT',
-          );
-          await db.execute(
-            'ALTER TABLE named_lists ADD COLUMN cover_value TEXT',
-          );
+          await addColumnIfMissing(db,
+              table: 'named_lists', column: 'cover_kind', definition: 'TEXT');
+          await addColumnIfMissing(db,
+              table: 'named_lists',
+              column: 'cover_value',
+              definition: 'TEXT');
         }
       },
     );
