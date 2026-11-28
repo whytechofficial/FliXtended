@@ -13,24 +13,29 @@ import 'ddl.dart';
 /// from the post page (with the `s('o','...')` base64-ROT13-base64
 /// hop), file-host resolution through HubCloud (see `ddl.dart`).
 ///
-/// Live status 2026-11-28: NOTHING verifiable from this sandbox —
-/// the search endpoint and the site itself are refused by the
-/// sandbox egress policy (403 `policy_denied`), so the whole port
-/// comes from the Vega source. It is live-unverified; it fails
-/// gracefully (not-found, never a throw) when the endpoints do not
-/// answer, and must not be claimed to work until checked on-device.
+/// Live status 2026-11-28 (beta124 re-base): the search request now
+/// replicates the site's own `search.html` page exactly — plain fetch
+/// of `search.pingora.fyi/collections/post/documents/search` with the
+/// page's own parameters (`limit=15` included) and NO cookie, NO API
+/// key. The beta123 request sent a hardcoded Vega-era `xla=s4t`
+/// cookie and no `limit`; on-device it answered "no match found" for
+/// Pushpa 2 and Avatar while the page itself returns results. The
+/// sandbox cannot verify the search (Cloudflare 403s the endpoint
+/// from the sandbox IP), so the search step is on-device-only.
+/// The post-page chain IS verified end-to-end from the sandbox:
+/// post page -> hubdrive.blog/file/ID -> HubCloud drive page
+/// (hubcloud.mov) -> vcloud page -> direct file URL (R2 storage).
+/// The visible file host is HubDrive; "HubCloud" as a label does not
+/// appear on the post pages — the hubdrive.blog landing page's
+/// `.success1` button points at the HubCloud drive link.
 abstract final class HDHub4u {
   static const _searchBase =
       'https://search.pingora.fyi/collections/post/documents/search';
-  static const _searchCookie = 'xla=s4t';
 
   static const _timeout = Duration(seconds: 20);
   static const _userAgent =
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
-  static const _edgeUserAgent =
-      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
-      '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0';
 
   static Future<String?> _getBody(
     String url, {
@@ -113,11 +118,18 @@ abstract final class HDHub4u {
     final today = DateTime.now().toUtc();
     final tag = '${today.year}-${today.month.toString().padLeft(2, '0')}'
         '-${today.day.toString().padLeft(2, '0')}';
+    // The exact request the site's own search.html page makes
+    // (read from its inline script 2026-11-28): plain GET, no
+    // cookie, no API key, `limit` included. The beta123 request
+    // sent a hardcoded `xla=s4t` cookie and no `limit`, and
+    // answered "no match found" on-device for titles the page
+    // itself returns.
     final params = {
       'q': title,
       'query_by': 'post_title,category,stars,director,imdb_id',
       'query_by_weights': '4,2,2,2,4',
       'sort_by': 'sort_by_date:desc',
+      'limit': '15',
       'highlight_fields': 'none',
       'use_cache': 'true',
       'page': '1',
@@ -130,8 +142,6 @@ abstract final class HDHub4u {
       '$_searchBase?$query',
       client: client,
       extraHeaders: {
-        'Cookie': _searchCookie,
-        'User-Agent': _edgeUserAgent,
         'Accept': 'application/json',
       },
     );
@@ -195,12 +205,13 @@ abstract final class HDHub4u {
         if (next != null) html = next;
       }
     }
-    // A direct r2.dev file link on the page plays as-is.
+    // A direct r2.dev file link on the page plays as-is (unless it
+    // is an archive — ExoPlayer cannot play .zip files).
     final direct = RegExp(
       r'href="?(https://[^\s">]*\.r2\.dev/[^\s">]*)"',
       caseSensitive: false,
     ).firstMatch(html)?.group(1);
-    if (direct != null) {
+    if (direct != null && !Ddl.isZipUrl(direct)) {
       return [
         RegularVideoLinks(
           url: direct,

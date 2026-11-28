@@ -16,14 +16,19 @@ import 'crypto_js.dart';
 ///
 /// Live status 2026-11-28: the movie-web base `flixhq.to` is
 /// unreachable from this sandbox (the egress proxy refuses the
-/// tunnel), and the live mirror `flixhqz.com` serves its search
-/// results JS-rendered, so neither the search page nor the `/ajax/`
-/// endpoints could be verified live here — the live-browser check
-/// the same day proved flixhqz.com search works in a real browser.
-/// This port follows the maintained source exactly and fails
-/// gracefully (not-found, never a throw) when the base does not
-/// answer. If flixhq.to is dead on Jio too, re-basing to flixhqz.com
-/// needs its search API reversed from a live browser.
+/// tunnel) and dead on Jio too (on-device log: Wonka / Dune: Part
+/// Two "no match found"). The beta124 re-base to `flixhqz.com`
+/// FAILED and was NOT shipped: the live mirror's search page is a
+/// JS-rendered SPA whose search API endpoint could not be
+/// identified from the page or its scripts, and its detail page
+/// exposes server buttons (srv-1/2/5) plus a player host
+/// (ployan.live) but no stream URL path could be established from
+/// the sandbox — shipping a search-only Dwaraka (titles that never
+/// play) was rejected as worse than not-found. This port follows
+/// the maintained movie-web source exactly and fails gracefully
+/// (not-found, never a throw) when the base does not answer. A
+/// future re-base needs the flixhqz.com search/stream endpoints
+/// reversed from a live browser session with network logging.
 abstract final class FlixHQ {
   static const _base = 'https://flixhq.to';
   static const _rabbitStream = 'https://rabbitstream.net';

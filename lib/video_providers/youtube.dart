@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'common.dart';
@@ -24,6 +25,12 @@ import 'common.dart';
 ///     vivaranam, review, narration, trailer, songs, scenes, ...).
 /// If nothing passes every check, this provider reports not-found —
 /// it never surfaces a narrated-story video as the movie.
+///
+/// Beta124: official channels bypass the resolve-time (full
+/// description) blocklist gate — their own descriptions trip it
+/// (song lists, synopses) — and the provider now tries up to 5
+/// passing candidates instead of 2, so one narrated video on top no
+/// longer decides the whole lookup.
 abstract final class YouTube {
   // InnerTube search uses the public WEB key; the ANDROID player
   // client needs no key at all (youtube_explode_dart's androidSdkless
@@ -38,9 +45,12 @@ abstract final class YouTube {
   static const _playerTimeout = Duration(seconds: 15);
 
   /// Player resolve attempts: the best passing candidate first, then
-  /// the next one if the first is unplayable. Bounded so one slow
-  /// YouTube lookup cannot stall title loads.
-  static const _maxResolveAttempts = 2;
+  /// the next ones if the first ones are unplayable or rejected at
+  /// resolve time. Bounded so one slow YouTube lookup cannot stall
+  /// title loads. Raised 2 -> 5 in beta124: the on-device log showed
+  /// the real film was sometimes the 3rd+ candidate while the top 2
+  /// were narrated videos, so stopping at 2 made playback a lottery.
+  static const _maxResolveAttempts = 5;
 
   /// A full film must be at least this long when the TMDB runtime is
   /// unknown (strict fallback mode).
@@ -121,12 +131,19 @@ abstract final class YouTube {
           ))
       .toList(growable: false);
 
-  static bool _isBlocked(String text) {
-    for (final pattern in _blockedPatterns) {
-      if (pattern.hasMatch(text)) return true;
+  /// The first blocked phrase matching [text], or null. Used by the
+  /// resolve-time gate so a rejection can log which phrase killed
+  /// which upload (beta124: the on-device log only ever said
+  /// "narrated story", never which video or phrase).
+  static String? _matchedBlockedPhrase(String text) {
+    for (var i = 0; i < _blockedPhrases.length; i++) {
+      if (_blockedPatterns[i].hasMatch(text)) return _blockedPhrases[i];
     }
-    return false;
+    return null;
   }
+
+  static bool _isBlocked(String text) =>
+      _matchedBlockedPhrase(text) != null;
 
   static List<String> _tokens(String value) => value
       .toLowerCase()
@@ -361,12 +378,25 @@ abstract final class YouTube {
     }
     // Second blocklist gate on the video's full description: the
     // search snippet is short and a narrated story can hide its
-    // wording there.
+    // wording there. Official (rights-holder) channels bypass this
+    // gate entirely — a narrated-story video never comes from
+    // Millennium / Movie World / TVNXT, and their own descriptions
+    // routinely trip it (song lists contain "songs", synopses contain
+    // "scenes"). Beta124: the on-device log showed the real Kireedam
+    // upload dying here while unofficial narrated videos were the
+    // only candidates left to try.
     final details = player['videoDetails'];
-    if (details is Map<String, dynamic>) {
+    final isOfficial = _officialChannelIds.contains(candidate.channelId);
+    if (!isOfficial && details is Map<String, dynamic>) {
       final description = details['shortDescription']?.toString() ?? '';
-      if (description.isNotEmpty &&
-          _isBlocked('${candidate.title} $description')) {
+      final phrase = description.isNotEmpty
+          ? _matchedBlockedPhrase('${candidate.title} $description')
+          : null;
+      if (phrase != null) {
+        debugPrint(
+          'Travancore: gate-2 rejection videoId=${candidate.videoId} '
+          'phrase=$phrase',
+        );
         return const ProviderLoadResult(
           errorMessage: 'Travancore: this upload is a narrated story',
         );

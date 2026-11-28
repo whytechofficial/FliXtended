@@ -104,23 +104,67 @@ abstract final class Ddl {
 
   /// Picks the streaming quality: 1080p first, then 720p, then the
   /// highest available below 1080p, then 2160p (huge files) last.
-  /// [links] are (url, anchorText) pairs.
+  /// [links] are (url, anchorText) pairs. Beta124: the codec is the
+  /// primary key — an H.264 file wins over an HEVC one at any
+  /// quality, because the target phone has no 10-bit HEVC decoder
+  /// (on-device log 2026-11-28: Avatar Seven Havens 1080p 10-bit
+  /// fails NO_EXCEEDS_CAPABILITIES).
   static String? pickStreamingLink(List<(String, String)> links) {
     if (links.isEmpty) return null;
     String? best;
+    var bestCodec = 1 << 30;
     var bestScore = -1;
     for (final (url, text) in links) {
+      final codec = codecRank(text);
       final q = qualityValue(text);
       var score = q;
       if (q == 1080) score = 10000;
       if (q == 720) score = 9000;
       if (q == 2160) score = 100;
-      if (score > bestScore) {
+      if (codec < bestCodec ||
+          (codec == bestCodec && score > bestScore)) {
+        bestCodec = codec;
         bestScore = score;
         best = url;
       }
     }
     return best ?? links.first.$1;
+  }
+
+  /// Codec preference of a label or URL: 0 = H.264/AVC (x264, h264,
+  /// avc) — the codec guaranteed to play on the target phone;
+  /// 1 = unknown; 2 = HEVC (x265, h265, hevc); 3 = 10-bit HEVC
+  /// (the phone has no 10-bit HEVC decoder). Used as the primary
+  /// key when choosing among per-quality links.
+  static int codecRank(String label) {
+    final lower = label.toLowerCase();
+    if (lower.contains('10bit') ||
+        lower.contains('10-bit') ||
+        lower.contains('10 bit')) {
+      return 3;
+    }
+    if (lower.contains('x264') ||
+        lower.contains('h264') ||
+        lower.contains('h.264') ||
+        lower.contains('avc')) {
+      return 0;
+    }
+    if (lower.contains('hevc') ||
+        lower.contains('x265') ||
+        lower.contains('h265') ||
+        lower.contains('h.265')) {
+      return 2;
+    }
+    return 1;
+  }
+
+  /// True when [url] points at a .zip archive (path before any query
+  /// string ends in .zip). ExoPlayer cannot play archives — the
+  /// on-device log showed Avatar: Fire and Ash resolving to a .zip
+  /// (error 3003). Such links are skipped, never returned.
+  static bool isZipUrl(String url) {
+    final path = url.split('?').first.toLowerCase();
+    return path.endsWith('.zip');
   }
 
   /// Canonical quality label of a piece of anchor text: "1080p",
@@ -133,7 +177,9 @@ abstract final class Ddl {
 
   /// Orders (url, qualityLabel) pairs by streaming preference —
   /// 1080p first, then 720p, then 2160p, then the rest descending —
-  /// and returns just the URLs, best first.
+  /// and returns just the URLs, best first. Beta124: the codec is
+  /// the primary key (H.264 first, 10-bit HEVC last), so a 720p
+  /// H.264 link outranks a 1080p HEVC one.
   static List<String> preferQuality(List<(String, String)> links) {
     final ranked = links.map((entry) {
       final value = qualityValue(entry.$2);
@@ -143,11 +189,12 @@ abstract final class Ddl {
       if (value == 2160) rank = 2;
       if (value == 480) rank = 3;
       if (value == 360) rank = 4;
-      return (entry.$1, rank, value);
+      return (entry.$1, codecRank(entry.$2), rank, value);
     }).toList(growable: false);
     ranked.sort((a, b) {
       if (a.$2 != b.$2) return a.$2.compareTo(b.$2);
-      return b.$3.compareTo(a.$3);
+      if (a.$3 != b.$3) return a.$3.compareTo(b.$3);
+      return b.$4.compareTo(a.$4);
     });
     return ranked.map((entry) => entry.$1).toList(growable: false);
   }
@@ -331,7 +378,10 @@ abstract final class HubCloud {
     }
 
     links.sort((a, b) => _priority(a.server).compareTo(_priority(b.server)));
+    // Archives never play in ExoPlayer (beta124: Avatar Fire and
+    // Ash resolved to a .zip); drop them before returning.
     return links
+        .where((entry) => !Ddl.isZipUrl(entry.url))
         .map((entry) => RegularVideoLinks(
               url: entry.url,
               quality: entry.server,
@@ -426,7 +476,7 @@ abstract final class GdFlix {
     final links = <RegularVideoLinks>[];
     final seen = <String>{};
     void addLink(String link, String server) {
-      if (link.isEmpty || !seen.add(link)) return;
+      if (link.isEmpty || Ddl.isZipUrl(link) || !seen.add(link)) return;
       links.add(RegularVideoLinks(
         url: link,
         quality: server,

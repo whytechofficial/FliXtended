@@ -166,18 +166,59 @@ void main() {
       expect(Ddl.qualityOf('Download'), 'Unknown');
     });
 
-    test('pickStreamingLink prefers 1080p, then 720p, then 2160p last',
-        () {
+    test('pickStreamingLink prefers H.264 over HEVC at any quality '
+        '(beta124)', () {
       final links = <(String, String)>[
-        ('https://x/2160', 'IMAX 2160p'),
+        ('https://x/2160', 'IMAX 2160p DV HDR H265 10bit HEVC'),
         ('https://x/720', '720p H264'),
         ('https://x/1080', '1080p HEVC'),
       ];
-      expect(Ddl.pickStreamingLink(links), 'https://x/1080');
+      // 720p H.264 wins over 1080p HEVC: the phone cannot decode
+      // 10-bit HEVC, and H.264 is the safe codec.
+      expect(Ddl.pickStreamingLink(links), 'https://x/720');
       expect(
-        Ddl.pickStreamingLink(links.sublist(0, 2)),
-        'https://x/720',
+        Ddl.pickStreamingLink(links.sublist(0, 1)),
+        'https://x/2160',
       );
+    });
+
+    test('pickStreamingLink keeps quality order within one codec', () {
+      expect(
+        Ddl.pickStreamingLink([
+          ('https://x/720', '720p H264'),
+          ('https://x/1080', '1080p x264'),
+          ('https://x/480', '480p x264'),
+        ]),
+        'https://x/1080',
+      );
+      expect(
+        Ddl.pickStreamingLink([
+          ('https://x/1080hevc', '1080p HEVC'),
+          ('https://x/720hevc', '720p HEVC'),
+        ]),
+        'https://x/1080hevc',
+      );
+    });
+
+    test('codecRank orders AVC, unknown, HEVC, 10-bit HEVC', () {
+      expect(Ddl.codecRank('1080p x264'), 0);
+      expect(Ddl.codecRank('720p H264'), 0);
+      expect(Ddl.codecRank('1080p H.264'), 0);
+      expect(Ddl.codecRank('1080p'), 1);
+      expect(Ddl.codecRank('Download'), 1);
+      expect(Ddl.codecRank('1080p HEVC'), 2);
+      expect(Ddl.codecRank('720p x265'), 2);
+      expect(Ddl.codecRank('1080p 10Bit-HEVC'), 3);
+      expect(Ddl.codecRank('2160p 10bit HEVC'), 3);
+    });
+
+    test('isZipUrl only matches archive paths', () {
+      expect(Ddl.isZipUrl('https://x/file.mkv.zip'), isTrue);
+      expect(
+          Ddl.isZipUrl('https://x/file.mkv.zip?token=abc'), isTrue);
+      expect(Ddl.isZipUrl('https://x/file.mkv'), isFalse);
+      expect(Ddl.isZipUrl('https://x/zip/file.mp4'), isFalse);
+      expect(Ddl.isZipUrl('https://x/FILE.MKV.ZIP'), isTrue);
     });
 
     test('preferQuality orders best first', () {
@@ -190,6 +231,24 @@ void main() {
         ]),
         ['https://x/1080', 'https://x/720', 'https://x/2160',
             'https://x/480'],
+      );
+    });
+
+    test('preferQuality puts H.264 first, 10-bit HEVC last (beta124)',
+        () {
+      expect(
+        Ddl.preferQuality([
+          ('https://x/1080hevc', '1080p HEVC'),
+          ('https://x/720', '720p H264'),
+          ('https://x/2160', '2160p x264'),
+          ('https://x/1080bit', '1080p 10Bit-HEVC'),
+        ]),
+        [
+          'https://x/720',
+          'https://x/2160',
+          'https://x/1080hevc',
+          'https://x/1080bit',
+        ],
       );
     });
 
@@ -231,7 +290,10 @@ void main() {
       expect(result.videoLinks!.single.server, 'CF Storage');
     });
 
-    test('picks the 1080p archive over 2160p and 720p', () async {
+    test('picks the H.264 archive over HEVC at any quality (beta124)',
+        () async {
+      // Fixture post: 1080p HEVC, 2160p 10-bit HEVC, 720p H264.
+      // 720p H.264 wins: the phone has no 10-bit HEVC decoder.
       final requested = <String>[];
       await MoviesDrive.loadMovie(
         tmdbId: 1,
@@ -239,8 +301,12 @@ void main() {
         client: _moviesDriveClient(requested: requested),
       );
       expect(
-        requested.any((url) => url == 'https://mdrive.lol/archive/9781/'),
+        requested.any((url) => url == 'https://mdrive.lol/archive/9772/'),
         isTrue,
+      );
+      expect(
+        requested.any((url) => url.contains('/archive/9781/')),
+        isFalse,
       );
       expect(
         requested.any((url) => url.contains('/archive/9771/')),
@@ -288,7 +354,96 @@ void main() {
     });
   });
 
+  group('HubCloud zip filtering (beta124)', () {
+    test('a .zip file link is skipped, a playable link is kept',
+        () async {
+      const vcloudHtml = '''
+<html><body>
+<a class="btn btn-success" href="https://example.com/movie.mkv.zip">Download Zip</a>
+<a class="btn btn-success" href="https://cloudflarestorage.example/avatar.mp4">Download File</a>
+</body></html>
+''';
+      final client = MockClient((http.Request request) async {
+        if (request.url.host == 'hubcloud.mov') {
+          return http.Response(_hubCloudDriveHtml, 200);
+        }
+        if (request.url.host == 'vcloud.example') {
+          return http.Response(vcloudHtml, 200);
+        }
+        return http.Response('not found', 404);
+      });
+      final links = await HubCloud.resolve(
+        'https://hubcloud.mov/drive/abc123',
+        client: client,
+      );
+      expect(links, hasLength(1));
+      expect(links.single.url,
+          'https://cloudflarestorage.example/avatar.mp4');
+    });
+
+    test('a zip-only page resolves to no links', () async {
+      const vcloudHtml = '''
+<html><body>
+<a class="btn btn-success" href="https://example.com/movie.mkv.zip">Download Zip</a>
+</body></html>
+''';
+      final client = MockClient((http.Request request) async {
+        if (request.url.host == 'hubcloud.mov') {
+          return http.Response(_hubCloudDriveHtml, 200);
+        }
+        if (request.url.host == 'vcloud.example') {
+          return http.Response(vcloudHtml, 200);
+        }
+        return http.Response('not found', 404);
+      });
+      final links = await HubCloud.resolve(
+        'https://hubcloud.mov/drive/abc123',
+        client: client,
+      );
+      expect(links, isEmpty);
+    });
+  });
+
   group('Thanjavur (HDHub4u)', () {
+    test('search replicates the site\'s own request: no cookie, '
+        'limit=15 (beta124)', () async {
+      http.Request? searchRequest;
+      final client = MockClient((http.Request request) async {
+        final uri = request.url;
+        if (uri.host == 'search.pingora.fyi') {
+          searchRequest = request;
+          return http.Response(_hdHubSearchJson(), 200);
+        }
+        if (uri.host == 'new17.hdhub4u.cl') {
+          return http.Response(_hdHubPostHtml, 200);
+        }
+        if (uri.host == 'hubcloud.mov') {
+          return http.Response(_hubCloudDriveHtml, 200);
+        }
+        if (uri.host == 'vcloud.example') {
+          return http.Response(_vcloudHtml, 200);
+        }
+        return http.Response('not found', 404);
+      });
+      final result = await HDHub4u.loadMovie(
+        tmdbId: 1,
+        title: 'Avatar',
+        client: client,
+      );
+      expect(result.success, isTrue);
+      expect(searchRequest, isNotNull);
+      expect(searchRequest!.url.queryParameters['limit'], '15');
+      expect(searchRequest!.url.queryParameters['q'], 'Avatar');
+      // The beta123 request sent a hardcoded Vega-era cookie; the
+      // site's own search.html sends no cookie at all.
+      expect(searchRequest!.headers.containsKey('cookie'), isFalse);
+      expect(
+        searchRequest!.headers.values
+            .any((value) => value.contains('xla=')),
+        isFalse,
+      );
+    });
+
     test('resolves a movie through HubCloud', () async {
       final result = await HDHub4u.loadMovie(
         tmdbId: 1,

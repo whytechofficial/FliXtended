@@ -3,9 +3,29 @@ import 'dart:convert';
 import 'package:flixquest/video_providers/names.dart';
 import 'package:flixquest/video_providers/provider_loader.dart';
 import 'package:flixquest/video_providers/youtube.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+
+/// Run [body] with debugPrint captured into [logs], restoring the
+/// previous handler before the test body returns (same pattern as
+/// player_data_management_test.dart — the framework verifies
+/// foundation debug variables are unset at the end of the body).
+Future<void> withCapturedLogs(
+  Future<void> Function(List<String> logs) body,
+) async {
+  final logs = <String>[];
+  final previous = debugPrint;
+  debugPrint = (String? message, {int? wrapWidth}) {
+    if (message != null) logs.add(message);
+  };
+  try {
+    await body(logs);
+  } finally {
+    debugPrint = previous;
+  }
+}
 
 const _millenniumChannel = 'UCrtwzlQDYRs4vReNd_Ro91w';
 
@@ -384,6 +404,147 @@ void main() {
       );
       expect(result.success, isFalse);
       expect(result.videoLinks, isNull);
+    });
+
+    test('an official upload bypasses the full-description gate '
+        '(beta124)', () async {
+      // The real Kireedam upload died at gate 2 on-device: the
+      // official channel's own description trips the blocklist
+      // (song lists contain "songs"). Official channels never post
+      // narrated stories, so they skip gate 2 entirely.
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'aJ7SwSTsiqE',
+            title: 'KIREEDAM Malayalam Evergreen Super Hit Full Movie',
+            length: '2:01:59',
+            channelId: _millenniumChannel,
+            owner: 'Millennium Cinemas',
+            description: 'Kireedam Malayalam full movie',
+          ),
+        ]),
+        players: {
+          'aJ7SwSTsiqE': _playerJson(
+            videoId: 'aJ7SwSTsiqE',
+            channelId: _millenniumChannel,
+            author: 'Millennium Cinemas',
+            shortDescription:
+                'Kireedam (1989) full movie. Songs: Kanneer Poovinte, '
+                'Paaduvan ...',
+            captions: const [],
+          ),
+        },
+      );
+      final result = await YouTube.loadMovie(
+        tmdbId: 1,
+        title: 'Kireedam',
+        releaseYear: 1989,
+        runtimeMinutes: 121,
+        client: client,
+      );
+      expect(result.success, isTrue);
+      expect(result.videoLinks!.single.url,
+          'https://example.com/video-aJ7SwSTsiqE-360.mp4');
+    });
+
+    test('candidates after gate failures are tried, not just the top 2 '
+        '(beta124)', () async {
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'bad1',
+            title: 'Minnaram Malayalam Full Movie',
+            length: '2:01:30',
+            owner: 'Story Time',
+          ),
+          _videoRenderer(
+            videoId: 'bad2',
+            title: 'Minnaram Malayalam Full Movie HD',
+            length: '2:00:00',
+            owner: 'Story Time 2',
+          ),
+          _videoRenderer(
+            videoId: 'good3',
+            title: 'Minnaram Malayalam Full Movie',
+            length: '2:03:00',
+            owner: 'Movie House',
+          ),
+        ]),
+        players: {
+          'bad1': _playerJson(
+            videoId: 'bad1',
+            channelId: '',
+            author: 'Story Time',
+            shortDescription: 'Minnaram full story explained in Malayalam',
+            formats: const [],
+            captions: const [],
+          ),
+          'bad2': _playerJson(
+            videoId: 'bad2',
+            channelId: '',
+            author: 'Story Time 2',
+            shortDescription: 'Minnaram movie story narration',
+            formats: const [],
+            captions: const [],
+          ),
+          'good3': _playerJson(
+            videoId: 'good3',
+            channelId: '',
+            author: 'Movie House',
+            shortDescription: 'Minnaram (1994) full movie',
+            captions: const [],
+          ),
+        },
+      );
+      final result = await YouTube.loadMovie(
+        tmdbId: 280268,
+        title: 'Minnaram',
+        releaseYear: 1994,
+        runtimeMinutes: 121,
+        client: client,
+      );
+      expect(result.success, isTrue);
+      expect(result.videoLinks!.single.url,
+          'https://example.com/video-good3-360.mp4');
+    });
+
+    test('a gate-2 rejection logs the videoId and the matched phrase '
+        '(beta124)', () async {
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'sneaky1',
+            title: 'Minnaram Malayalam Full Movie',
+            length: '2:01:30',
+            owner: 'Movie House',
+          ),
+        ]),
+        players: {
+          'sneaky1': _playerJson(
+            videoId: 'sneaky1',
+            channelId: '',
+            author: 'Movie House',
+            shortDescription: 'Minnaram full story narration in Malayalam',
+            formats: const [],
+            captions: const [],
+          ),
+        },
+      );
+      await withCapturedLogs((logs) async {
+        final result = await YouTube.loadMovie(
+          tmdbId: 280268,
+          title: 'Minnaram',
+          releaseYear: 1994,
+          runtimeMinutes: 121,
+          client: client,
+        );
+        expect(result.success, isFalse);
+        expect(
+          logs.any((line) =>
+              line.contains('sneaky1') && line.contains('full story')),
+          isTrue,
+        );
+      });
     });
 
     test('without a runtime it falls back to strict mode', () async {
