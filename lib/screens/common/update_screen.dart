@@ -1336,6 +1336,12 @@ class _UpdateActionBar extends StatelessWidget {
 
   Widget _download(BuildContext context) => SizedBox(
         width: double.infinity,
+        // Beta131: the glass PillButton's inner Container centres its
+        // label with alignment, so under this bar's loose height it
+        // stretched to the full screen — one giant pill, and the hero,
+        // notice and changelog squeezed to nothing. Pin the button to
+        // its 48dp height; the same pin applies to every button below.
+        height: 48,
         child: PillButton(
           primary: true,
           // Beta90 item 17: the action bar's buttons are glass.
@@ -1367,22 +1373,28 @@ class _UpdateActionBar extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: PillButton(
-                    primary: true,
-                    // Beta90 item 17: the action bar's buttons are glass.
-                    glass: true,
-                    icon: PhosphorIcons.package(),
-                    label: tr('install_action'),
-                    onPressed: () => onOpen(url),
+                  child: SizedBox(
+                    height: 48,
+                    child: PillButton(
+                      primary: true,
+                      // Beta90 item 17: the action bar's buttons are glass.
+                      glass: true,
+                      icon: PhosphorIcons.package(),
+                      label: tr('install_action'),
+                      onPressed: () => onOpen(url),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 10),
-                PillButton(
-                  // Beta90 item 17: the action bar's buttons are glass.
-                  glass: true,
-                  icon: PhosphorIcons.trash(),
-                  label: tr('remove'),
-                  onPressed: () => onDelete(url),
+                SizedBox(
+                  height: 48,
+                  child: PillButton(
+                    // Beta90 item 17: the action bar's buttons are glass.
+                    glass: true,
+                    icon: PhosphorIcons.trash(),
+                    label: tr('remove'),
+                    onPressed: () => onDelete(url),
+                  ),
                 ),
               ],
             ),
@@ -1415,13 +1427,16 @@ class _UpdateActionBar extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 10),
-            PillButton(
-              primary: true,
-              // Beta90 item 17: the action bar's buttons are glass.
-              glass: true,
-              icon: PhosphorIcons.arrowClockwise(),
-              label: tr('retry'),
-              onPressed: () => onToggle(url),
+            SizedBox(
+              height: 48,
+              child: PillButton(
+                primary: true,
+                // Beta90 item 17: the action bar's buttons are glass.
+                glass: true,
+                icon: PhosphorIcons.arrowClockwise(),
+                label: tr('retry'),
+                onPressed: () => onToggle(url),
+              ),
             ),
           ],
         );
@@ -1483,12 +1498,15 @@ class _UpdateActionBar extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 16),
-            PillButton(
-              // Beta90 item 17: the action bar's buttons are glass.
-              glass: true,
-              icon: paused ? PhosphorIcons.play() : PhosphorIcons.pause(),
-              label: paused ? tr('resume_action') : tr('pause_action'),
-              onPressed: () => onToggle(url),
+            SizedBox(
+              height: 48,
+              child: PillButton(
+                // Beta90 item 17: the action bar's buttons are glass.
+                glass: true,
+                icon: paused ? PhosphorIcons.play() : PhosphorIcons.pause(),
+                label: paused ? tr('resume_action') : tr('pause_action'),
+                onPressed: () => onToggle(url),
+              ),
             ),
           ],
         );
