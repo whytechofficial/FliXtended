@@ -529,6 +529,10 @@ const _directProviders = <VideoProvider>[
   VideoProvider.directNetMirror, // Nalanda
   VideoProvider.directMxPlayer, // Dholavira
   VideoProvider.directYoutube, // Travancore
+  VideoProvider.directDramacool, // Madurai
+  VideoProvider.directFlixHq, // Dwaraka
+  VideoProvider.directMoviesDrive, // Ujjain
+  VideoProvider.directHdHub4u, // Thanjavur
 ];
 
 /// One direct source: its name, and the plain fact that this health check

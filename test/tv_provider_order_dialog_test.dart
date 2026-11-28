@@ -82,7 +82,11 @@ void main() {
       'Hampi',
       'Nalanda',
       'Dholavira',
-      'Travancore'
+      'Travancore',
+      'Madurai',
+      'Dwaraka',
+      'Ujjain',
+      'Thanjavur'
     ]);
     expect(FocusManager.instance.primaryFocus?.debugLabel,
         'Provider order: Second source');
@@ -98,7 +102,11 @@ void main() {
       'Hampi',
       'Nalanda',
       'Dholavira',
-      'Travancore'
+      'Travancore',
+      'Madurai',
+      'Dwaraka',
+      'Ujjain',
+      'Thanjavur'
     ]);
     expect(settings.streamProviderOrder, [
       'direct:vixsrc',
@@ -107,7 +115,11 @@ void main() {
       'direct:castle',
       'direct:netmirror',
       'direct:mxplayer',
-      'direct:youtube'
+      'direct:youtube',
+      'direct:dramacool',
+      'direct:flixhq',
+      'direct:moviesdrive',
+      'direct:hdhub4u'
     ]);
     expect(
         sharedPrefsSingleton
@@ -130,10 +142,18 @@ void main() {
       'direct:castle',
       'direct:netmirror',
       'direct:mxplayer',
-      'direct:youtube'
+      'direct:youtube',
+      'direct:dramacool',
+      'direct:flixhq',
+      'direct:moviesdrive',
+      'direct:hdhub4u'
     ]);
-    // Six downs from the first row land on the last row (Travancore),
+    // Ten downs from the first row land on the last row (Thanjavur),
     // whose move dialog has no 'Move later'.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
@@ -173,8 +193,17 @@ void main() {
       if (calls == 1) throw StateError('Offline');
       return [beta, alpha];
     });
-    expect(_displayedOrder(tester),
-        ['VixSrc Direct', 'Hampi', 'Nalanda', 'Dholavira', 'Travancore']);
+    expect(_displayedOrder(tester), [
+      'VixSrc Direct',
+      'Hampi',
+      'Nalanda',
+      'Dholavira',
+      'Travancore',
+      'Madurai',
+      'Dwaraka',
+      'Ujjain',
+      'Thanjavur'
+    ]);
     expect(
         find.text('Could not refresh sources. Your saved order is unchanged.'),
         findsOneWidget);
@@ -197,7 +226,11 @@ void main() {
       'Hampi',
       'Nalanda',
       'Dholavira',
-      'Travancore'
+      'Travancore',
+      'Madurai',
+      'Dwaraka',
+      'Ujjain',
+      'Thanjavur'
     ]);
     expect(
         sharedPrefsSingleton
@@ -224,7 +257,7 @@ void main() {
     expect(bounds.bottom, lessThan(512));
     await _select(tester);
     expect(
-        find.text('Priority 16 of 21. Sources are tried from top to bottom.'),
+        find.text('Priority 16 of 25. Sources are tried from top to bottom.'),
         findsOneWidget);
     expect(tester.takeException(), isNull);
   });

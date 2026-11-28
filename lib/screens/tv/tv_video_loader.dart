@@ -128,6 +128,10 @@ class _TVVideoLoaderState extends State<TVVideoLoader> {
     providers.add(VideoProvider.directCastle);
     providers.add(VideoProvider.directMxPlayer);
     providers.add(VideoProvider.directYoutube);
+    providers.add(VideoProvider.directDramacool);
+    providers.add(VideoProvider.directFlixHq);
+    providers.add(VideoProvider.directMoviesDrive);
+    providers.add(VideoProvider.directHdHub4u);
     providers.add(VideoProvider.directNetMirror);
     providers.add(VideoProvider.directVixSrc);
     try {
