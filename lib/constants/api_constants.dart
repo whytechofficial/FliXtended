@@ -2,7 +2,13 @@
 
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
-const String TMDB_API_BASE_URL = 'https://jiofix.aadilsamjeed.workers.dev/ab/3';
+import '../services/tmdb_endpoints.dart';
+
+/// The API base of the TMDB endpoint the route check last proved working.
+/// Follows [TmdbEndpointState.current] — Cloudflare worker first, Deno,
+/// then direct TMDB — and is read at call time, so a route switch
+/// mid-session moves new requests without a restart.
+String get TMDB_API_BASE_URL => TmdbEndpointState.instance.current.apiBase;
 String? _remoteTmdbApiKey;
 
 /// The TMDB API key used across all metadata and search endpoints.
@@ -18,7 +24,10 @@ set TMDB_API_KEY(String value) {
   _remoteTmdbApiKey = trimmed.isNotEmpty ? trimmed : null;
 }
 String mixpanelKey = dotenv.env['MIXPANEL_API_KEY']!;
-const TMDB_BASE_IMAGE_URL = 'https://jiofix.aadilsamjeed.workers.dev/im/';
+/// The image base of the TMDB endpoint the route check last proved
+/// working. Same fallback chain as [TMDB_API_BASE_URL]: when the worker
+/// hits its daily limit, posters move to Deno (then direct TMDB) with it.
+String get TMDB_BASE_IMAGE_URL => TmdbEndpointState.instance.current.imageBase;
 const String EMBED_BASE_MOVIE_URL =
     'https://www.2embed.to/embed/tmdb/movie?id=';
 const String EMBED_BASE_TV_URL = 'https://www.2embed.to/embed/tmdb/tv?id=';

@@ -1,5 +1,17 @@
 # FliXtended Changelog
 
+## v4.4.2-beta+128 (2026-11-28)
+
+Two fixes on top of the 4.4.2 stable release.
+
+### 🔁 Movie data keeps working when the main service is down
+
+- The app now has a backup route for its movie data. When the main service hits its daily limit, the app switches to a backup on its own — posters included — instead of Home failing with "Something went wrong". The backup is checked automatically, and when the main service is back, the app goes back to it.
+
+### 📡 Live TV
+
+- Kaveri's quality list now shows every quality the stream offers (240p to 1080p), like the LivXow app does. Before, it only showed Auto — now you can pick one yourself.
+
 ## v4.4.2 (2026-12-01)
 
 The big catch-up — beta92 to beta126: the Material 3 redesign, live sports, new sources for old films, the Christmas hat, and a cleanup of the sources that didn't work.

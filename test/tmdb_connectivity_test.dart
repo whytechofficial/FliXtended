@@ -2,12 +2,23 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flixquest/constants/api_constants.dart';
 import 'package:flixquest/constants/app_constants.dart';
 import 'package:flixquest/preferences/setting_preferences.dart';
 import 'package:flixquest/provider/settings_provider.dart';
 import 'package:flixquest/services/tmdb_connectivity.dart';
+import 'package:flixquest/services/tmdb_endpoints.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// The single-endpoint list the pre-chain tests run against: one healthy
+/// endpoint on the local server. Chain tests build their own lists.
+List<TmdbEndpoint> _testEndpoints(_Network network) => <TmdbEndpoint>[
+      TmdbEndpoint(
+          id: 'test',
+          apiBase: '${network.base}/direct/3',
+          imageBase: '${network.base}/direct/im/'),
+    ];
 
 /// Actual HTTP dependencies, with independently controllable direct and proxy
 /// responses. No request is sent to TMDB or to a paid proxy.
@@ -18,6 +29,7 @@ class _Network {
   bool recoverAfterDirectFailure = false;
   bool proxyDown = false;
   bool offline = false;
+  bool deadEndpoints = true;
   int directStatus = 200;
   int proxyChecks = 0;
   int directChecks = 0;
@@ -58,6 +70,13 @@ class _Network {
       if (offline || (proxied && proxyDown)) {
         request.response.statusCode = 503;
         request.response.write('offline');
+      } else if (!proxied &&
+          deadEndpoints &&
+          request.uri.path.startsWith('/dead')) {
+        // A worker that hit its daily limit: 429 with Cloudflare's
+        // plain-text "error code: 1027" body, not TMDB JSON.
+        request.response.statusCode = 429;
+        request.response.write('error code: 1027');
       } else if (!proxied && blocked) {
         request.response.statusCode = blockedStatus;
         request.response.write('<html>Blocked by ISP</html>');
@@ -88,7 +107,8 @@ void main() {
     hasNetwork = true;
     connectivity = TmdbConnectivity(
       hasNetwork: () async => hasNetwork,
-      probeUri: () => network.configuration,
+      probeUriFor: (_) => network.configuration,
+      endpoints: _testEndpoints(network),
       now: () => now,
       checkTimeout: const Duration(milliseconds: 150),
       requestTimeout: const Duration(milliseconds: 200),
@@ -102,6 +122,7 @@ void main() {
   tearDown(() async {
     connectivity.dispose();
     TmdbConnectivity.instance = original;
+    TmdbEndpointState.instance.reset();
     await network.server.close(force: true);
   });
 
@@ -392,7 +413,8 @@ void main() {
     final proxyChecks = network.proxyChecks;
     final fresh = TmdbConnectivity(
       hasNetwork: () async => hasNetwork,
-      probeUri: () => network.configuration,
+      probeUriFor: (_) => network.configuration,
+      endpoints: _testEndpoints(network),
       now: () => now,
       checkTimeout: const Duration(milliseconds: 150),
       requestTimeout: const Duration(milliseconds: 200),
@@ -416,7 +438,8 @@ void main() {
     network.blocked = false;
     final fresh = TmdbConnectivity(
       hasNetwork: () async => hasNetwork,
-      probeUri: () => network.configuration,
+      probeUriFor: (_) => network.configuration,
+      endpoints: _testEndpoints(network),
       now: () => now,
       checkTimeout: const Duration(milliseconds: 150),
       requestTimeout: const Duration(milliseconds: 200),
@@ -438,7 +461,8 @@ void main() {
     // here), not hang on the 2000ms request timeout.
     final capped = TmdbConnectivity(
       hasNetwork: () async => hasNetwork,
-      probeUri: () => network.configuration,
+      probeUriFor: (_) => network.configuration,
+      endpoints: _testEndpoints(network),
       now: () => now,
       checkTimeout: const Duration(milliseconds: 50),
       requestTimeout: const Duration(milliseconds: 2000),
@@ -454,5 +478,181 @@ void main() {
     expect(network.proxyRequests, 1);
     expect(stopwatch.elapsed, lessThan(const Duration(milliseconds: 1000)),
         reason: 'failover must take ~the check timeout, not the request one');
+  });
+
+  test('beta128: a worker-limit 429 falls through to the next endpoint',
+      () async {
+    // The primary answers every probe with the worker's plain-text limit
+    // body; the secondary is healthy. The check must switch the route —
+    // API and image bases together — and the request must succeed on the
+    // secondary with no proxy involved.
+    final chain = TmdbConnectivity(
+      hasNetwork: () async => hasNetwork,
+      probeUriFor: (e) => Uri.parse('${e.apiBase}/configuration'),
+      endpoints: <TmdbEndpoint>[
+        TmdbEndpoint(
+            id: 'primary',
+            apiBase: '${network.base}/dead/3',
+            imageBase: '${network.base}/dead/im/'),
+        TmdbEndpoint(
+            id: 'secondary',
+            apiBase: '${network.base}/direct/3',
+            imageBase: '${network.base}/direct/im/'),
+      ],
+      now: () => now,
+      checkTimeout: const Duration(milliseconds: 150),
+      requestTimeout: const Duration(milliseconds: 200),
+    );
+    addTearDown(chain.dispose);
+    await chain.check(network.proxy);
+    expect(TmdbEndpointState.instance.current.id, 'secondary');
+    expect(TMDB_API_BASE_URL, '${network.base}/direct/3');
+    expect(TMDB_BASE_IMAGE_URL, '${network.base}/direct/im/');
+    final response = await chain.get(network.title, network.proxy);
+    expect(response.statusCode, 200);
+    expect(chain.proxyEnabled, isFalse);
+    expect(network.proxyChecks, 0);
+    expect(network.proxyRequests, 0);
+  });
+
+  test('beta128: a 429 on a live request switches endpoint and retries',
+      () async {
+    // No check has run: the first attempt goes to the primary and gets
+    // the worker-limit 429, which must now count as a route failure —
+    // the check switches to the secondary and the retry succeeds there.
+    final chain = TmdbConnectivity(
+      hasNetwork: () async => hasNetwork,
+      probeUriFor: (e) => Uri.parse('${e.apiBase}/configuration'),
+      endpoints: <TmdbEndpoint>[
+        TmdbEndpoint(
+            id: 'primary',
+            apiBase: '${network.base}/dead/3',
+            imageBase: '${network.base}/dead/im/'),
+        TmdbEndpoint(
+            id: 'secondary',
+            apiBase: '${network.base}/direct/3',
+            imageBase: '${network.base}/direct/im/'),
+      ],
+      now: () => now,
+      checkTimeout: const Duration(milliseconds: 150),
+      requestTimeout: const Duration(milliseconds: 200),
+    );
+    addTearDown(chain.dispose);
+    final response = await chain.get(network.title, network.proxy);
+    expect(response.statusCode, 200);
+    expect(TmdbEndpointState.instance.current.id, 'secondary');
+    expect(chain.proxyEnabled, isFalse);
+    expect(network.proxyRequests, 0);
+  });
+
+  test('beta128: a persisted endpoint verdict seeds a fresh instance',
+      () async {
+    final chain = TmdbConnectivity(
+      hasNetwork: () async => hasNetwork,
+      probeUriFor: (e) => Uri.parse('${e.apiBase}/configuration'),
+      endpoints: <TmdbEndpoint>[
+        TmdbEndpoint(
+            id: 'primary',
+            apiBase: '${network.base}/dead/3',
+            imageBase: '${network.base}/dead/im/'),
+        TmdbEndpoint(
+            id: 'secondary',
+            apiBase: '${network.base}/direct/3',
+            imageBase: '${network.base}/direct/im/'),
+      ],
+      now: () => now,
+      checkTimeout: const Duration(milliseconds: 150),
+      requestTimeout: const Duration(milliseconds: 200),
+    );
+    addTearDown(chain.dispose);
+    await chain.check(network.proxy);
+    expect(TmdbEndpointState.instance.current.id, 'secondary');
+    final directChecks = network.directChecks;
+    final fresh = TmdbConnectivity(
+      hasNetwork: () async => hasNetwork,
+      probeUriFor: (e) => Uri.parse('${e.apiBase}/configuration'),
+      endpoints: <TmdbEndpoint>[
+        TmdbEndpoint(
+            id: 'primary',
+            apiBase: '${network.base}/dead/3',
+            imageBase: '${network.base}/dead/im/'),
+        TmdbEndpoint(
+            id: 'secondary',
+            apiBase: '${network.base}/direct/3',
+            imageBase: '${network.base}/direct/im/'),
+      ],
+      now: () => now,
+      checkTimeout: const Duration(milliseconds: 150),
+      requestTimeout: const Duration(milliseconds: 200),
+    );
+    addTearDown(fresh.dispose);
+    final response = await fresh.get(network.title, network.proxy);
+    expect(response.statusCode, 200);
+    expect(TmdbEndpointState.instance.current.id, 'secondary');
+    expect(network.directChecks, directChecks,
+        reason: 'a fresh verdict must not re-probe within the window');
+  });
+
+  test('beta128: the route returns to the primary when it recovers',
+      () async {
+    // First check with the primary dead: the route moves to the
+    // secondary. Once the primary answers again (its daily limit
+    // resets) and the healthy verdict expires, the next check must
+    // move the route back — a fallback must not become the primary
+    // forever after one outage.
+    final chain = TmdbConnectivity(
+      hasNetwork: () async => hasNetwork,
+      probeUriFor: (e) => Uri.parse('${e.apiBase}/configuration'),
+      endpoints: <TmdbEndpoint>[
+        TmdbEndpoint(
+            id: 'primary',
+            apiBase: '${network.base}/dead/3',
+            imageBase: '${network.base}/dead/im/'),
+        TmdbEndpoint(
+            id: 'secondary',
+            apiBase: '${network.base}/direct/3',
+            imageBase: '${network.base}/direct/im/'),
+      ],
+      now: () => now,
+      checkTimeout: const Duration(milliseconds: 150),
+      requestTimeout: const Duration(milliseconds: 200),
+    );
+    addTearDown(chain.dispose);
+    await chain.check(network.proxy);
+    expect(TmdbEndpointState.instance.current.id, 'secondary');
+    network.deadEndpoints = false;
+    now = now.add(const Duration(minutes: 6));
+    await chain.check(network.proxy);
+    expect(TmdbEndpointState.instance.current.id, 'primary');
+    expect(TMDB_API_BASE_URL, '${network.base}/dead/3');
+  });
+
+  test('beta128: when every endpoint is dead the generic proxy still works',
+      () async {
+    // Both endpoints answer the limit body; the check must fall through
+    // to the user's generic proxy, which fetches TMDB directly.
+    final chain = TmdbConnectivity(
+      hasNetwork: () async => hasNetwork,
+      probeUriFor: (e) => Uri.parse('${e.apiBase}/configuration'),
+      endpoints: <TmdbEndpoint>[
+        TmdbEndpoint(
+            id: 'primary',
+            apiBase: '${network.base}/dead/3',
+            imageBase: '${network.base}/dead/im/'),
+        TmdbEndpoint(
+            id: 'secondary',
+            apiBase: '${network.base}/dead2/3',
+            imageBase: '${network.base}/dead2/im/'),
+      ],
+      now: () => now,
+      checkTimeout: const Duration(milliseconds: 150),
+      requestTimeout: const Duration(milliseconds: 200),
+    );
+    addTearDown(chain.dispose);
+    await chain.check(network.proxy);
+    expect(chain.proxyEnabled, isTrue);
+    final response = await chain.get(network.title, network.proxy);
+    expect(response.statusCode, 200);
+    expect(network.proxyRequests, 1);
   });
 }

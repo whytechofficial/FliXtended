@@ -9,26 +9,46 @@ import 'package:http/http.dart' as http;
 import '../constants/api_constants.dart';
 import '../constants/app_constants.dart';
 import '../functions/tmdb_request.dart';
+import 'tmdb_endpoints.dart';
 
 /// Shared by both presentations and every TMDB entry point. A proxy route is
 /// earned by an available network, two failed direct checks and a successful
 /// TMDB response through the proxy.
+///
+/// The "direct" leg is itself a fallback chain (beta128): the Cloudflare
+/// worker first, Deno second, direct TMDB last. The check probes each
+/// endpoint's `/configuration` in order and uses the first that answers, so
+/// a worker that hit its daily limit (429 + "error code: 1027") is skipped
+/// instead of failing every request until the counter resets.
 class TmdbConnectivity extends ChangeNotifier {
   TmdbConnectivity({
     http.Client? client,
-    Uri Function()? probeUri,
+    Uri Function(TmdbEndpoint endpoint)? probeUriFor,
+    List<TmdbEndpoint>? endpoints,
     DateTime Function()? now,
     Future<bool> Function()? hasNetwork,
     this.checkTimeout = const Duration(seconds: 4),
     this.requestTimeout = const Duration(seconds: 12),
   })  : _client = client,
-        _probeUri = probeUri ??
-            (() => Uri.parse(
-                '$TMDB_API_BASE_URL/configuration?api_key=$TMDB_API_KEY')),
+        _probeUriFor = probeUriFor ??
+            ((endpoint) => Uri.parse(
+                '${endpoint.apiBase}/configuration?api_key=$TMDB_API_KEY')),
+        _endpoints = endpoints ?? tmdbEndpoints,
         _now = now ?? DateTime.now,
         _hasNetwork = hasNetwork ??
             (() async => (await Connectivity().checkConnectivity())
-                .any((result) => result != ConnectivityResult.none));
+                .any((result) => result != ConnectivityResult.none)) {
+    // The shared route starts at this instance's first endpoint unless it
+    // already holds one of them. In the app the list is the fixed chain,
+    // so this is a no-op; in tests an injected list resets the global back
+    // to its first entry instead of leaking the previous test's endpoint.
+    // A restart seeds the persisted route in _seedFromPersistence on the
+    // first check, overriding this.
+    if (!_endpoints
+        .any((e) => e.id == TmdbEndpointState.instance.current.id)) {
+      TmdbEndpointState.instance.setCurrent(_endpoints.first);
+    }
+  }
 
   static TmdbConnectivity _instance = TmdbConnectivity();
   static TmdbConnectivity get instance => _instance;
@@ -41,7 +61,8 @@ class TmdbConnectivity extends ChangeNotifier {
   String Function()? proxyUrlSource;
 
   final http.Client? _client;
-  final Uri Function() _probeUri;
+  final Uri Function(TmdbEndpoint endpoint) _probeUriFor;
+  final List<TmdbEndpoint> _endpoints;
   final DateTime Function() _now;
   final Future<bool> Function() _hasNetwork;
   bool? _networkAvailable;
@@ -53,7 +74,7 @@ class TmdbConnectivity extends ChangeNotifier {
   bool get proxyEnabled => _proxyEnabled;
   DateTime? _lastCheck;
   String? _checkedProxy;
-  Uri? _checkedProbe;
+  String? _checkedEndpoint;
   Future<void>? _checking;
   int _generation = 0;
   bool _reachable = false;
@@ -66,6 +87,7 @@ class TmdbConnectivity extends ChangeNotifier {
   static const _persistedProxyKey = 'tmdb_last_route_proxy';
   static const _persistedCheckedAtKey = 'tmdb_last_route_checked_at';
   static const _persistedProxyUrlKey = 'tmdb_last_route_proxy_url';
+  static const _persistedEndpointKey = 'tmdb_last_route_endpoint';
   static const _persistedVerdictLifetime = Duration(minutes: 5);
   bool _seededFromPersistence = false;
 
@@ -85,7 +107,16 @@ class TmdbConnectivity extends ChangeNotifier {
       if (_now().difference(checked) > _persistedVerdictLifetime) return;
       final proxied = prefs.getBool(_persistedProxyKey) ?? false;
       _checkedProxy = prefs.getString(_persistedProxyUrlKey);
-      _checkedProbe = _probeUri();
+      final endpointId = prefs.getString(_persistedEndpointKey);
+      if (endpointId != null) {
+        for (final candidate in _endpoints) {
+          if (candidate.id == endpointId) {
+            TmdbEndpointState.instance.setCurrent(candidate);
+            break;
+          }
+        }
+      }
+      _checkedEndpoint = TmdbEndpointState.instance.current.id;
       _lastCheck = checked;
       _reachable = true;
       _setProxy(proxied);
@@ -102,6 +133,8 @@ class TmdbConnectivity extends ChangeNotifier {
         prefs.setBool(_persistedProxyKey, proxied),
         prefs.setInt(_persistedCheckedAtKey, _now().millisecondsSinceEpoch),
         prefs.setString(_persistedProxyUrlKey, proxyUrl),
+        prefs.setString(
+            _persistedEndpointKey, TmdbEndpointState.instance.current.id),
       ]));
     } catch (_) {}
   }
@@ -113,6 +146,7 @@ class TmdbConnectivity extends ChangeNotifier {
         prefs.remove(_persistedProxyKey),
         prefs.remove(_persistedCheckedAtKey),
         prefs.remove(_persistedProxyUrlKey),
+        prefs.remove(_persistedEndpointKey),
       ]));
     } catch (_) {}
   }
@@ -183,7 +217,7 @@ class TmdbConnectivity extends ChangeNotifier {
     final lifetime =
         _reachable ? const Duration(minutes: 5) : const Duration(seconds: 30);
     if (_checkedProxy == proxyUrl &&
-        _checkedProbe == _probeUri() &&
+        _checkedEndpoint == TmdbEndpointState.instance.current.id &&
         age != null &&
         age < lifetime) {
       return;
@@ -200,18 +234,38 @@ class TmdbConnectivity extends ChangeNotifier {
   }
 
   Future<void> _check(String proxyUrl, int generation) async {
-    final direct = _probeUri();
     var reachable = false;
     var useProxy = false;
     if (await _hasUsableNetwork()) {
-      reachable = await _probe(direct);
+      // Fallback chain (beta128): probe the endpoints in list order and
+      // use the first that answers its /configuration — API and images
+      // move together, because both bases come from the same endpoint.
+      // List order (not current-first) on purpose: the app returns to
+      // the primary as soon as it recovers, instead of sitting on a
+      // fallback forever after one outage. A worker that hit its daily
+      // limit answers 429 with a plain-text "error code: 1027" body,
+      // which _probe rejects (not TMDB JSON), so the chain moves on.
+      for (final endpoint in _endpoints) {
+        if (_disposed || generation != _generation || _disabledForSession) {
+          return;
+        }
+        if (await _probe(_probeUriFor(endpoint))) {
+          TmdbEndpointState.instance.setCurrent(endpoint);
+          reachable = true;
+          break;
+        }
+      }
       if (!reachable &&
           !_disabledForSession &&
           _validProxy(proxyUrl) &&
           await _hasUsableNetwork() &&
           generation == _generation) {
+        // Last resort: the user's own generic proxy, fetching TMDB
+        // directly. Wrapping a dead worker here would only repeat its
+        // 429, so the destination is the direct-TMDB configuration URL.
         final proxyWorks = await _probe(
-            tmdbRequestUri(direct.toString(), true, proxyUrl),
+            tmdbRequestUri(
+                _directConfigurationUri().toString(), true, proxyUrl),
             requireSuccess: true);
         if (proxyWorks &&
             !_disabledForSession &&
@@ -232,7 +286,7 @@ class TmdbConnectivity extends ChangeNotifier {
     _checkRevision++;
     _reachable = reachable;
     _checkedProxy = proxyUrl;
-    _checkedProbe = direct;
+    _checkedEndpoint = TmdbEndpointState.instance.current.id;
     _lastCheck = _now();
     _setProxy(useProxy);
     if (reachable) {
@@ -241,6 +295,15 @@ class TmdbConnectivity extends ChangeNotifier {
       // No route works: a restart must not seed this as a verdict.
       _clearPersistedVerdict();
     }
+  }
+
+  /// The direct-TMDB configuration URL, for the generic-proxy probe. Falls
+  /// back to the last endpoint in the list when a test injects endpoints
+  /// without a 'direct' entry.
+  Uri _directConfigurationUri() {
+    final direct = _endpoints.lastWhere((e) => e.id == 'direct',
+        orElse: () => _endpoints.last);
+    return _probeUriFor(direct);
   }
 
   bool _validProxy(String url) {
@@ -295,7 +358,10 @@ class TmdbConnectivity extends ChangeNotifier {
                 : requestTimeout);
         firstAttempt = false;
         return _send(
-            tmdbRequestUri(tmdbUrlWithAdultFlag(url), proxied, proxyUrl),
+            tmdbRequestUri(
+                _rewriteToCurrentEndpoint(tmdbUrlWithAdultFlag(url)),
+                proxied,
+                proxyUrl),
             client: client, timeout: attemptTimeout);
       },
       blocked: (response) => looksBlocked(response.statusCode, response.body),
@@ -304,6 +370,27 @@ class TmdbConnectivity extends ChangeNotifier {
           error is TimeoutException ||
           error is http.ClientException,
     );
+  }
+
+  /// Rewrites a TMDB API URL built against any known endpoint base to the
+  /// endpoint the route check last selected. Callers build their URLs when
+  /// the request is created; a route switch between creation and send (or
+  /// between the first attempt and the retry) must not leave the request
+  /// talking to the dead endpoint. URLs on unknown hosts — the closed-
+  /// server test URL, a proxy-wrapped URL — pass through untouched.
+  ///
+  /// Callers must apply [tmdbUrlWithAdultFlag] BEFORE this rewrite: the
+  /// flag is only added for the direct-TMDB host, so rewriting first
+  /// would drop it (tmdb_adult_flag_test pins this).
+  String _rewriteToCurrentEndpoint(String url) {
+    final current = TmdbEndpointState.instance.current;
+    for (final endpoint in _endpoints) {
+      if (endpoint.id == current.id) continue;
+      if (url.startsWith(endpoint.apiBase)) {
+        return current.apiBase + url.substring(endpoint.apiBase.length);
+      }
+    }
+    return url;
   }
 
   /// [get] for any transport: [send] makes the request on the route it is
@@ -361,8 +448,14 @@ class TmdbConnectivity extends ChangeNotifier {
 
   /// [body] is the raw text, or JSON a transport such as Dio already decoded.
   static bool looksBlocked(int statusCode, Object? body) {
-    // Don't spend proxy traffic on ordinary API errors or server failures.
-    if (statusCode == 429) return false;
+    // A 429 is a route failure now, not an ordinary API error. When the
+    // Cloudflare worker hits its daily limit it answers every request with
+    // 429 + "error code: 1027", and only a route switch (Deno, then direct
+    // TMDB) gets the app working again — so a 429 must trigger the
+    // re-check. A genuine TMDB rate limit still does not enable the
+    // proxy: the probe treats TMDB's error JSON as reachable, the route
+    // stays, and the 429 is returned to the caller.
+    if (statusCode == 429) return true;
     if (statusCode >= 500) {
       return body is String && body.trimLeft().startsWith('<');
     }

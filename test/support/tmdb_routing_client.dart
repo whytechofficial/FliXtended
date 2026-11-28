@@ -1,4 +1,4 @@
-import 'package:flixquest/constants/api_constants.dart';
+import 'package:flixquest/services/tmdb_endpoints.dart';
 import 'package:http/http.dart' as http;
 
 /// Routes the real TMDB HTTP client to a local dependency fixture. Requests to
@@ -10,12 +10,15 @@ class TmdbRoutingClient extends http.BaseClient {
   final http.Client _transport = http.Client();
 
   /// Hosts whose traffic belongs to TMDB: the public API host the tests
-  /// were written against, and the worker the app actually uses as its
-  /// TMDB base URL today. Without the second, probes and searches escape
-  /// to the real worker and the fixture never sees them.
+  /// were written against, and every host in the app's fallback chain
+  /// ([tmdbEndpoints]) — the primary worker, the second-account worker,
+  /// Deno, and direct TMDB. Without all of them, a chain probe escapes
+  /// to the real worker and the fixture never sees it: the real worker
+  /// answers the probe with TMDB's own 401 JSON, which the probe counts
+  /// as reachable, so the route switches away from the proxy under test.
   static bool _isTmdbHost(String host) =>
       host == 'api.themoviedb.org' ||
-      host == Uri.parse(TMDB_API_BASE_URL).host;
+      tmdbEndpoints.any((e) => Uri.parse(e.apiBase).host == host);
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) {
