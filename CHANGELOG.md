@@ -1,26 +1,12 @@
 # FliXtended Changelog
 
-## v4.4.2-beta+129 (2026-11-28)
+## v4.4.2 (2026-11-28)
 
-### 📡 Live TV
-
-- Kaveri's quality list now works on the HD sports servers too. The Torino match showed only Auto because those streams are DASH — the player was reading every stream's quality list as if it were HLS, which finds nothing in a DASH stream. It now reads DASH streams properly, so the list shows every quality the stream offers, like the LivXow app does.
-
-## v4.4.2-beta+128 (2026-11-28)
-
-Two fixes on top of the 4.4.2 stable release.
+The big catch-up — beta92 to beta129: the Material 3 redesign, live sports, new sources for old films, the Christmas hat, and a cleanup of the sources that didn't work. Plus two fixes on top: movie data keeps working when the main service is down, and Kaveri's quality list works on every sports server.
 
 ### 🔁 Movie data keeps working when the main service is down
 
 - The app now has a backup route for its movie data. When the main service hits its daily limit, the app switches to a backup on its own — posters included — instead of Home failing with "Something went wrong". The backup is checked automatically, and when the main service is back, the app goes back to it.
-
-### 📡 Live TV
-
-- Kaveri's quality list now shows every quality the stream offers (240p to 1080p), like the LivXow app does. Before, it only showed Auto — now you can pick one yourself.
-
-## v4.4.2 (2026-12-01)
-
-The big catch-up — beta92 to beta126: the Material 3 redesign, live sports, new sources for old films, the Christmas hat, and a cleanup of the sources that didn't work.
 
 ### 🎄 Christmas
 
@@ -37,6 +23,7 @@ The big catch-up — beta92 to beta126: the Material 3 redesign, live sports, ne
 
 - Kaveri is a fourth live TV source — live sports. An Events screen shows today's matches, plus 99 sports channels.
 - Kaveri actually plays now: the fix for its encryption means 17 of 28 channels played in testing, and a live ISL match streamed cleanly. Some channels still fail — dead links on their side, or ones that never finish loading.
+- Kaveri's quality list now shows every quality the stream offers (240p to 1080p), like the LivXow app does — on the HLS servers and on the HD DASH servers alike. Before, it only showed Auto — now you can pick one yourself.
 - Work on making live channels start faster ran through beta99–104, but they still don't start any faster in testing — that one's still open.
 - Sony Pal still can't play — its format needs a decoder this phone doesn't have.
 
