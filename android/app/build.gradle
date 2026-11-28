@@ -24,6 +24,13 @@ if (flutterVersionName == null) {
     flutterVersionName = '1.0'
 }
 
+// 4.4.2.1: the release version has four parts, which Flutter's pubspec
+// version cannot express (it only parses x.y.z+build — "4.4.2.1+132" fails
+// pub get and the build silently falls back to 1.0/1). The pubspec stays
+// 4.4.2+132 for the build number; the version the app shows is set here.
+// On the next version bump, update this line to match the new version.
+def displayVersionName = '4.4.2.1'
+
 def keystoreProperties = new Properties()
 def keystorePropertiesFile = rootProject.file('key.properties')
 if (keystorePropertiesFile.exists()) {
@@ -59,7 +66,7 @@ android {
         minSdkVersion flutter.minSdkVersion
         targetSdkVersion 36
         versionCode flutterVersionCode.toInteger()
-        versionName flutterVersionName
+        versionName displayVersionName
         multiDexEnabled true
     }
 
