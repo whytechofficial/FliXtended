@@ -1,5 +1,11 @@
 # FliXtended Changelog
 
+## v4.4.2-beta+129 (2026-11-28)
+
+### 📡 Live TV
+
+- Kaveri's quality list now works on the HD sports servers too. The Torino match showed only Auto because those streams are DASH — the player was reading every stream's quality list as if it were HLS, which finds nothing in a DASH stream. It now reads DASH streams properly, so the list shows every quality the stream offers, like the LivXow app does.
+
 ## v4.4.2-beta+128 (2026-11-28)
 
 Two fixes on top of the 4.4.2 stable release.
