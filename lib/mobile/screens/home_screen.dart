@@ -25,6 +25,7 @@ import '../../widgets/common_widgets.dart'
     show AppStreamingService, appStreamingServices;
 import '../../widgets/hosted_ads_banner.dart';
 import '../../widgets/liquid_glass.dart';
+import '../../widgets/santa_hat.dart';
 import '../app/mobile_tabs.dart';
 import '../collections.dart';
 import '../my_list.dart';
@@ -598,6 +599,9 @@ class _HomeHeaderDelegate extends SliverPersistentHeaderDelegate {
       ),
     );
     return Stack(
+      // Beta125: the Santa hat on the header logo pokes above the bar
+      // while Christmas is live, so the band must not clip it.
+      clipBehavior: Clip.none,
       fit: StackFit.expand,
       children: <Widget>[
         background,
@@ -664,20 +668,25 @@ class _HomeHeader extends StatelessWidget {
                     height: 1,
                     letterSpacing: 1.2,
                   ),
-                  leading: SizedBox.square(
-                    dimension: 40,
-                    child: LiquidGlass(
-                      borderRadius: BorderRadius.circular(999),
-                      blurSigma: 12,
-                      // Beta115: the header logo circle is a frosted
-                      // pill at the pill standard.
-                      glass: true,
-                      maxSigma: LiquidGlass.pillBlurSigma,
-                      child: Center(
-                        child: AppLogo(
-                          fallbackAsset:
-                              'assets/images/flixtended_mark.svg',
-                          height: 26,
+                  leading: SantaHatOverlay(
+                    // Beta125: the F logo wears the Santa hat while
+                    // Christmas is live (Dec 1–27); the overlay's gate
+                    // is the same showSnowCaps switch as the snow caps.
+                    child: SizedBox.square(
+                      dimension: 40,
+                      child: LiquidGlass(
+                        borderRadius: BorderRadius.circular(999),
+                        blurSigma: 12,
+                        // Beta115: the header logo circle is a frosted
+                        // pill at the pill standard.
+                        glass: true,
+                        maxSigma: LiquidGlass.pillBlurSigma,
+                        child: Center(
+                          child: AppLogo(
+                            fallbackAsset:
+                                'assets/images/flixtended_mark.svg',
+                            height: 26,
+                          ),
                         ),
                       ),
                     ),
