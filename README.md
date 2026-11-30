@@ -28,6 +28,19 @@
 
 ---
 
+## 🆚 Why FliXtended?
+
+FliXtended is a fork of FlixQuest, built for viewers in India, with additional sources for Indian cinema, Asian drama and older films, free Indian live television, dedicated live sports coverage, and a distinct visual identity.
+
+- **India-first discovery** — Trending rows in Malayalam, Tamil, Hindi and Telugu sit alongside the world charts, and Indian titles are tried on Karamara, Hampi, Nalanda and Dholavira first.
+- **Indian movie sources** — Hampi (Castle), Nalanda (NetMirror) and Dholavira (MxPlayer) are direct providers built into the app. They continue to work even if the scraper backend is unavailable.
+- **Asian drama — Madurai** — Madurai (Dramacool) is a dedicated source for K-Drama and Asian drama.
+- **Older films — Travancore** — Travancore (YouTube) is a dedicated source for older films, with official channels listed first and playback up to 720p.
+- **Free Indian live TV — Ganga** — Ganga provides 342 free Indian channels from a playlist bundled with the app, requiring no server.
+- **Live sports — Kaveri** — Kaveri is a dedicated live sports source, with an Events screen for today's matches and 99 sports channels.
+- **Reliable playback** — TMDB metadata is served through a fallback proxy chain, so details and posters load even where TMDB is blocked, and the direct providers above continue to play when the scraper backend is down.
+- **Distinct identity** — A charcoal (#111315) and gold (#D89838) Material 3 design with a ribbon-F mark, and QR sign-in to sign the TV in from a phone.
+
 ## ✨ Features
 
 ### 🎬 Extensive Movie & TV Show Catalog
