@@ -1,5 +1,10 @@
 # FliXtended Changelog
 
+## v4.4.2-beta135 (2026-12-01)
+
+- The Santa hat on the Home header F logo is repositioned to sit on the F: smaller (34 dp, down from 46), shifted down and right, so the fur trim rests on the F's top bar and the pompom stays inside the circle instead of hanging off its left edge.
+- 32-bit (armeabi-v7a) support is back in this build — the fat APK again, so it opens on 32-bit TVs like the Firestick 4K Max gen2. Beta134 proved the TV launch crash was the 32-bit drop: it opened fine on the Firestick where 4.4.2.2 would not.
+
 ## v4.4.2.2 (2026-11-29)
 
 This release fixes playback: every movie and episode failed to start because the app's history database refused to open — that is fixed, and Play works again. The big catch-up — beta92 to beta129: the Material 3 redesign, live sports, new sources for old films, the Christmas hat, and a cleanup of the sources that didn't work. Plus two fixes on top: movie data keeps working when the main service is down, and Kaveri's quality list works on every sports server. This release fixes the update screen: it used to collapse into one giant download button with nothing else on it — the version card, the required notice and the what's-new list are back, and the Download button is a proper glass pill at the bottom.

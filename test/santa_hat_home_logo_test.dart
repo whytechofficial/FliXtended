@@ -87,8 +87,8 @@ MIXPANEL_API_KEY=<redacted>
     final image = tester.widget<Image>(hatFinder());
     expect(image.image, isA<AssetImage>());
     expect((image.image as AssetImage).assetName, SantaHatOverlay.asset);
-    // The pose: the trim crosses the logo's top bar, the dome rises
-    // above the circle, the pompom flops down-left over its edge.
+    // The pose: the trim sits on the logo's top bar, the dome rises
+    // above the circle, the pompom flops down-left inside its rim.
     final positioned = tester.widget<Positioned>(
       find.ancestor(
         of: hatFinder(),
