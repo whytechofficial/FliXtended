@@ -43,7 +43,7 @@ import 'common.dart';
 /// upload comes first, so it is the default. If only one language is
 /// found the labels are plain qualities ("360p", "720p").
 ///
-/// Quality: every direct MP4 the Android client offers is returned
+/// Quality: every direct MP4 the clients offer is returned
 /// (one per height), plus an "Adaptive" entry when YouTube gives out
 /// a manifest — DASH preferred, HLS as fallback — so the quality menu
 /// has real choices. The manifest is what carries the higher
@@ -86,8 +86,11 @@ abstract final class YouTube {
   static const _maxLanguages = 8;
 
   /// Resolve attempts for each non-primary language (the primary
-  /// language keeps [_maxResolveAttempts]).
-  static const _maxOtherLanguageAttempts = 2;
+  /// language keeps [_maxResolveAttempts]). Beta142: raised from 2 —
+  /// on Jio a language version can vanish for one run when its top
+  /// uploads fail to resolve (slow player calls), so the group gets
+  /// more chances before it is dropped.
+  static const _maxOtherLanguageAttempts = 4;
 
   static final _languagePatterns = <String, RegExp>{
     for (final name in languageNames)
@@ -471,7 +474,11 @@ abstract final class YouTube {
     // The Android client gives the ready-to-play MP4 files. The iOS
     // client is asked in parallel for an adaptive (HLS) manifest, which
     // carries every quality; if it does not answer, only the MP4 files
-    // are offered.
+    // are offered. Beta142: the WEB client is asked too — on-device,
+    // the Vettam uploads gave neither mobile client a manifest at all,
+    // so the quality stayed locked at 360p; the WEB response is the
+    // third chance at a manifest, and it sometimes also lists a 720p
+    // MP4 the mobile clients do not.
     final responses = await Future.wait([
       _postJson(
         _playerUrl,
@@ -497,9 +504,22 @@ abstract final class YouTube {
         client: client,
         timeout: _playerTimeout,
       ),
+      _postJson(
+        _playerUrl,
+        {
+          'context': {'client': _webContext()},
+          'videoId': candidate.videoId,
+          'contentCheckOk': true,
+          'racyCheckOk': true,
+        },
+        _webUserAgent,
+        client: client,
+        timeout: _playerTimeout,
+      ),
     ]);
     final player = responses[0];
     final iosPlayer = responses[1];
+    final webPlayer = responses[2];
     if (player == null) {
       return const ProviderLoadResult(
         errorMessage: 'Travancore: YouTube did not answer',
@@ -538,17 +558,23 @@ abstract final class YouTube {
         );
       }
     }
-    final formats = player['streamingData']?['formats'];
-    if (formats is! List) {
+    final formatLists = <List>[
+      if (player['streamingData']?['formats'] is List)
+        player['streamingData']!['formats'] as List,
+      if (webPlayer?['streamingData']?['formats'] is List)
+        webPlayer!['streamingData']!['formats'] as List,
+    ];
+    if (formatLists.isEmpty) {
       return const ProviderLoadResult(
         errorMessage: 'Travancore: no playable streams found',
       );
     }
-    // Every direct MP4 the Android client offers, one per height
-    // (usually 360p, sometimes 720p), so the player's quality menu can
-    // switch between them.
+    // Every direct MP4 the clients offer, one per height (usually
+    // 360p, sometimes 720p), so the player's quality menu can switch
+    // between them. Android wins a height both clients list.
     final byHeight = <int, ({String url, String label})>{};
-    for (final format in formats) {
+    for (final formats in formatLists) {
+      for (final format in formats) {
       if (format is! Map<String, dynamic>) continue;
       // Only direct URLs: a signatureCipher would need the player JS
       // to decipher, which this provider does not do.
@@ -565,6 +591,7 @@ abstract final class YouTube {
             ? label
             : (height > 0 ? '${height}p' : 'YouTube'),
       );
+      }
     }
     if (byHeight.isEmpty) {
       return const ProviderLoadResult(
@@ -592,9 +619,11 @@ abstract final class YouTube {
     final dashUrl =
         player['streamingData']?['dashManifestUrl']?.toString() ??
             iosPlayer?['streamingData']?['dashManifestUrl']?.toString() ??
+            webPlayer?['streamingData']?['dashManifestUrl']?.toString() ??
             '';
     final hlsUrl = iosPlayer?['streamingData']?['hlsManifestUrl']?.toString() ??
         player['streamingData']?['hlsManifestUrl']?.toString() ??
+        webPlayer?['streamingData']?['hlsManifestUrl']?.toString() ??
         '';
     if (dashUrl.isNotEmpty) {
       links.add(RegularVideoLinks(
@@ -750,6 +779,12 @@ abstract final class YouTube {
         if (result.success && result.videoLinks?.isNotEmpty == true) {
           playable.add((entries[i].key, result));
         } else {
+          // A language version dropping out of the menu (beta141:
+          // Tamil vanished for one run) leaves no trace otherwise.
+          debugPrint(
+            'Travancore: dropped language ${entries[i].key}: '
+            '${result.errorMessage ?? lastError}',
+          );
           lastError = result.errorMessage ?? lastError;
         }
       }

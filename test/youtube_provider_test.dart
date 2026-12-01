@@ -141,10 +141,13 @@ String _playerJson({
 
 /// Routes InnerTube search/player calls to canned fixtures. [players]
 /// maps a videoId to its player JSON; any unlisted videoId answers
-/// UNPLAYABLE.
+/// UNPLAYABLE. [webPlayers] answers the WEB client call for a videoId,
+/// so a test can give the WEB client a different response from the
+/// mobile clients (a manifest, or a 720p MP4 they do not list).
 MockClient _youtubeClient({
   required String search,
   required Map<String, String> players,
+  Map<String, String> webPlayers = const {},
 }) {
   return MockClient((http.Request request) async {
     if (request.url.path.contains('/search')) {
@@ -153,6 +156,12 @@ MockClient _youtubeClient({
     if (request.url.path.contains('/player')) {
       final body = jsonDecode(request.body) as Map<String, dynamic>;
       final videoId = body['videoId']?.toString() ?? '';
+      final clientName =
+          body['context']?['client']?['clientName']?.toString() ?? '';
+      if (clientName == 'WEB') {
+        final webFixture = webPlayers[videoId];
+        if (webFixture != null) return http.Response(webFixture, 200);
+      }
       final fixture = players[videoId];
       if (fixture != null) return http.Response(fixture, 200);
       return http.Response(
@@ -413,6 +422,116 @@ void main() {
           'https://example.com/video-vettam-mal.m3u8');
       expect(adaptive.first.isM3U8, isTrue);
       expect(adaptive.first.isDash, isNot(true));
+    });
+
+    test('beta142: WEB client manifest becomes Adaptive when mobiles give none',
+        () async {
+      // Beta141 on-device: the Vettam uploads gave neither mobile
+      // client a manifest, so the quality stayed locked at 360p. The
+      // WEB client is the third chance at one.
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'vettam-mal',
+            title: 'Vettam Malayalam Full Movie',
+            length: '2:30:00',
+            channelId: 'UCohACvzMUuJhJ7llReBHRag',
+            owner: 'Malayalam Movies',
+          ),
+        ]),
+        players: {
+          'vettam-mal': _playerJson(
+            videoId: 'vettam-mal',
+            channelId: 'UCohACvzMUuJhJ7llReBHRag',
+            author: 'Malayalam Movies',
+          ),
+        },
+        webPlayers: {
+          'vettam-mal': _playerJson(
+            videoId: 'vettam-mal',
+            channelId: 'UCohACvzMUuJhJ7llReBHRag',
+            author: 'Malayalam Movies',
+            dashManifestUrl: 'https://example.com/video-vettam-mal-web.mpd',
+          ),
+        },
+      );
+      final result = await YouTube.loadMovie(
+        tmdbId: 2,
+        title: 'Vettam',
+        releaseYear: 2004,
+        runtimeMinutes: 150,
+        client: client,
+      );
+      expect(result.success, isTrue);
+      final adaptive = result.videoLinks!
+          .where((link) => (link.quality ?? '') == 'Adaptive')
+          .toList();
+      expect(adaptive, hasLength(1));
+      expect(adaptive.first.url,
+          'https://example.com/video-vettam-mal-web.mpd');
+      expect(adaptive.first.isDash, isTrue);
+    });
+
+    test('beta142: WEB client 720p MP4 is offered when mobiles only have 360p',
+        () async {
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'vettam-mal',
+            title: 'Vettam Malayalam Full Movie',
+            length: '2:30:00',
+            channelId: 'UCohACvzMUuJhJ7llReBHRag',
+            owner: 'Malayalam Movies',
+          ),
+        ]),
+        players: {
+          'vettam-mal': _playerJson(
+            videoId: 'vettam-mal',
+            channelId: 'UCohACvzMUuJhJ7llReBHRag',
+            author: 'Malayalam Movies',
+          ),
+        },
+        webPlayers: {
+          'vettam-mal': _playerJson(
+            videoId: 'vettam-mal',
+            channelId: 'UCohACvzMUuJhJ7llReBHRag',
+            author: 'Malayalam Movies',
+            formats: [
+              {
+                'itag': 22,
+                'mimeType': 'video/mp4; codecs="avc1.64001F, mp4a.40.2"',
+                'width': 1280,
+                'height': 720,
+                'qualityLabel': '720p',
+                'url': 'https://example.com/video-vettam-mal-720.mp4',
+              },
+              {
+                'itag': 18,
+                'mimeType': 'video/mp4; codecs="avc1.42001E, mp4a.40.2"',
+                'width': 640,
+                'height': 360,
+                'qualityLabel': '360p',
+                'url': 'https://example.com/video-vettam-mal-360-web.mp4',
+              },
+            ],
+          ),
+        },
+      );
+      final result = await YouTube.loadMovie(
+        tmdbId: 2,
+        title: 'Vettam',
+        releaseYear: 2004,
+        runtimeMinutes: 150,
+        client: client,
+      );
+      expect(result.success, isTrue);
+      expect(
+          result.videoLinks!.map((link) => link.quality).toList(),
+          ['720p', '360p']);
+      // Android wins the 360p tie: the WEB copy of the same height is
+      // not offered alongside it.
+      expect(result.videoLinks![1].url,
+          'https://example.com/video-vettam-mal-360.mp4');
     });
 
     test('rejects a narrated story even when it is the only long video',

@@ -1,5 +1,11 @@
 # FliXtended Changelog
 
+## v4.4.3-beta142 (2026-12-02)
+
+- Travancore quality, second try: beta141's DASH fix did nothing on-device — the Vettam uploads handed neither mobile client a manifest at all, so the quality stayed locked at 360p. The provider now asks the WEB client too (a third chance at the manifest) and also takes the 720p MP4 the WEB response sometimes lists — the Quality sheet should finally show more than 360p.
+- Travancore languages, steadier: Tamil vanished from the Audio menu for one run because its top uploads failed to resolve and the group was dropped after 2 tries — it now gets 4 tries, and a dropped language is logged so it can be traced.
+- 32-bit (armeabi-v7a) support stays in this build — the fat APK again, so it opens on 32-bit TVs like the Firestick 4K Max gen2.
+
 ## v4.4.3-beta141 (2026-12-02)
 
 - Travancore quality, fixed properly: the app used to read only YouTube's ready-made MP4 files (360p, sometimes 720p) and miss everything above — the 720p/1080p/2160p ladder lives in YouTube's adaptive streams, so the provider now takes the DASH manifest (HLS as fallback) as the Adaptive entry and the player offers the full ladder, just like YouTube's own menu.
