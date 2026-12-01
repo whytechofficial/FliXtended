@@ -101,6 +101,27 @@ android {
        }
    }
 
+    // Stable builds are ARM-only (see the Dec 1 decision): the Intel
+    // (x86_64) code is for PC emulators and no real phone or TV needs
+    // it. The Flutter tool only copies its own engine/app .so files for
+    // the --target-platform ABIs, but other libraries' native files
+    // (here: a 6 KB DataStore helper from an AndroidX AAR, which ships
+    // every ABI) still leak into the APK, so aapt2 keeps listing x86_64
+    // and an emulator could install a build that can never run on it.
+    // Excluding lib/x86_64/* here makes the stable APK truly ARM-only.
+    // Gated on a project property so BETA builds (which keep x86_64 for
+    // emulator testing) are unaffected: pass
+    // ORG_GRADLE_PROJECT_flixtendedExcludeX86_64=true in the
+    // environment when building a stable, and omit it for betas.
+    packagingOptions {
+        jniLibs {
+            if (project.hasProperty('flixtendedExcludeX86_64') &&
+                    project.property('flixtendedExcludeX86_64') == 'true') {
+                excludes += ['lib/x86_64/*']
+            }
+        }
+    }
+
     // `flutter build apk --split-per-abi` adds 1000/2000/4000 to each ABI's
     // versionCode. Every APK keeps the pubspec build number instead, so the
     // in-app updater's build comparison holds and devices can move between
