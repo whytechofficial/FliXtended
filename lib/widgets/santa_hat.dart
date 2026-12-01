@@ -18,32 +18,34 @@ class SantaHatOverlay extends StatelessWidget {
   final Widget child;
 
   /// The hat artwork is 512x436 (aspect 1.174) and its fur trim sits
-  /// ~54% down the artwork. Beta136: measured from the actual assets,
-  /// aligned by the MOUTH (the fur trim), never the pompom tail.
-  /// The F is flixtended_mark.svg (viewBox 108, three slanted bars),
-  /// rendered 26 dp high and centred in the 40 dp circle: its top bar
-  /// is a parallelogram (16.12,20.42)->(35.80,10.58) top edge,
-  /// (16.12,23.43)->(35.80,13.59) bottom edge — centreline midpoint
-  /// (25.96,17.00), length 22.0 dp, slope -0.50. The hat's trim band
-  /// (PIL: per-column white y-range, pompom excluded) runs
-  /// (482,147)->(110,323) px, slope -0.47 — parallel to the bar —
-  /// length 411 px = 0.804 x image width, ~43 px thick, about the
-  /// bar's own thickness. Mouth length = bar length gives width
-  /// 27.4 dp, so hatWidth 28; hatLeft +10 / hatTop +4 then put the
-  /// trim centreline on the bar centreline (ends match within 0.6 dp:
-  /// (36.35,12.04) vs (35.80,12.08) and (16.02,21.67) vs
-  /// (16.12,21.92)). The dome top lands at y 5.5, inside the circle,
-  /// and the pompom (x 11-17, y 22-27) inside it too.
-  /// Why beta135 (34/-5/+5) still missed: its trim centreline sat at
-  /// y 10.6, 6.4 dp above the bar centre (17.0) — the beta135 estimate
-  /// had put the bar at y~8, the top of the mark, not the bar centre —
-  /// and its mouth was 27.3 dp long against a 22 dp bar, so it
-  /// overhung the bar and floated on the circle rim, dome poking
-  /// 3.2 dp above the circle (user's Dec 1 photo). Same pose as the
-  /// v4 icon, only sized and seated by the mouth on the top bar.
-  static const double hatWidth = 28;
-  static const double hatTop = 4;
-  static const double hatLeft = 10;
+  /// ~54% down the artwork. Beta137: the hat is a cap WORN by the F —
+  /// it perches ON TOP of the top bar and the F stays fully visible
+  /// underneath, top bar included. The trim's LOWER edge rests on the
+  /// bar's TOP edge (gap +0.18..+1.13 dp in a PIL render check, zero
+  /// hat pixels over any part of the F), never on the bar's centreline
+  /// the way beta136 did — beta136 put the trim centreline on the bar
+  /// centreline and covered 73% of the F, which is what the user
+  /// objected to ("completely blocked the view of the letter F").
+  /// Root cause of beta136: it measured the F as 26 dp tall, but
+  /// AppLogo renders the 108x108 viewBox into a 26x26 box
+  /// (BoxFit.contain), so the mark itself is only 21 dp tall — the
+  /// real top bar is (11.81,17.83)->(27.70,9.89), centreline midpoint
+  /// (19.76,15.08), length 17.76 dp, slope -0.50, ~6 dp up-left of
+  /// the phantom bar beta136 aimed at (verified against the user's
+  /// Dec 1 beta136 screenshot: the visible gold starts at the real
+  /// bar's left edge). The hat's trim (PIL: centreline
+  /// (106,319.9)->(482,146.4) px, slope -0.46, ~42.7 px thick
+  /// perpendicular, length 414 px = 0.809 x image width) is parallel
+  /// to the bar; mouth length = bar length gives width 22 dp, and
+  /// aligning the trim's lower-edge midpoint to the bar's top-edge
+  /// midpoint, then lifting 0.8 dp along the bar normal so no hat
+  /// pixel touches the bar, gives hatLeft 6.4 / hatTop 2.3. Dome top
+  /// lands at y 3.2, inside the circle; the pompom (x 7.2-11.1,
+  /// y 17.1-20.5) clears the F's left edge (x 11.81) by ~0.7 dp.
+  /// Same pose as the v4 icon, only smaller and perched, not draped.
+  static const double hatWidth = 22;
+  static const double hatTop = 2.3;
+  static const double hatLeft = 6.4;
 
   static const String asset = 'assets/images/santa_hat.png';
 
