@@ -157,7 +157,10 @@ abstract final class YouTube {
   /// title loads. Raised 2 -> 5 in beta124: the on-device log showed
   /// the real film was sometimes the 3rd+ candidate while the top 2
   /// were narrated videos, so stopping at 2 made playback a lottery.
-  static const _maxResolveAttempts = 5;
+  /// Raised 5 -> 8 in beta144: the 2160p Matinee Now HD upload of
+  /// Vettam ranks below the 360p one (its duration is further from
+  /// the TMDB runtime), so the cap has to reach it.
+  static const _maxResolveAttempts = 8;
 
   /// A full film must be at least this long when the TMDB runtime is
   /// unknown (strict fallback mode).
@@ -477,6 +480,26 @@ abstract final class YouTube {
   /// exists for a 360p-only upload too, so presence alone says nothing
   /// about the ladder. DASH manifests list `height="N"`, HLS masters
   /// list `RESOLUTION=WxH`.
+  /// Tallest video-only stream in the clients' adaptive formats, or
+  /// 0 when none list any. The manifest URL is not the only place the
+  /// ladder lives — the adaptive formats carry it too — and this is
+  /// what the beta144 log reports per upload.
+  static int _maxAdaptiveHeight(List<Map<String, dynamic>?> players) {
+    var max = 0;
+    for (final player in players) {
+      final adaptive = player?['streamingData']?['adaptiveFormats'];
+      if (adaptive is! List) continue;
+      for (final format in adaptive) {
+        if (format is! Map<String, dynamic>) continue;
+        final mimeType = format['mimeType']?.toString() ?? '';
+        if (!mimeType.startsWith('video/')) continue;
+        final height = (format['height'] as num?)?.toInt() ?? 0;
+        if (height > max) max = height;
+      }
+    }
+    return max;
+  }
+
   static Future<int> _manifestMaxHeight(
     String url, {
     required bool isDash,
@@ -734,6 +757,16 @@ abstract final class YouTube {
         ));
       }
     }
+    // Beta144 diagnostics: what each client actually handed us for
+    // this upload — the log is the only way to see why an upload with
+    // a 2160p menu (Matinee Now HD) still resolves at 360p.
+    debugPrint(
+      'Travancore: resolve ${candidate.videoId} '
+      'dash=${dashUrl.isNotEmpty} hls=${hlsUrl.isNotEmpty} '
+      'muxedMax=${heights.isEmpty ? 0 : heights.first} '
+      'adaptiveMax=${_maxAdaptiveHeight([player, iosPlayer, webPlayer])} '
+      'ladder=$ladderHeight',
+    );
     // Best-quality score: the tallest stream anywhere in the upload
     // (manifest ladder or muxed MP4) dominates; a manifest is a small
     // bonus on top (DASH above HLS — the player can switch qualities),
@@ -769,20 +802,37 @@ abstract final class YouTube {
     var lastError = 'Travancore: no full-movie match found on YouTube';
     ProviderLoadResult? best;
     var bestScore = -1;
+    String? bestVideoId;
     for (final candidate in candidates) {
       final resolved = await _resolveCandidate(candidate, client: client);
       final result = resolved.result;
       if (result.success && result.videoLinks?.isNotEmpty == true) {
+        debugPrint(
+          'Travancore: try ${candidate.videoId} score=${resolved.score}',
+        );
         if (resolved.score > bestScore) {
           best = result;
           bestScore = resolved.score;
+          bestVideoId = candidate.videoId;
         }
-        if (bestScore ~/ 10 >= 1080) return best!;
+        if (bestScore ~/ 10 >= 1080) {
+          debugPrint(
+            'Travancore: chose $bestVideoId score=$bestScore',
+          );
+          return best!;
+        }
       } else {
+        debugPrint(
+          'Travancore: try ${candidate.videoId} failed: '
+          '${result.errorMessage}',
+        );
         lastError = result.errorMessage ?? lastError;
       }
     }
-    if (best != null) return best;
+    if (best != null) {
+      debugPrint('Travancore: chose $bestVideoId score=$bestScore');
+      return best;
+    }
     return ProviderLoadResult(errorMessage: lastError);
   }
 
@@ -861,6 +911,13 @@ abstract final class YouTube {
       }
       final entries = groups.entries.take(_maxLanguages).toList();
       final primaryLanguage = entries.first.key;
+      // Beta144 diagnostics: which uploads the app even considers,
+      // in rank order — if the 2160p copy is missing here, no
+      // resolver change can ever pick it.
+      debugPrint(
+        'Travancore: ${entries.length} languages, primary $primaryLanguage '
+        'candidates: ${entries.first.value.take(8).map((c) => '${c.videoId}(${c.durationSeconds}s)').join(', ')}',
+      );
 
       final results = await Future.wait([
         for (final entry in entries)
