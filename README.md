@@ -15,13 +15,13 @@
   <img src="https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter&logoColor=white" alt="Flutter">
   <img src="https://img.shields.io/badge/Dart-3.x-0175C2?logo=dart&logoColor=white" alt="Dart">
   <img src="https://img.shields.io/badge/Platform-Android%20%7C%20Android%20TV-3DDC84?logo=android&logoColor=white" alt="Platform">
-  <img src="https://img.shields.io/badge/Version-4.4.2.2-blue" alt="Version">
+  <img src="https://img.shields.io/badge/Version-4.4.3-blue" alt="Version">
   <img src="https://img.shields.io/badge/License-GPL--3.0-green" alt="License">
 </p>
 
 <p align="center">
-  📥 <strong>Latest release: v4.4.2.2</strong> —
-  <a href="https://github.com/whytechofficial/FliXtended/releases/tag/v4.4.2.2">Download the APK</a> ·
+  📥 <strong>Latest release: v4.4.3</strong> —
+  <a href="https://github.com/whytechofficial/FliXtended/releases/tag/v4.4.3">Download the APK</a> ·
   <a href="https://flixtended.pages.dev">Website</a> ·
   <a href="https://t.me/FliXtended">Telegram</a>
 </p>
