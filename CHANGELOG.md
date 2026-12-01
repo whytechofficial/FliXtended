@@ -1,5 +1,19 @@
 # FliXtended Changelog
 
+## v4.4.3 (2026-12-01)
+
+### 🎄 Christmas hat, fixed
+
+- The Santa hat on the Home header F logo now sits on the F like a cap it is wearing — the whole F and the whole top bar stay visible underneath. It took three tries: beta135 floated on the circle, beta136 covered most of the F (it aimed at a 26 dp mark that doesn't exist on screen — the real mark is 21 dp), and beta137 finally perched the trim on the bar's top edge with nothing touching the F.
+
+### 📺 TV launch crash, fixed
+
+- 32-bit (armeabi-v7a) support is back, so the app opens on 32-bit TVs like the Firestick 4K Max gen2 again. 4.4.2.2 dropped it to stay under 100 MB and those TVs installed it, then flashed back to the launcher. Beta134 proved the cause: the same build with 32-bit back in opened fine on the Firestick.
+
+### 📦 Smaller stable build
+
+- The stable build no longer ships the Intel (x86_64) code — that is only for PC emulators, and no real phone or TV needs it. The stable is ARM only now (64-bit + 32-bit), so it stays under 100 MB with 32-bit back in. Beta builds keep all three, so they can still be tested on PC emulators.
+
 ## v4.4.2-beta137 (2026-12-01)
 
 - The Santa hat on the Home header F logo is perched on the F's top bar like a worn cap — the whole F and the whole top bar stay visible underneath. Beta136 put the trim on the bar's centreline and covered most of the F; this time the trim's lower edge rests on the bar's top edge, measured from the real 21 dp mark (beta136 aimed at a 26 dp mark that doesn't exist on screen). Hat is smaller again (22 dp).
