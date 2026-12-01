@@ -267,9 +267,63 @@ void main() {
         client: client,
       );
       expect(result.success, isTrue);
-      expect(result.videoLinks!.single.url,
+      // beta140: every direct MP4 per height is returned now (not just
+      // the best one), highest first, so the quality menu has real
+      // choices — the 720p link is still first.
+      expect(result.videoLinks!.length, 2);
+      expect(result.videoLinks![0].url,
           'https://example.com/video-vid720-720.mp4');
-      expect(result.videoLinks!.single.quality, '720p');
+      expect(result.videoLinks![0].quality, '720p');
+      expect(result.videoLinks![1].url,
+          'https://example.com/video-vid720-360.mp4');
+      expect(result.videoLinks![1].quality, '360p');
+    });
+
+    test('beta140: returns one link per language, labelled for the Sound menu',
+        () async {
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'vettam-mal',
+            title: 'Vettam Malayalam Full Movie',
+            length: '2:30:00',
+            channelId: 'UCohACvzMUuJhJ7llReBHRag',
+            owner: 'Malayalam Movies',
+          ),
+          _videoRenderer(
+            videoId: 'vettam-hin',
+            title: 'Vettam Hindi Full Movie',
+            length: '2:30:00',
+            channelId: 'UCohACvzMUuJhJ7llReBHRag',
+            owner: 'Hindi Movies',
+          ),
+        ]),
+        players: {
+          'vettam-mal': _playerJson(
+            videoId: 'vettam-mal',
+            channelId: 'UCohACvzMUuJhJ7llReBHRag',
+            author: 'Malayalam Movies',
+          ),
+          'vettam-hin': _playerJson(
+            videoId: 'vettam-hin',
+            channelId: 'UCohACvzMUuJhJ7llReBHRag',
+            author: 'Hindi Movies',
+          ),
+        },
+      );
+      final result = await YouTube.loadMovie(
+        tmdbId: 2,
+        title: 'Vettam',
+        releaseYear: 2004,
+        runtimeMinutes: 150,
+        client: client,
+      );
+      expect(result.success, isTrue);
+      expect(
+          result.videoLinks!.map((link) => link.quality).toList(),
+          ['Malayalam · 360p', 'Hindi · 360p']);
+      expect(YouTube.languageOfSourceKey('Malayalam · 360p'), 'Malayalam');
+      expect(YouTube.languageOfSourceKey('360p'), isNull);
     });
 
     test('rejects a narrated story even when it is the only long video',

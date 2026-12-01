@@ -15,6 +15,7 @@ import 'package:flixquest/models/offline_download.dart';
 import '../../models/movie_stream_metadata.dart';
 import '../../models/provider_video_source.dart';
 import '../../video_providers/names.dart';
+import '../../video_providers/youtube.dart';
 import '../../video_providers/provider_loader.dart';
 import '../../video_providers/common.dart';
 import '../../functions/video_utils.dart';
@@ -299,6 +300,10 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
   late final Map<String, Future<ProviderLoaderResult>> _providerResults;
   final Map<String, List<RegularVideoLinks>> _rawVideoLinksByProvider = {};
   late Map<String, String> _activeSources;
+
+  /// The language version (Malayalam, Hindi, ...) the viewer picked in the
+  /// Sound menu; null until they pick one.
+  String? _activeLanguage;
   late List<BetterPlayerSubtitlesSource> _activeSubtitles;
   late Map<String, BetterPlayerVideoFormat?>? _activeVideoFormats;
   late Map<String, Map<String, String>> _activeVideoHeaders;
@@ -953,6 +958,20 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
         break;
       case BetterPlayerEventType.changedResolution:
         final name = event.parameters?['name']?.toString();
+        var changedLanguage = name == null
+            ? null
+            : YouTube.languageOfSourceKey(name) ??
+                (YouTube.languageNames.contains(name) ? name : null);
+        final changedUrl = event.parameters?['url']?.toString();
+        if (changedLanguage == null && changedUrl != null) {
+          for (final entry in _activeSources.entries) {
+            if (entry.value == changedUrl) {
+              changedLanguage = YouTube.languageOfSourceKey(entry.key);
+              break;
+            }
+          }
+        }
+        if (changedLanguage != null) _activeLanguage = changedLanguage;
         settings.analytics.trackQualityChanged(quality: name ?? 'automatic');
         _trackPlaybackEvent('quality_changed', value: name ?? 'automatic');
         break;
@@ -3135,6 +3154,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
       setState(() {
         _currentProviderCode = providerCode;
         _activeSources = Map.of(nextSource.videoSources);
+        _activeLanguage = null;
         _activeSubtitles = List.of(nextSource.subtitles);
         _activeVideoFormats = Map.of(nextSource.videoFormats);
         _activeVideoHeaders = Map.of(nextSource.videoHeaders);
@@ -4143,11 +4163,65 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
 
   /// Audio on its own button, split out of the combined panel: the viewer
   /// reaches soundtracks directly instead of through the subtitles control.
+  /// The language versions of this film (Malayalam, Hindi, ...) found by the
+  /// YouTube provider; empty unless there are at least two.
+  List<String> get _languageVersions {
+    final languages = <String>[];
+    for (final key in _activeSources.keys) {
+      final language = YouTube.languageOfSourceKey(key);
+      if (language != null && !languages.contains(language)) {
+        languages.add(language);
+      }
+    }
+    return languages.length > 1 ? languages : const <String>[];
+  }
+
+  /// The language being played: the viewer's last pick, otherwise the
+  /// language of the source the player started on.
+  String? get _currentLanguage {
+    if (_activeLanguage != null) return _activeLanguage;
+    final started = VideoUtils.preferredVideoSource(
+      _activeSources,
+      widget.settings.defaultVideoResolution,
+    );
+    return started == null ? null : YouTube.languageOfSourceKey(started.key);
+  }
+
+  /// Switches to another language version at the viewer's preferred
+  /// quality, keeping the playback position.
+  void _selectLanguage(String language) {
+    final options = <String, String>{
+      for (final entry in _activeSources.entries)
+        if (YouTube.languageOfSourceKey(entry.key) == language)
+          entry.key: entry.value,
+    };
+    if (options.isEmpty) return;
+    // The adaptive manifest is only a fallback choice, never the default.
+    final fixedQuality = <String, String>{
+      for (final entry in options.entries)
+        if (!entry.key.toLowerCase().contains('adaptive'))
+          entry.key: entry.value,
+    };
+    final pick = VideoUtils.preferredVideoSource(
+      fixedQuality.isEmpty ? options : fixedQuality,
+      widget.settings.defaultVideoResolution,
+    );
+    if (pick == null) return;
+    _activeLanguage = language;
+    _betterPlayerController.setResolution(pick.value);
+  }
+
   void _showAudioSwitcher() {
     showPlayerSheet<void>(
       context: context,
       builder: (sheetContext) => _AudioSwitcherSheet(
         controller: _betterPlayerController,
+        languages: _languageVersions,
+        selectedLanguage: _currentLanguage,
+        onLanguageSelected: (language) {
+          _selectLanguage(language);
+          Navigator.pop(sheetContext);
+        },
         onClose: () => Navigator.pop(sheetContext),
         onAudioSelected: (track) {
           _betterPlayerController.setAudioTrack(track);
@@ -4753,7 +4827,16 @@ class _AudioSwitcherSheet extends StatelessWidget {
     required this.controller,
     required this.onClose,
     required this.onAudioSelected,
+    this.languages = const <String>[],
+    this.selectedLanguage,
+    this.onLanguageSelected,
   });
+
+  /// Language versions of the film (separate videos), listed above the
+  /// audio tracks inside one video.
+  final List<String> languages;
+  final String? selectedLanguage;
+  final ValueChanged<String>? onLanguageSelected;
 
   final BetterPlayerController controller;
   final VoidCallback onClose;
@@ -4798,6 +4881,13 @@ class _AudioSwitcherSheet extends StatelessWidget {
           controller: scrollController,
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
           children: [
+            for (final language in languages)
+              BetterPlayerSelectionTile(
+                title: language,
+                subtitle: null,
+                selected: language == selectedLanguage,
+                onTap: () => onLanguageSelected?.call(language),
+              ),
             for (final (index, track) in tracks.indexed)
               BetterPlayerSelectionTile(
                 title: _audioTrackTitle(track, index),

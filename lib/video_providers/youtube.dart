@@ -31,6 +31,21 @@ import 'common.dart';
 /// (song lists, synopses) — and the provider now tries up to 5
 /// passing candidates instead of 2, so one narrated video on top no
 /// longer decides the whole lookup.
+///
+/// Languages: a film is often on YouTube in several language versions
+/// (Malayalam original, Hindi / Tamil dubs, ...). loadMovie also
+/// searches "<title> <language> full movie" for each language in
+/// [languageNames], runs every hit through the same filters,
+/// keeps the best upload per language, and returns one link per
+/// language labelled "<Language> · <quality>" (e.g. "Malayalam · 360p").
+/// The viewer chooses the language in the player's Sound menu (see
+/// [languageOfSourceKey]) or in its quality menu. The best-ranked
+/// upload comes first, so it is the default. If only one language is
+/// found the labels are plain qualities ("360p", "720p").
+///
+/// Quality: every direct MP4 the Android client offers is returned
+/// (one per height), plus an "Adaptive" HLS entry when YouTube gives
+/// out a manifest, so the quality menu has real choices.
 abstract final class YouTube {
   // InnerTube search uses the public WEB key; the ANDROID player
   // client needs no key at all (youtube_explode_dart's androidSdkless
@@ -40,6 +55,88 @@ abstract final class YouTube {
       'https://www.youtube.com/youtubei/v1/search?key=AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8&prettyPrint=false';
   static const _playerUrl =
       'https://www.youtube.com/youtubei/v1/player?prettyPrint=false';
+
+  /// Language names the provider searches for and recognises in an
+  /// upload's title. Each one gets its own "<title> <language> full
+  /// movie" search. Add a name here to cover another language.
+  static const languageNames = <String>[
+    'Malayalam',
+    'Hindi',
+    'Tamil',
+    'Telugu',
+    'Kannada',
+    'Bengali',
+    'Marathi',
+    'Gujarati',
+    'Punjabi',
+    'Odia',
+    'Urdu',
+    'Assamese',
+    'Bhojpuri',
+    'English',
+  ];
+
+  /// Label for an upload whose title names no language.
+  static const originalLabel = 'Original';
+
+  /// At most this many language versions are returned for one film.
+  static const _maxLanguages = 8;
+
+  /// Resolve attempts for each non-primary language (the primary
+  /// language keeps [_maxResolveAttempts]).
+  static const _maxOtherLanguageAttempts = 2;
+
+  static final _languagePatterns = <String, RegExp>{
+    for (final name in languageNames)
+      name: RegExp('\\b${name.toLowerCase()}\\b', caseSensitive: false),
+  };
+
+  /// "English subtitles", "with Hindi sub", "subtitles in English":
+  /// these name the subtitle language, not the audio language, so
+  /// they are removed before language detection.
+  static final _subtitleMention = RegExp(
+    r'\b(?:with\s+)?(?:malayalam|hindi|tamil|telugu|kannada|bengali|marathi|'
+    r'gujarati|punjabi|odia|urdu|assamese|bhojpuri|english)'
+    r'\s+(?:subs?|subtitles?|cc|captions?)\b'
+    r'|\b(?:subs?|subtitles?)\s+in\s+\w+\b',
+    caseSensitive: false,
+  );
+
+  /// Languages named in [text], in the order they appear.
+  static List<String> _languagesIn(String text) {
+    final cleaned = text.replaceAll(_subtitleMention, ' ');
+    final found = <(String, int)>[];
+    for (final entry in _languagePatterns.entries) {
+      final match = entry.value.firstMatch(cleaned);
+      if (match != null) found.add((entry.key, match.start));
+    }
+    found.sort((a, b) => a.$2.compareTo(b.$2));
+    return found.map((entry) => entry.$1).toList(growable: false);
+  }
+
+  /// The audio language of an upload: the first language named in its
+  /// title; failing that, the language its description names when it
+  /// names exactly one; otherwise [originalLabel].
+  static String _detectLanguage(_YouTubeCandidate candidate) {
+    final fromTitle = _languagesIn(candidate.title);
+    if (fromTitle.isNotEmpty) return fromTitle.first;
+    final fromDescription = _languagesIn(candidate.description);
+    if (fromDescription.length == 1) return fromDescription.first;
+    return originalLabel;
+  }
+
+  /// The language a link label belongs to ("Malayalam · 360p" gives
+  /// "Malayalam"), or null when the label is not a language version.
+  /// The player uses this to list the language versions in its Sound
+  /// menu.
+  static String? languageOfSourceKey(String key) {
+    final separator = key.indexOf(' · ');
+    if (separator < 0) return null;
+    final prefix = key.substring(0, separator).trim();
+    return languageNames.contains(prefix) || prefix == originalLabel
+        ? prefix
+        : null;
+  }
 
   static const _searchTimeout = Duration(seconds: 15);
   static const _playerTimeout = Duration(seconds: 15);
@@ -61,6 +158,9 @@ abstract final class YouTube {
 
   static const _androidUserAgent =
       'com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip';
+
+  static const _iosUserAgent =
+      'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)';
 
   static const _webUserAgent =
       'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 '
@@ -226,6 +326,19 @@ abstract final class YouTube {
         'osVersion': '11',
       };
 
+  static Map<String, dynamic> _iosContext() => {
+        'clientName': 'IOS',
+        'clientVersion': '20.10.4',
+        'deviceMake': 'Apple',
+        'deviceModel': 'iPhone16,2',
+        'userAgent': _iosUserAgent,
+        'osName': 'iPhone',
+        'osVersion': '18.3.2.22D82',
+        'hl': 'en',
+        'timeZone': 'UTC',
+        'utcOffsetMinutes': 0,
+      };
+
   static Map<String, dynamic> _webContext() => {
         'clientName': 'WEB',
         'clientVersion': '2.20240111.09.00',
@@ -352,18 +465,38 @@ abstract final class YouTube {
     _YouTubeCandidate candidate, {
     http.Client? client,
   }) async {
-    final player = await _postJson(
-      _playerUrl,
-      {
-        'context': {'client': _androidContext()},
-        'videoId': candidate.videoId,
-        'contentCheckOk': true,
-        'racyCheckOk': true,
-      },
-      _androidUserAgent,
-      client: client,
-      timeout: _playerTimeout,
-    );
+    // The Android client gives the ready-to-play MP4 files. The iOS
+    // client is asked in parallel for an adaptive (HLS) manifest, which
+    // carries every quality; if it does not answer, only the MP4 files
+    // are offered.
+    final responses = await Future.wait([
+      _postJson(
+        _playerUrl,
+        {
+          'context': {'client': _androidContext()},
+          'videoId': candidate.videoId,
+          'contentCheckOk': true,
+          'racyCheckOk': true,
+        },
+        _androidUserAgent,
+        client: client,
+        timeout: _playerTimeout,
+      ),
+      _postJson(
+        _playerUrl,
+        {
+          'context': {'client': _iosContext()},
+          'videoId': candidate.videoId,
+          'contentCheckOk': true,
+          'racyCheckOk': true,
+        },
+        _iosUserAgent,
+        client: client,
+        timeout: _playerTimeout,
+      ),
+    ]);
+    final player = responses[0];
+    final iosPlayer = responses[1];
     if (player == null) {
       return const ProviderLoadResult(
         errorMessage: 'Travancore: YouTube did not answer',
@@ -408,9 +541,10 @@ abstract final class YouTube {
         errorMessage: 'Travancore: no playable streams found',
       );
     }
-    var bestUrl = '';
-    var bestHeight = -1;
-    var bestLabel = '';
+    // Every direct MP4 the Android client offers, one per height
+    // (usually 360p, sometimes 720p), so the player's quality menu can
+    // switch between them.
+    final byHeight = <int, ({String url, String label})>{};
     for (final format in formats) {
       if (format is! Map<String, dynamic>) continue;
       // Only direct URLs: a signatureCipher would need the player JS
@@ -420,15 +554,42 @@ abstract final class YouTube {
       final mimeType = format['mimeType']?.toString() ?? '';
       if (!mimeType.startsWith('video/mp4')) continue;
       final height = (format['height'] as num?)?.toInt() ?? 0;
-      if (height <= bestHeight) continue;
-      bestUrl = url;
-      bestHeight = height;
-      bestLabel = format['qualityLabel']?.toString() ?? '${height}p';
+      if (byHeight.containsKey(height)) continue;
+      final label = format['qualityLabel']?.toString() ?? '';
+      byHeight[height] = (
+        url: url,
+        label: label.isNotEmpty
+            ? label
+            : (height > 0 ? '${height}p' : 'YouTube'),
+      );
     }
-    if (bestUrl.isEmpty) {
+    if (byHeight.isEmpty) {
       return const ProviderLoadResult(
         errorMessage: 'Travancore: no direct stream found for this title',
       );
+    }
+    final heights = byHeight.keys.toList()..sort((a, b) => b.compareTo(a));
+    final links = <RegularVideoLinks>[
+      for (final height in heights)
+        RegularVideoLinks(
+          url: byHeight[height]!.url,
+          quality: byHeight[height]!.label,
+          isM3U8: false,
+          headers: {'User-Agent': _androidUserAgent},
+        ),
+    ];
+    // Last, so the plain MP4 stays the default: the adaptive manifest,
+    // when YouTube hands one out, lets the player pick any quality.
+    final hlsUrl = iosPlayer?['streamingData']?['hlsManifestUrl']?.toString() ??
+        player['streamingData']?['hlsManifestUrl']?.toString() ??
+        '';
+    if (hlsUrl.isNotEmpty) {
+      links.add(RegularVideoLinks(
+        url: hlsUrl,
+        quality: 'Adaptive',
+        isM3U8: true,
+        headers: {'User-Agent': _iosUserAgent},
+      ));
     }
     final subtitles = <RegularSubtitleLinks>[];
     final captionTracks = player['captions']
@@ -451,16 +612,26 @@ abstract final class YouTube {
     }
     return ProviderLoadResult(
       success: true,
-      videoLinks: [
-        RegularVideoLinks(
-          url: bestUrl,
-          quality: bestLabel.isNotEmpty ? bestLabel : 'YouTube',
-          isM3U8: false,
-          headers: {'User-Agent': _androidUserAgent},
-        ),
-      ],
+      videoLinks: links,
       subtitleLinks: subtitles,
     );
+  }
+
+  /// Tries [candidates] in order and returns the first playable
+  /// result, or the last error when none resolve.
+  static Future<ProviderLoadResult> _resolveFirstPlayable(
+    Iterable<_YouTubeCandidate> candidates, {
+    http.Client? client,
+  }) async {
+    var lastError = 'Travancore: no full-movie match found on YouTube';
+    for (final candidate in candidates) {
+      final result = await _resolveCandidate(candidate, client: client);
+      if (result.success && result.videoLinks?.isNotEmpty == true) {
+        return result;
+      }
+      lastError = result.errorMessage ?? lastError;
+    }
+    return ProviderLoadResult(errorMessage: lastError);
   }
 
   static Future<ProviderLoadResult> loadMovie({
@@ -482,44 +653,110 @@ abstract final class YouTube {
         queryParts.add(releaseYear.toString());
       }
       queryParts.add('full movie');
-      final search = await _postJson(
-        _searchUrl,
-        {
-          'context': {'client': _webContext()},
-          'query': queryParts.join(' '),
-        },
-        _webUserAgent,
-        client: client,
-        timeout: _searchTimeout,
+      // The plain query first, then one query per language. They run
+      // in parallel; a failed search simply contributes nothing.
+      final queries = <String>[
+        queryParts.join(' '),
+        for (final language in languageNames)
+          '$wantedTitle $language full movie',
+      ];
+      final responses = await Future.wait(
+        queries.map(
+          (query) => _postJson(
+            _searchUrl,
+            {
+              'context': {'client': _webContext()},
+              'query': query,
+            },
+            _webUserAgent,
+            client: client,
+            timeout: _searchTimeout,
+          ),
+        ),
       );
-      if (search == null) {
+      if (responses.every((response) => response == null)) {
         return const ProviderLoadResult(
           errorMessage: 'Travancore: YouTube search did not answer',
         );
       }
-      final candidates = _rankCandidates(
-        candidates: _parseSearchResults(search),
+      final seenVideoIds = <String>{};
+      final merged = <_YouTubeCandidate>[];
+      for (final response in responses) {
+        if (response == null) continue;
+        for (final candidate in _parseSearchResults(response)) {
+          if (seenVideoIds.add(candidate.videoId)) merged.add(candidate);
+        }
+      }
+      final ranked = _rankCandidates(
+        candidates: merged,
         title: wantedTitle,
         runtimeMinutes: runtimeMinutes,
       );
-      if (candidates.isEmpty) {
+      if (ranked.isEmpty) {
         return const ProviderLoadResult(
           errorMessage:
               'Travancore: no full-movie match found on YouTube',
         );
       }
-      var lastError =
-          'Travancore: no full-movie match found on YouTube';
-      for (final candidate
-          in candidates.take(_maxResolveAttempts)) {
-        final result =
-            await _resolveCandidate(candidate, client: client);
-        if (result.success && result.videoLinks?.isNotEmpty == true) {
-          return result;
-        }
-        lastError = result.errorMessage ?? lastError;
+
+      // Group the passing uploads by language, best-ranked first. The
+      // first group is the language of the best overall upload.
+      final groups = <String, List<_YouTubeCandidate>>{};
+      for (final candidate in ranked) {
+        groups
+            .putIfAbsent(_detectLanguage(candidate), () => [])
+            .add(candidate);
       }
-      return ProviderLoadResult(errorMessage: lastError);
+      final entries = groups.entries.take(_maxLanguages).toList();
+      final primaryLanguage = entries.first.key;
+
+      final results = await Future.wait([
+        for (final entry in entries)
+          _resolveFirstPlayable(
+            entry.value.take(
+              entry.key == primaryLanguage
+                  ? _maxResolveAttempts
+                  : _maxOtherLanguageAttempts,
+            ),
+            client: client,
+          ),
+      ]);
+
+      var lastError = 'Travancore: no full-movie match found on YouTube';
+      final playable = <(String, ProviderLoadResult)>[];
+      for (var i = 0; i < entries.length; i++) {
+        final result = results[i];
+        if (result.success && result.videoLinks?.isNotEmpty == true) {
+          playable.add((entries[i].key, result));
+        } else {
+          lastError = result.errorMessage ?? lastError;
+        }
+      }
+      if (playable.isEmpty) return ProviderLoadResult(errorMessage: lastError);
+      // One language: identical to the pre-language behaviour.
+      if (playable.length == 1) return playable.first.$2;
+
+      final links = <RegularVideoLinks>[];
+      for (final (language, result) in playable) {
+        for (final link in result.videoLinks!) {
+          final quality = (link.quality ?? '').trim();
+          link.quality = quality.isEmpty
+              ? language
+              : '$language \u00b7 $quality';
+          links.add(link);
+        }
+      }
+      debugPrint(
+        'Travancore: ${playable.length} language versions: '
+        '${playable.map((entry) => entry.$1).join(', ')}',
+      );
+      return ProviderLoadResult(
+        success: true,
+        videoLinks: links,
+        // Subtitles come from the best-ranked upload only, so they
+        // always match one of the listed videos.
+        subtitleLinks: playable.first.$2.subtitleLinks,
+      );
     } catch (error) {
       return ProviderLoadResult(errorMessage: 'Travancore: $error');
     }

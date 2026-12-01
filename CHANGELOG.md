@@ -1,5 +1,11 @@
 # FliXtended Changelog
 
+## v4.4.3-beta140 (2026-12-02)
+
+- Travancore (YouTube) now finds every language version of a film: play Vettam and the player's Sound menu lists Malayalam, Hindi, Tamil and the rest it finds, one file per language, original first — switching keeps your place. The quality menu is real now too: every quality YouTube offers (usually 360p, sometimes 720p) plus an Adaptive entry, instead of Auto-only.
+- TMDB is now direct-first (from beta139): the app tries direct TMDB before any worker, so Airtel, Vi, BSNL and Wi-Fi users never touch a worker at all — only Jio users (direct blocked) fall through to the Cloudflare workers, then Deno. Both workers and Deno were exhausted before midnight on 1 Dec, so this should stop the daily evening outage. Fail-safe stays: each route is probed with a 4-second timeout, and the working route is cached for 5 minutes.
+- 32-bit (armeabi-v7a) support stays in this build — the fat APK again, so it opens on 32-bit TVs like the Firestick 4K Max gen2.
+
 ## v4.4.3-beta139 (2026-12-01)
 
 - TMDB is now direct-first: the app tries direct TMDB before any worker, so Airtel, Vi, BSNL and Wi-Fi users never touch a worker at all — only Jio users (direct blocked) fall through to the Cloudflare workers, then Deno. Both workers and Deno were exhausted before midnight on 1 Dec, so this should stop the daily evening outage. Fail-safe stays: each route is probed with a 4-second timeout, and the working route is cached for 5 minutes.
