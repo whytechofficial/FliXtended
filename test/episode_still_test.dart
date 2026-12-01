@@ -53,7 +53,7 @@ void main() {
 
       expect(
         url,
-        'https://jiofix.aadilsamjeed.workers.dev/im/w300/s2.jpg',
+        'https://image.tmdb.org/t/p/w300/s2.jpg',
       );
     });
 
@@ -71,7 +71,7 @@ void main() {
 
       expect(
         url,
-        'https://jiofix.aadilsamjeed.workers.dev/im/w300/s1.jpg',
+        'https://image.tmdb.org/t/p/w300/s1.jpg',
       );
     });
 
@@ -182,11 +182,11 @@ void main() {
 
       expect(
         request.stillUrl,
-        'https://jiofix.aadilsamjeed.workers.dev/im/w300/s2.jpg',
+        'https://image.tmdb.org/t/p/w300/s2.jpg',
       );
       expect(
         request.toMap()['stillUrl'],
-        'https://jiofix.aadilsamjeed.workers.dev/im/w300/s2.jpg',
+        'https://image.tmdb.org/t/p/w300/s2.jpg',
       );
     });
 
@@ -240,7 +240,7 @@ void main() {
 
       expect(
         url,
-        'https://jiofix.aadilsamjeed.workers.dev/im/w300/s2.jpg',
+        'https://image.tmdb.org/t/p/w300/s2.jpg',
       );
     });
 
@@ -256,7 +256,7 @@ void main() {
 
       expect(
         url,
-        'https://jiofix.aadilsamjeed.workers.dev/im/w300/s1.jpg',
+        'https://image.tmdb.org/t/p/w300/s1.jpg',
       );
     });
 

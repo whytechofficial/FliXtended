@@ -655,4 +655,16 @@ void main() {
     expect(response.statusCode, 200);
     expect(network.proxyRequests, 1);
   });
+
+  test('beta139: the live chain tries direct TMDB before any worker', () {
+    // 1 Dec 2026: both Cloudflare workers and Deno were exhausted before
+    // midnight, so every user was on direct TMDB anyway. Direct first
+    // means Airtel / Vi / BSNL / Wi-Fi users never touch a worker at
+    // all; only Jio users (direct blocked) fall through to them.
+    expect(
+        tmdbEndpoints.map((e) => e.id).toList(),
+        ['direct', 'cloudflare', 'cloudflare2', 'deno']);
+    expect(tmdbEndpoints.first.apiBase, 'https://api.themoviedb.org/3');
+    expect(tmdbEndpoints.first.imageBase, 'https://image.tmdb.org/t/p/');
+  });
 }

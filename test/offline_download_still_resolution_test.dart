@@ -148,7 +148,7 @@ void main() {
       await provider.resolveStill(item, source);
       expect(
         provider.stillFor(item),
-        'https://jiofix.aadilsamjeed.workers.dev/im/w300/s2.jpg',
+        'https://image.tmdb.org/t/p/w300/s2.jpg',
       );
 
       // A second lookup does not fetch again.
@@ -179,7 +179,7 @@ void main() {
         provider.stillFor(
           download(id: 'tv_1396_s1_e1', episodeId: 62085, episodeNumber: 1),
         ),
-        'https://jiofix.aadilsamjeed.workers.dev/im/w300/s1.jpg',
+        'https://image.tmdb.org/t/p/w300/s1.jpg',
       );
     });
 
@@ -214,7 +214,7 @@ void main() {
       await provider.resolveStill(item, working);
       expect(
         provider.stillFor(item),
-        'https://jiofix.aadilsamjeed.workers.dev/im/w300/s2.jpg',
+        'https://image.tmdb.org/t/p/w300/s2.jpg',
       );
       expect(working.episodesCalls, 1);
     });
@@ -236,7 +236,7 @@ void main() {
       await provider.resolveStill(item, working);
       expect(
         provider.stillFor(item),
-        'https://jiofix.aadilsamjeed.workers.dev/im/w300/s2.jpg',
+        'https://image.tmdb.org/t/p/w300/s2.jpg',
       );
       expect(working.episodesCalls, 1);
     });
@@ -289,7 +289,7 @@ void main() {
       await second.resolveStill(item, freshSource);
       expect(
         second.stillFor(item),
-        'https://jiofix.aadilsamjeed.workers.dev/im/w300/s2.jpg',
+        'https://image.tmdb.org/t/p/w300/s2.jpg',
       );
       expect(freshSource.episodesCalls, 0);
     });

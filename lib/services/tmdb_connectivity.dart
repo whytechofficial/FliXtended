@@ -15,11 +15,12 @@ import 'tmdb_endpoints.dart';
 /// earned by an available network, two failed direct checks and a successful
 /// TMDB response through the proxy.
 ///
-/// The "direct" leg is itself a fallback chain (beta128): the Cloudflare
-/// worker first, Deno second, direct TMDB last. The check probes each
-/// endpoint's `/configuration` in order and uses the first that answers, so
-/// a worker that hit its daily limit (429 + "error code: 1027") is skipped
-/// instead of failing every request until the counter resets.
+/// The route is a fallback chain (beta128, direct-first since beta139,
+/// 1 Dec 2026): direct TMDB first, then the Cloudflare workers, then
+/// Deno. The check probes each endpoint's `/configuration` in order and
+/// uses the first that answers, so a worker that hit its daily limit
+/// (429 + "error code: 1027") is skipped instead of failing every
+/// request until the counter resets.
 class TmdbConnectivity extends ChangeNotifier {
   TmdbConnectivity({
     http.Client? client,

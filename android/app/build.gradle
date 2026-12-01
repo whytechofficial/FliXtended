@@ -29,7 +29,7 @@ if (flutterVersionName == null) {
 // pub get and the build silently falls back to 1.0/1). The pubspec stays
 // 4.4.2+132 for the build number; the version the app shows is set here.
 // On the next version bump, update this line to match the new version.
-def displayVersionName = '4.4.3'
+def displayVersionName = '4.4.3-beta'
 
 def keystoreProperties = new Properties()
 def keystorePropertiesFile = rootProject.file('key.properties')
