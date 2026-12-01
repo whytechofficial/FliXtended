@@ -1,5 +1,11 @@
 # FliXtended Changelog
 
+## v4.4.3-beta141 (2026-12-02)
+
+- Travancore quality, fixed properly: the app used to read only YouTube's ready-made MP4 files (360p, sometimes 720p) and miss everything above — the 720p/1080p/2160p ladder lives in YouTube's adaptive streams, so the provider now takes the DASH manifest (HLS as fallback) as the Adaptive entry and the player offers the full ladder, just like YouTube's own menu.
+- Travancore layout, Karamara-style: the Audio button now shows whenever a film has language versions to pick from (it was hidden because each YouTube file carries a single audio track), and the Quality sheet now lists only the playing language's qualities — pick the language in Audio, pick its quality in Quality.
+- 32-bit (armeabi-v7a) support stays in this build — the fat APK again, so it opens on 32-bit TVs like the Firestick 4K Max gen2.
+
 ## v4.4.3-beta140 (2026-12-02)
 
 - Travancore (YouTube) now finds every language version of a film: play Vettam and the player's Sound menu lists Malayalam, Hindi, Tamil and the rest it finds, one file per language, original first — switching keeps your place. The quality menu is real now too: every quality YouTube offers (usually 360p, sometimes 720p) plus an Adaptive entry, instead of Auto-only.

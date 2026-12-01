@@ -44,8 +44,11 @@ import 'common.dart';
 /// found the labels are plain qualities ("360p", "720p").
 ///
 /// Quality: every direct MP4 the Android client offers is returned
-/// (one per height), plus an "Adaptive" HLS entry when YouTube gives
-/// out a manifest, so the quality menu has real choices.
+/// (one per height), plus an "Adaptive" entry when YouTube gives out
+/// a manifest — DASH preferred, HLS as fallback — so the quality menu
+/// has real choices. The manifest is what carries the higher
+/// qualities (720p/1080p/2160p): the ready-made MP4s top out at 360p,
+/// sometimes 720p.
 abstract final class YouTube {
   // InnerTube search uses the public WEB key; the ANDROID player
   // client needs no key at all (youtube_explode_dart's androidSdkless
@@ -580,10 +583,28 @@ abstract final class YouTube {
     ];
     // Last, so the plain MP4 stays the default: the adaptive manifest,
     // when YouTube hands one out, lets the player pick any quality.
+    // The manifest is the only route to the higher qualities YouTube
+    // shows (720p/1080p/2160p): the ready-made MP4s top out at 360p,
+    // sometimes 720p, while everything above lives in the adaptive
+    // streams. DASH is preferred — it carries the full ladder — with
+    // HLS as the fallback, since the iOS client does not always hand
+    // out an HLS manifest for a video.
+    final dashUrl =
+        player['streamingData']?['dashManifestUrl']?.toString() ??
+            iosPlayer?['streamingData']?['dashManifestUrl']?.toString() ??
+            '';
     final hlsUrl = iosPlayer?['streamingData']?['hlsManifestUrl']?.toString() ??
         player['streamingData']?['hlsManifestUrl']?.toString() ??
         '';
-    if (hlsUrl.isNotEmpty) {
+    if (dashUrl.isNotEmpty) {
+      links.add(RegularVideoLinks(
+        url: dashUrl,
+        quality: 'Adaptive',
+        isM3U8: false,
+        isDash: true,
+        headers: {'User-Agent': _androidUserAgent},
+      ));
+    } else if (hlsUrl.isNotEmpty) {
       links.add(RegularVideoLinks(
         url: hlsUrl,
         quality: 'Adaptive',

@@ -95,6 +95,8 @@ String _playerJson({
   String? shortDescription,
   List<Map<String, dynamic>>? formats,
   List<Map<String, dynamic>>? captions,
+  String? dashManifestUrl,
+  String? hlsManifestUrl,
 }) {
   return jsonEncode({
     'playabilityStatus': {'status': status},
@@ -118,6 +120,8 @@ String _playerJson({
               'url': 'https://example.com/video-$videoId-360.mp4',
             },
           ],
+      if (dashManifestUrl != null) 'dashManifestUrl': dashManifestUrl,
+      if (hlsManifestUrl != null) 'hlsManifestUrl': hlsManifestUrl,
     },
     'captions': {
       'playerCaptionsTracklistRenderer': {
@@ -324,6 +328,91 @@ void main() {
           ['Malayalam · 360p', 'Hindi · 360p']);
       expect(YouTube.languageOfSourceKey('Malayalam · 360p'), 'Malayalam');
       expect(YouTube.languageOfSourceKey('360p'), isNull);
+    });
+
+    test('beta141: DASH manifest becomes the Adaptive entry', () async {
+      // Vettam on-device: YouTube's own menu offers 720p-2160p for the
+      // same upload, but the app only saw the 360p MP4 — the higher
+      // qualities live in the adaptive streams, so the manifest is the
+      // only route to them.
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'vettam-mal',
+            title: 'Vettam Malayalam Full Movie',
+            length: '2:30:00',
+            channelId: 'UCohACvzMUuJhJ7llReBHRag',
+            owner: 'Malayalam Movies',
+          ),
+        ]),
+        players: {
+          'vettam-mal': _playerJson(
+            videoId: 'vettam-mal',
+            channelId: 'UCohACvzMUuJhJ7llReBHRag',
+            author: 'Malayalam Movies',
+            dashManifestUrl: 'https://example.com/video-vettam-mal.mpd',
+            hlsManifestUrl: 'https://example.com/video-vettam-mal.m3u8',
+          ),
+        },
+      );
+      final result = await YouTube.loadMovie(
+        tmdbId: 2,
+        title: 'Vettam',
+        releaseYear: 2004,
+        runtimeMinutes: 150,
+        client: client,
+      );
+      expect(result.success, isTrue);
+      // One Adaptive entry, and it is the DASH one — DASH is preferred
+      // over HLS when both are offered.
+      final adaptive = result.videoLinks!
+          .where((link) => (link.quality ?? '') == 'Adaptive')
+          .toList();
+      expect(adaptive, hasLength(1));
+      expect(adaptive.first.url,
+          'https://example.com/video-vettam-mal.mpd');
+      expect(adaptive.first.isDash, isTrue);
+      expect(adaptive.first.isM3U8, isFalse);
+      expect(result.videoLinks!.first.quality, '360p');
+    });
+
+    test('beta141: HLS manifest becomes the Adaptive entry when no DASH',
+        () async {
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'vettam-mal',
+            title: 'Vettam Malayalam Full Movie',
+            length: '2:30:00',
+            channelId: 'UCohACvzMUuJhJ7llReBHRag',
+            owner: 'Malayalam Movies',
+          ),
+        ]),
+        players: {
+          'vettam-mal': _playerJson(
+            videoId: 'vettam-mal',
+            channelId: 'UCohACvzMUuJhJ7llReBHRag',
+            author: 'Malayalam Movies',
+            hlsManifestUrl: 'https://example.com/video-vettam-mal.m3u8',
+          ),
+        },
+      );
+      final result = await YouTube.loadMovie(
+        tmdbId: 2,
+        title: 'Vettam',
+        releaseYear: 2004,
+        runtimeMinutes: 150,
+        client: client,
+      );
+      expect(result.success, isTrue);
+      final adaptive = result.videoLinks!
+          .where((link) => (link.quality ?? '') == 'Adaptive')
+          .toList();
+      expect(adaptive, hasLength(1));
+      expect(adaptive.first.url,
+          'https://example.com/video-vettam-mal.m3u8');
+      expect(adaptive.first.isM3U8, isTrue);
+      expect(adaptive.first.isDash, isNot(true));
     });
 
     test('rejects a narrated story even when it is the only long video',
