@@ -94,6 +94,7 @@ String _playerJson({
   String status = 'OK',
   String? shortDescription,
   List<Map<String, dynamic>>? formats,
+  List<Map<String, dynamic>>? adaptiveFormats,
   List<Map<String, dynamic>>? captions,
   String? dashManifestUrl,
   String? hlsManifestUrl,
@@ -122,6 +123,7 @@ String _playerJson({
           ],
       if (dashManifestUrl != null) 'dashManifestUrl': dashManifestUrl,
       if (hlsManifestUrl != null) 'hlsManifestUrl': hlsManifestUrl,
+      if (adaptiveFormats != null) 'adaptiveFormats': adaptiveFormats,
     },
     'captions': {
       'playerCaptionsTracklistRenderer': {
@@ -667,6 +669,152 @@ void main() {
       final urls =
           result.videoLinks!.map((link) => link.url).toList();
       expect(urls, contains('https://example.com/video-vettam-hi-720.mp4'));
+      expect(urls,
+          isNot(contains('https://example.com/video-vettam-old-360.mp4')));
+    });
+
+    test('beta145: a description mentioning songs no longer kills a '
+        'real upload', () async {
+      // The beta144 on-device log: the 1080p Central Talkies
+      // Ravanaprabhu upload died at gate 2 on the word "songs" in its
+      // description. The title is clean and the description only
+      // lists songs — that is a real movie, not a narrated story.
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'ravanaprabhu-central',
+            title: 'Ravanaprabhu Malayalam Movie | Mohanlal | Vasundhara Das',
+            length: '2:49:04',
+            channelId: 'UCcentral',
+            owner: 'Central Talkies',
+          ),
+        ]),
+        players: {
+          'ravanaprabhu-central': _playerJson(
+            videoId: 'ravanaprabhu-central',
+            channelId: 'UCcentral',
+            author: 'Central Talkies',
+            shortDescription: 'Ravanaprabhu (2001) Malayalam full movie. '
+                'Songs: Harimuraleeravam, ...',
+          ),
+        },
+      );
+      final result = await YouTube.loadMovie(
+        tmdbId: 240160,
+        title: 'Ravanaprabhu',
+        releaseYear: 2001,
+        runtimeMinutes: 156,
+        client: client,
+      );
+      expect(result.success, isTrue);
+      expect(result.videoLinks!.single.url,
+          'https://example.com/video-ravanaprabhu-central-360.mp4');
+    });
+
+    test('beta145: a description saying the story is explained still '
+        'fails gate 2', () async {
+      // The narrowed description list keeps the narrated-story trap:
+      // "full story explained" in the description still kills the
+      // upload even when the title itself is clean.
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'sneaky2',
+            title: 'Minnaram Malayalam Full Movie',
+            length: '2:01:30',
+            owner: 'Movie House',
+          ),
+        ]),
+        players: {
+          'sneaky2': _playerJson(
+            videoId: 'sneaky2',
+            channelId: '',
+            author: 'Movie House',
+            shortDescription:
+                'Minnaram full story explained in Malayalam',
+            formats: const [],
+            captions: const [],
+          ),
+        },
+      );
+      final result = await YouTube.loadMovie(
+        tmdbId: 280268,
+        title: 'Minnaram',
+        releaseYear: 1994,
+        runtimeMinutes: 121,
+        client: client,
+      );
+      expect(result.success, isFalse);
+      expect(result.videoLinks, isNull);
+    });
+
+    test('beta145: the upload with the taller adaptive ladder wins '
+        'even with no manifest', () async {
+      // Beta144 log: no manifest URL is ever returned, but the
+      // adaptive formats carry the ladder (1080p on most uploads).
+      // The score must count it, or every upload ties at 3600 and
+      // the first one tried wins.
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'vettam-old',
+            title: 'Vettam Malayalam Full Movie',
+            length: '2:38:00',
+            channelId: 'UCold',
+            owner: 'Old Movies',
+          ),
+          _videoRenderer(
+            videoId: 'vettam-remaster',
+            title: 'Vettam Malayalam Full Movie',
+            length: '2:43:00',
+            channelId: 'UCremaster',
+            owner: 'Remastered Movies',
+          ),
+        ]),
+        players: {
+          'vettam-old': _playerJson(
+            videoId: 'vettam-old',
+            channelId: 'UCold',
+            author: 'Old Movies',
+            adaptiveFormats: [
+              {
+                'itag': 134,
+                'mimeType': 'video/mp4; codecs="avc1.4d401e"',
+                'width': 640,
+                'height': 360,
+                'url':
+                    'https://example.com/video-vettam-old-360-adaptive.mp4',
+              },
+            ],
+          ),
+          'vettam-remaster': _playerJson(
+            videoId: 'vettam-remaster',
+            channelId: 'UCremaster',
+            author: 'Remastered Movies',
+            adaptiveFormats: [
+              {
+                'itag': 137,
+                'mimeType': 'video/mp4; codecs="avc1.640028"',
+                'width': 1920,
+                'height': 1080,
+                'url':
+                    'https://example.com/video-vettam-remaster-1080-adaptive.mp4',
+              },
+            ],
+          ),
+        },
+      );
+      final result = await YouTube.loadMovie(
+        tmdbId: 2,
+        title: 'Vettam',
+        releaseYear: 2004,
+        runtimeMinutes: 158,
+        client: client,
+      );
+      expect(result.success, isTrue);
+      final urls = result.videoLinks!.map((link) => link.url).toList();
+      expect(urls,
+          contains('https://example.com/video-vettam-remaster-360.mp4'));
       expect(urls,
           isNot(contains('https://example.com/video-vettam-old-360.mp4')));
     });

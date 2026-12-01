@@ -23,6 +23,9 @@ import 'common.dart';
 ///     when the runtime is known; a 60-minute floor when it is not.
 ///  2. A title + description blocklist (explained, full story, katha,
 ///     vivaranam, review, narration, trailer, songs, scenes, ...).
+///     The title gets the full list; the full description only the
+///     strong narrated-story phrases (beta145) — a real movie
+///     channel's description legitimately mentions songs and scenes.
 /// If nothing passes every check, this provider reports not-found —
 /// it never surfaces a narrated-story video as the movie.
 ///
@@ -31,6 +34,12 @@ import 'common.dart';
 /// (song lists, synopses) — and the provider now tries up to 5
 /// passing candidates instead of 2, so one narrated video on top no
 /// longer decides the whole lookup.
+///
+/// Beta145: the beta144 log showed the 1080p Central Talkies
+/// Ravanaprabhu upload dying at gate 2 on the word "songs" in its
+/// description, and no manifest URL ever returned (dash=false
+/// hls=false on every upload) — so the best-quality score now counts
+/// the adaptive ladder too, and the first guard's drops are logged.
 ///
 /// Languages: a film is often on YouTube in several language versions
 /// (Malayalam original, Hindi / Tamil dubs, ...). loadMovie also
@@ -89,11 +98,11 @@ abstract final class YouTube {
   /// At most this many language versions are returned for one film.
   static const _maxLanguages = 8;
 
-  /// Resolve attempts for each non-primary language (the primary
-  /// language keeps [_maxResolveAttempts]). Beta142: raised from 2 —
-  /// on Jio a language version can vanish for one run when its top
-  /// uploads fail to resolve (slow player calls), so the group gets
-  /// more chances before it is dropped.
+  /// Resolve attempts for each language beyond the first two groups
+  /// (the first two keep [_maxResolveAttempts]). Beta142: raised from
+  /// 2 — on Jio a language version can vanish for one run when its
+  /// top uploads fail to resolve (slow player calls), so the group
+  /// gets more chances before it is dropped.
   static const _maxOtherLanguageAttempts = 4;
 
   static final _languagePatterns = <String, RegExp>{
@@ -244,6 +253,55 @@ abstract final class YouTube {
           ))
       .toList(growable: false);
 
+  /// The narrated-story phrases that also count when they appear only
+  /// in a video's full description (gate 2). The full list above is
+  /// too wide for descriptions: a real movie channel's description
+  /// legitimately mentions "songs", "scenes", "climax" or a "review",
+  /// and beta144's on-device log showed the 1080p Central Talkies
+  /// Ravanaprabhu upload dying at gate 2 on the word "songs". The
+  /// title still gets the full list, so a video CALLED "... songs"
+  /// or "... scenes" is still caught — only the description check is
+  /// narrowed, to phrases that actually mean "someone telling the
+  /// story".
+  static const _descriptionBlockedPhrases = <String>[
+    'explained',
+    'explanation',
+    'full story',
+    'audio story',
+    'movie story',
+    'story in malayalam',
+    'story in hindi',
+    'story in tamil',
+    'story explained',
+    'movie explained',
+    'explained in malayalam',
+    'explained in hindi',
+    'explained in tamil',
+    'katha',
+    'kadhay',
+    'vivaranam',
+    'summary',
+    'narration',
+    'narrated',
+  ];
+
+  static final _descriptionBlockedPatterns = _descriptionBlockedPhrases
+      .map((phrase) => RegExp(
+            '\\b${RegExp.escape(phrase)}\\b',
+            caseSensitive: false,
+          ))
+      .toList(growable: false);
+
+  /// The first strong narrated-story phrase matching [text], or null.
+  static String? _matchedDescriptionBlockedPhrase(String text) {
+    for (var i = 0; i < _descriptionBlockedPhrases.length; i++) {
+      if (_descriptionBlockedPatterns[i].hasMatch(text)) {
+        return _descriptionBlockedPhrases[i];
+      }
+    }
+    return null;
+  }
+
   /// The first blocked phrase matching [text], or null. Used by the
   /// resolve-time gate so a rejection can log which phrase killed
   /// which upload (beta124: the on-device log only ever said
@@ -254,9 +312,6 @@ abstract final class YouTube {
     }
     return null;
   }
-
-  static bool _isBlocked(String text) =>
-      _matchedBlockedPhrase(text) != null;
 
   static List<String> _tokens(String value) => value
       .toLowerCase()
@@ -437,7 +492,17 @@ abstract final class YouTube {
       // Every word of the film title must appear in the video title.
       if (!wantedTokens.every(candidateTokens.contains)) continue;
       final haystack = '${candidate.title} ${candidate.description}';
-      if (_isBlocked(haystack)) continue;
+      // Beta145: log the drop, so the on-device log shows whether a
+      // 2160p upload died here (its snippet tripped the blocklist) or
+      // never came back from search at all.
+      final blockedPhrase = _matchedBlockedPhrase(haystack);
+      if (blockedPhrase != null) {
+        debugPrint(
+          'Travancore: gate-1 rejection videoId=${candidate.videoId} '
+          'phrase=$blockedPhrase',
+        );
+        continue;
+      }
       if (runtimeSeconds != null) {
         // Close to the TMDB runtime: a narrated story runs 2.5-4h
         // for a 2h film and is rejected here even when its title
@@ -615,14 +680,20 @@ abstract final class YouTube {
     // routinely trip it (song lists contain "songs", synopses contain
     // "scenes"). Beta124: the on-device log showed the real Kireedam
     // upload dying here while unofficial narrated videos were the
-    // only candidates left to try.
+    // only candidates left to try. Beta145: the title gets the full
+    // blocklist, but the description only the strong narrated-story
+    // phrases — the beta144 log showed the 1080p Central Talkies
+    // Ravanaprabhu upload dying here on the word "songs" in its
+    // description, and a movie channel's description legitimately
+    // mentions songs, scenes and climaxes.
     final details = player['videoDetails'];
     final isOfficial = _officialChannelIds.contains(candidate.channelId);
     if (!isOfficial && details is Map<String, dynamic>) {
       final description = details['shortDescription']?.toString() ?? '';
-      final phrase = description.isNotEmpty
-          ? _matchedBlockedPhrase('${candidate.title} $description')
-          : null;
+      final phrase = _matchedBlockedPhrase(candidate.title) ??
+          (description.isNotEmpty
+              ? _matchedDescriptionBlockedPhrase(description)
+              : null);
       if (phrase != null) {
         debugPrint(
           'Travancore: gate-2 rejection videoId=${candidate.videoId} '
@@ -760,20 +831,26 @@ abstract final class YouTube {
     // Beta144 diagnostics: what each client actually handed us for
     // this upload — the log is the only way to see why an upload with
     // a 2160p menu (Matinee Now HD) still resolves at 360p.
+    final adaptiveMax = _maxAdaptiveHeight([player, iosPlayer, webPlayer]);
     debugPrint(
       'Travancore: resolve ${candidate.videoId} '
       'dash=${dashUrl.isNotEmpty} hls=${hlsUrl.isNotEmpty} '
       'muxedMax=${heights.isEmpty ? 0 : heights.first} '
-      'adaptiveMax=${_maxAdaptiveHeight([player, iosPlayer, webPlayer])} '
+      'adaptiveMax=$adaptiveMax '
       'ladder=$ladderHeight',
     );
     // Best-quality score: the tallest stream anywhere in the upload
-    // (manifest ladder or muxed MP4) dominates; a manifest is a small
-    // bonus on top (DASH above HLS — the player can switch qualities),
-    // and the title hint only breaks ties.
-    final maxHeight = heights.first > ladderHeight
-        ? heights.first
-        : ladderHeight;
+    // dominates — the adaptive ladder counts too, because no manifest
+    // URL is ever returned (beta144 log: dash=false hls=false on
+    // every upload) and the adaptive formats are where 1080p lives.
+    // Until the player can play the adaptive streams (beta146's
+    // built manifest), the score picks the best SOURCE; the muxed
+    // file still decides what actually plays.
+    final maxHeight = [
+      heights.first,
+      ladderHeight,
+      adaptiveMax,
+    ].reduce((a, b) => a > b ? a : b);
     final score = maxHeight * 10 +
         (dashUrl.isNotEmpty ? 2 : hlsUrl.isNotEmpty ? 1 : 0) +
         _titleQualityHint(candidate.title);
@@ -919,11 +996,19 @@ abstract final class YouTube {
         'candidates: ${entries.first.value.take(8).map((c) => '${c.videoId}(${c.durationSeconds}s)').join(', ')}',
       );
 
+      // Beta145: the deeper cap goes to the first TWO groups, not just
+      // the first. The first group is the language of the best-ranked
+      // upload, and a dubbed upload from an official channel can
+      // outrank the film's own language (Vettam: a Hindi dub ranked
+      // first, leaving Malayalam — the film's language — at 4 tries).
+      // The film's own language is usually the second group in that
+      // case, so both get the deeper cap.
+      final deepCapLanguages = entries.take(2).map((e) => e.key).toSet();
       final results = await Future.wait([
         for (final entry in entries)
           _resolveBestPlayable(
             entry.value.take(
-              entry.key == primaryLanguage
+              deepCapLanguages.contains(entry.key)
                   ? _maxResolveAttempts
                   : _maxOtherLanguageAttempts,
             ),
