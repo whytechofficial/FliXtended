@@ -139,6 +139,19 @@ String _playerJson({
   });
 }
 
+/// Canned adaptive manifests for the provider's ladder fetch: the
+/// MPD tops out at 1080p, the HLS master at 720p.
+const _fakeMpd =
+    '<MPD><Period><AdaptationSet>'
+    '<Representation height="144"/><Representation height="360"/>'
+    '<Representation height="720"/><Representation height="1080"/>'
+    '</AdaptationSet></Period></MPD>';
+const _fakeM3u8 = '#EXTM3U\n'
+    '#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360\n'
+    'low.m3u8\n'
+    '#EXT-X-STREAM-INF:BANDWIDTH=2800000,RESOLUTION=1280x720\n'
+    'mid.m3u8\n';
+
 /// Routes InnerTube search/player calls to canned fixtures. [players]
 /// maps a videoId to its player JSON; any unlisted videoId answers
 /// UNPLAYABLE. [webPlayers] answers the WEB client call for a videoId,
@@ -175,6 +188,12 @@ MockClient _youtubeClient({
         ),
         200,
       );
+    }
+    if (request.url.path.endsWith('.mpd')) {
+      return http.Response(_fakeMpd, 200);
+    }
+    if (request.url.path.endsWith('.m3u8')) {
+      return http.Response(_fakeM3u8, 200);
     }
     return http.Response('not found', 404);
   });
@@ -534,6 +553,124 @@ void main() {
           'https://example.com/video-vettam-mal-360.mp4');
     });
 
+    test('beta143: best-quality upload wins over the first-ranked 360p one',
+        () async {
+      // The old upload ranks first (its duration matches the TMDB
+      // runtime exactly) but tops out at 360p; the remastered upload
+      // ranks second and carries a DASH manifest whose ladder reaches
+      // 1080p. The remastered copy must be the one that plays.
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'vettam-old',
+            title: 'Vettam Malayalam Full Movie',
+            length: '2:38:00',
+            channelId: 'UCold',
+            owner: 'Old Movies',
+          ),
+          _videoRenderer(
+            videoId: 'vettam-remaster',
+            title: 'Vettam Malayalam Full Movie 4K Remastered',
+            length: '2:43:00',
+            channelId: 'UCremaster',
+            owner: 'Remastered Movies',
+          ),
+        ]),
+        players: {
+          'vettam-old': _playerJson(
+            videoId: 'vettam-old',
+            channelId: 'UCold',
+            author: 'Old Movies',
+          ),
+          'vettam-remaster': _playerJson(
+            videoId: 'vettam-remaster',
+            channelId: 'UCremaster',
+            author: 'Remastered Movies',
+            dashManifestUrl: 'https://example.com/vettam-remaster.mpd',
+          ),
+        },
+      );
+      final result = await YouTube.loadMovie(
+        tmdbId: 2,
+        title: 'Vettam',
+        releaseYear: 2004,
+        runtimeMinutes: 158,
+        client: client,
+      );
+      expect(result.success, isTrue);
+      final urls =
+          result.videoLinks!.map((link) => link.url).toList();
+      expect(urls, contains('https://example.com/video-vettam-remaster-360.mp4'));
+      expect(urls,
+          isNot(contains('https://example.com/video-vettam-old-360.mp4')));
+      expect(urls, contains('https://example.com/vettam-remaster.mpd'));
+    });
+
+    test('beta143: highest muxed MP4 wins when no manifest exists',
+        () async {
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'vettam-old',
+            title: 'Vettam Malayalam Full Movie',
+            length: '2:38:00',
+            channelId: 'UCold',
+            owner: 'Old Movies',
+          ),
+          _videoRenderer(
+            videoId: 'vettam-hi',
+            title: 'Vettam Malayalam Full Movie HD',
+            length: '2:43:00',
+            channelId: 'UChi',
+            owner: 'HD Movies',
+          ),
+        ]),
+        players: {
+          'vettam-old': _playerJson(
+            videoId: 'vettam-old',
+            channelId: 'UCold',
+            author: 'Old Movies',
+          ),
+          'vettam-hi': _playerJson(
+            videoId: 'vettam-hi',
+            channelId: 'UChi',
+            author: 'HD Movies',
+            formats: [
+              {
+                'itag': 22,
+                'mimeType': 'video/mp4; codecs="avc1.64001F, mp4a.40.2"',
+                'width': 1280,
+                'height': 720,
+                'qualityLabel': '720p',
+                'url': 'https://example.com/video-vettam-hi-720.mp4',
+              },
+              {
+                'itag': 18,
+                'mimeType': 'video/mp4; codecs="avc1.42001E, mp4a.40.2"',
+                'width': 640,
+                'height': 360,
+                'qualityLabel': '360p',
+                'url': 'https://example.com/video-vettam-hi-360.mp4',
+              },
+            ],
+          ),
+        },
+      );
+      final result = await YouTube.loadMovie(
+        tmdbId: 2,
+        title: 'Vettam',
+        releaseYear: 2004,
+        runtimeMinutes: 158,
+        client: client,
+      );
+      expect(result.success, isTrue);
+      final urls =
+          result.videoLinks!.map((link) => link.url).toList();
+      expect(urls, contains('https://example.com/video-vettam-hi-720.mp4'));
+      expect(urls,
+          isNot(contains('https://example.com/video-vettam-old-360.mp4')));
+    });
+
     test('rejects a narrated story even when it is the only long video',
         () async {
       final client = _youtubeClient(
@@ -869,7 +1006,9 @@ void main() {
     });
 
     test('official channels rank first when both pass', () async {
-      var resolvedVideoId = '';
+      // Beta143: best-of resolution now tries every passing upload,
+      // so the mock's last-called videoId no longer says which upload
+      // was chosen — the chosen links do.
       final client = MockClient((http.Request request) async {
         if (request.url.path.contains('/search')) {
           return http.Response(
@@ -892,7 +1031,7 @@ void main() {
           );
         }
         final body = jsonDecode(request.body) as Map<String, dynamic>;
-        resolvedVideoId = body['videoId']?.toString() ?? '';
+        final resolvedVideoId = body['videoId']?.toString() ?? '';
         return http.Response(
           _playerJson(
             videoId: resolvedVideoId,
@@ -911,7 +1050,10 @@ void main() {
         client: client,
       );
       expect(result.success, isTrue);
-      expect(resolvedVideoId, 'official1');
+      final urls = result.videoLinks!.map((link) => link.url).toList();
+      expect(urls, contains('https://example.com/video-official1-360.mp4'));
+      expect(urls,
+          isNot(contains('https://example.com/video-unofficial1-360.mp4')));
     });
 
     test('an unplayable first candidate falls through to the next',

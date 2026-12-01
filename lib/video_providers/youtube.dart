@@ -48,7 +48,11 @@ import 'common.dart';
 /// a manifest — DASH preferred, HLS as fallback — so the quality menu
 /// has real choices. The manifest is what carries the higher
 /// qualities (720p/1080p/2160p): the ready-made MP4s top out at 360p,
-/// sometimes 720p.
+/// sometimes 720p. And when several uploads of the same film exist in
+/// one language, the provider plays the best-quality one: it tries the
+/// top uploads, reads each manifest's real ladder (presence alone
+/// proves nothing — a 360p upload has a manifest too), and picks the
+/// tallest stream, stopping once it has 1080p or better.
 abstract final class YouTube {
   // InnerTube search uses the public WEB key; the ANDROID player
   // client needs no key at all (youtube_explode_dart's androidSdkless
@@ -467,7 +471,49 @@ abstract final class YouTube {
     return scored.map((entry) => entry.$1).toList(growable: false);
   }
 
-  static Future<ProviderLoadResult> _resolveCandidate(
+  /// Fetches an adaptive manifest and returns the tallest stream it
+  /// lists, or 0 when the fetch or parse fails. The manifest is the
+  /// only honest measure of an upload's top quality: a DASH manifest
+  /// exists for a 360p-only upload too, so presence alone says nothing
+  /// about the ladder. DASH manifests list `height="N"`, HLS masters
+  /// list `RESOLUTION=WxH`.
+  static Future<int> _manifestMaxHeight(
+    String url, {
+    required bool isDash,
+    http.Client? client,
+  }) async {
+    try {
+      final response = await (client == null
+              ? http.get(Uri.parse(url))
+              : client.get(Uri.parse(url)))
+          .timeout(const Duration(seconds: 5));
+      if (response.statusCode != 200) return 0;
+      final pattern = isDash
+          ? RegExp(r'height="(\d+)"')
+          : RegExp(r'RESOLUTION=\d+x(\d+)');
+      var max = 0;
+      for (final match in pattern.allMatches(response.body)) {
+        final height = int.tryParse(match.group(1) ?? '') ?? 0;
+        if (height > max) max = height;
+      }
+      return max;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  /// Small tiebreak from the video title alone: a remastered upload
+  /// usually says so. Only breaks ties — the manifest ladder and the
+  /// muxed heights dominate the score.
+  static int _titleQualityHint(String title) {
+    final lower = title.toLowerCase();
+    if (lower.contains('4k') || lower.contains('2160')) return 3;
+    if (lower.contains('1080')) return 2;
+    if (lower.contains('720') || lower.contains('remaster')) return 1;
+    return 0;
+  }
+
+  static Future<({ProviderLoadResult result, int score})> _resolveCandidate(
     _YouTubeCandidate candidate, {
     http.Client? client,
   }) async {
@@ -521,15 +567,21 @@ abstract final class YouTube {
     final iosPlayer = responses[1];
     final webPlayer = responses[2];
     if (player == null) {
-      return const ProviderLoadResult(
-        errorMessage: 'Travancore: YouTube did not answer',
+      return (
+        result: const ProviderLoadResult(
+          errorMessage: 'Travancore: YouTube did not answer',
+        ),
+        score: -1,
       );
     }
     final playability = player['playabilityStatus'];
     if (playability is! Map<String, dynamic> ||
         playability['status'] != 'OK') {
-      return const ProviderLoadResult(
-        errorMessage: 'Travancore: this title is not playable on YouTube',
+      return (
+        result: const ProviderLoadResult(
+          errorMessage: 'Travancore: this title is not playable on YouTube',
+        ),
+        score: -1,
       );
     }
     // Second blocklist gate on the video's full description: the
@@ -553,8 +605,11 @@ abstract final class YouTube {
           'Travancore: gate-2 rejection videoId=${candidate.videoId} '
           'phrase=$phrase',
         );
-        return const ProviderLoadResult(
-          errorMessage: 'Travancore: this upload is a narrated story',
+        return (
+          result: const ProviderLoadResult(
+            errorMessage: 'Travancore: this upload is a narrated story',
+          ),
+          score: -1,
         );
       }
     }
@@ -565,8 +620,11 @@ abstract final class YouTube {
         webPlayer!['streamingData']!['formats'] as List,
     ];
     if (formatLists.isEmpty) {
-      return const ProviderLoadResult(
-        errorMessage: 'Travancore: no playable streams found',
+      return (
+        result: const ProviderLoadResult(
+          errorMessage: 'Travancore: no playable streams found',
+        ),
+        score: -1,
       );
     }
     // Every direct MP4 the clients offer, one per height (usually
@@ -594,8 +652,11 @@ abstract final class YouTube {
       }
     }
     if (byHeight.isEmpty) {
-      return const ProviderLoadResult(
-        errorMessage: 'Travancore: no direct stream found for this title',
+      return (
+        result: const ProviderLoadResult(
+          errorMessage: 'Travancore: no direct stream found for this title',
+        ),
+        score: -1,
       );
     }
     final heights = byHeight.keys.toList()..sort((a, b) => b.compareTo(a));
@@ -625,6 +686,9 @@ abstract final class YouTube {
         player['streamingData']?['hlsManifestUrl']?.toString() ??
         webPlayer?['streamingData']?['hlsManifestUrl']?.toString() ??
         '';
+    // The manifest's ladder, not its mere presence, is the upload's
+    // real top quality — fetch it and read the tallest stream.
+    var ladderHeight = 0;
     if (dashUrl.isNotEmpty) {
       links.add(RegularVideoLinks(
         url: dashUrl,
@@ -633,6 +697,11 @@ abstract final class YouTube {
         isDash: true,
         headers: {'User-Agent': _androidUserAgent},
       ));
+      ladderHeight = await _manifestMaxHeight(
+        dashUrl,
+        isDash: true,
+        client: client,
+      );
     } else if (hlsUrl.isNotEmpty) {
       links.add(RegularVideoLinks(
         url: hlsUrl,
@@ -640,6 +709,11 @@ abstract final class YouTube {
         isM3U8: true,
         headers: {'User-Agent': _iosUserAgent},
       ));
+      ladderHeight = await _manifestMaxHeight(
+        hlsUrl,
+        isDash: false,
+        client: client,
+      );
     }
     final subtitles = <RegularSubtitleLinks>[];
     final captionTracks = player['captions']
@@ -660,27 +734,55 @@ abstract final class YouTube {
         ));
       }
     }
-    return ProviderLoadResult(
-      success: true,
-      videoLinks: links,
-      subtitleLinks: subtitles,
+    // Best-quality score: the tallest stream anywhere in the upload
+    // (manifest ladder or muxed MP4) dominates; a manifest is a small
+    // bonus on top (DASH above HLS — the player can switch qualities),
+    // and the title hint only breaks ties.
+    final maxHeight = heights.first > ladderHeight
+        ? heights.first
+        : ladderHeight;
+    final score = maxHeight * 10 +
+        (dashUrl.isNotEmpty ? 2 : hlsUrl.isNotEmpty ? 1 : 0) +
+        _titleQualityHint(candidate.title);
+    return (
+      result: ProviderLoadResult(
+        success: true,
+        videoLinks: links,
+        subtitleLinks: subtitles,
+      ),
+      score: score,
     );
   }
 
-  /// Tries [candidates] in order and returns the first playable
-  /// result, or the last error when none resolve.
-  static Future<ProviderLoadResult> _resolveFirstPlayable(
+  /// Tries [candidates] in order and returns the best-quality playable
+  /// result, or the last error when none resolve. A remastered 1080p
+  /// upload beats the first-ranked 360p one: the old behaviour played
+  /// whichever upload resolved first, so Vettam played the 360p Sree
+  /// Movies copy while the 2160p Matinee Now copy sat behind it.
+  /// Stops early once an upload with a 1080p-or-better top stream is
+  /// found — good enough on a phone screen, and chasing 4K would cost
+  /// more player calls than it is worth.
+  static Future<ProviderLoadResult> _resolveBestPlayable(
     Iterable<_YouTubeCandidate> candidates, {
     http.Client? client,
   }) async {
     var lastError = 'Travancore: no full-movie match found on YouTube';
+    ProviderLoadResult? best;
+    var bestScore = -1;
     for (final candidate in candidates) {
-      final result = await _resolveCandidate(candidate, client: client);
+      final resolved = await _resolveCandidate(candidate, client: client);
+      final result = resolved.result;
       if (result.success && result.videoLinks?.isNotEmpty == true) {
-        return result;
+        if (resolved.score > bestScore) {
+          best = result;
+          bestScore = resolved.score;
+        }
+        if (bestScore ~/ 10 >= 1080) return best!;
+      } else {
+        lastError = result.errorMessage ?? lastError;
       }
-      lastError = result.errorMessage ?? lastError;
     }
+    if (best != null) return best;
     return ProviderLoadResult(errorMessage: lastError);
   }
 
@@ -762,7 +864,7 @@ abstract final class YouTube {
 
       final results = await Future.wait([
         for (final entry in entries)
-          _resolveFirstPlayable(
+          _resolveBestPlayable(
             entry.value.take(
               entry.key == primaryLanguage
                   ? _maxResolveAttempts
