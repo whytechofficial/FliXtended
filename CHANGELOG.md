@@ -1,5 +1,10 @@
 # FliXtended Changelog
 
+## v4.4.2-beta136 (2026-12-01)
+
+- The Santa hat on the Home header F logo is resized and seated again, this time measured from the actual artwork: the hat's mouth (the fur trim) is now exactly as long as the F's top bar and lies along it, so the top bar wears the hat. Beta135 was still floating on the circle — the trim sat above the bar, not on it.
+- 32-bit (armeabi-v7a) support stays in this build — the fat APK again, so it opens on 32-bit TVs like the Firestick 4K Max gen2.
+
 ## v4.4.2-beta135 (2026-12-01)
 
 - The Santa hat on the Home header F logo is repositioned to sit on the F: smaller (34 dp, down from 46), shifted down and right, so the fur trim rests on the F's top bar and the pompom stays inside the circle instead of hanging off its left edge.
