@@ -16,11 +16,11 @@ import 'tmdb_endpoints.dart';
 /// TMDB response through the proxy.
 ///
 /// The route is a fallback chain (beta128, direct-first since beta139,
-/// 1 Dec 2026): direct TMDB first, then the Cloudflare workers, then
-/// Deno. The check probes each endpoint's `/configuration` in order and
-/// uses the first that answers, so a worker that hit its daily limit
-/// (429 + "error code: 1027") is skipped instead of failing every
-/// request until the counter resets.
+/// 1 Dec 2026): direct TMDB, direct TMDB mirror (`api.tmdb.org` with key 2),
+/// then the Cloudflare workers. The check probes each endpoint's
+/// `/configuration` in order and uses the first that answers, so a worker
+/// that hit its daily limit (429 + "error code: 1027") is skipped instead of
+/// failing every request until the counter resets.
 class TmdbConnectivity extends ChangeNotifier {
   TmdbConnectivity({
     http.Client? client,
@@ -33,7 +33,7 @@ class TmdbConnectivity extends ChangeNotifier {
   })  : _client = client,
         _probeUriFor = probeUriFor ??
             ((endpoint) => Uri.parse(
-                '${endpoint.apiBase}/configuration?api_key=$TMDB_API_KEY')),
+                '${endpoint.apiBase}/configuration?api_key=${tmdbApiKeyFor(endpoint)}')),
         _endpoints = endpoints ?? tmdbEndpoints,
         _now = now ?? DateTime.now,
         _hasNetwork = hasNetwork ??
@@ -374,24 +374,40 @@ class TmdbConnectivity extends ChangeNotifier {
   }
 
   /// Rewrites a TMDB API URL built against any known endpoint base to the
-  /// endpoint the route check last selected. Callers build their URLs when
-  /// the request is created; a route switch between creation and send (or
-  /// between the first attempt and the retry) must not leave the request
-  /// talking to the dead endpoint. URLs on unknown hosts — the closed-
-  /// server test URL, a proxy-wrapped URL — pass through untouched.
+  /// endpoint the route check last selected, swapping `api_key` to match
+  /// that endpoint (`TMDB_API_KEY_2` for `api.tmdb.org`, key 1 elsewhere).
+  /// Callers build their URLs when the request is created; a route switch
+  /// between creation and send (or between the first attempt and the retry)
+  /// must not leave the request talking to the dead endpoint or old key.
+  /// URLs on unknown hosts — the closed-server test URL, a proxy-wrapped URL
+  /// — pass through untouched.
   ///
   /// Callers must apply [tmdbUrlWithAdultFlag] BEFORE this rewrite: the
-  /// flag is only added for the direct-TMDB host, so rewriting first
+  /// flag is only added for the direct-TMDB hosts, so rewriting first
   /// would drop it (tmdb_adult_flag_test pins this).
+  String rewriteToCurrentEndpoint(String url) => _rewriteToCurrentEndpoint(url);
+
   String _rewriteToCurrentEndpoint(String url) {
     final current = TmdbEndpointState.instance.current;
-    for (final endpoint in _endpoints) {
-      if (endpoint.id == current.id) continue;
-      if (url.startsWith(endpoint.apiBase)) {
-        return current.apiBase + url.substring(endpoint.apiBase.length);
+    var matchedEndpoint = url.startsWith(current.apiBase);
+    var rewritten = url;
+    if (!matchedEndpoint) {
+      for (final endpoint in _endpoints) {
+        if (endpoint.id == current.id) continue;
+        if (url.startsWith(endpoint.apiBase)) {
+          rewritten = current.apiBase + url.substring(endpoint.apiBase.length);
+          matchedEndpoint = true;
+          break;
+        }
       }
     }
-    return url;
+    if (!matchedEndpoint) return url;
+    final key = tmdbApiKeyFor(current);
+    if (key.isEmpty) return rewritten;
+    return rewritten.replaceFirstMapped(
+      RegExp(r'([?&]api_key=)[^&]*'),
+      (match) => '${match[1]}${Uri.encodeQueryComponent(key)}',
+    );
   }
 
   /// [get] for any transport: [send] makes the request on the route it is
@@ -451,8 +467,8 @@ class TmdbConnectivity extends ChangeNotifier {
   static bool looksBlocked(int statusCode, Object? body) {
     // A 429 is a route failure now, not an ordinary API error. When the
     // Cloudflare worker hits its daily limit it answers every request with
-    // 429 + "error code: 1027", and only a route switch (Deno, then direct
-    // TMDB) gets the app working again — so a 429 must trigger the
+    // 429 + "error code: 1027", and only a route switch (to the next
+    // fallback endpoint) gets the app working again — so a 429 must trigger the
     // re-check. A genuine TMDB rate limit still does not enable the
     // proxy: the probe treats TMDB's error JSON as reachable, the route
     // stays, and the 429 is returned to the caller.

@@ -383,7 +383,7 @@ class ImdbListImport {
         (String url, String proxy) => TmdbConnectivity.instance.get(url, proxy);
     final response = await send(
       '$TMDB_API_BASE_URL/find/$imdbId'
-      '?api_key=$TMDB_API_KEY&external_source=imdb_id',
+      '?api_key=$TMDB_ACTIVE_API_KEY&external_source=imdb_id',
       proxyUrl,
     );
     if (response.statusCode != 200) return null;

@@ -18,7 +18,7 @@ Uri tmdbRequestUri(String url, bool proxyEnabled, String proxyUrl) {
 String tmdbUrlWithAdultFlag(String url) {
   final uri = Uri.tryParse(url);
   if (uri == null ||
-      uri.host != 'api.themoviedb.org' ||
+      (uri.host != 'api.themoviedb.org' && uri.host != 'api.tmdb.org') ||
       uri.queryParameters.containsKey('include_adult')) {
     return url;
   }

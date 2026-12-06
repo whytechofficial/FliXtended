@@ -50,7 +50,7 @@ class TmdbListImport {
         (String url, String proxy) =>
             TmdbConnectivity.instance.get(url, proxy);
     final response = await send(
-      '$TMDB_API_BASE_URL/list/$listId?api_key=$TMDB_API_KEY&language=en-US',
+      '$TMDB_API_BASE_URL/list/$listId?api_key=$TMDB_ACTIVE_API_KEY&language=en-US',
       proxyUrl,
     );
     if (response.statusCode != 200) {

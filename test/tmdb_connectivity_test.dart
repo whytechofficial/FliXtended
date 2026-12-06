@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flixquest/api/endpoints.dart';
 import 'package:flixquest/constants/api_constants.dart';
 import 'package:flixquest/constants/app_constants.dart';
 import 'package:flixquest/preferences/setting_preferences.dart';
@@ -9,6 +10,8 @@ import 'package:flixquest/provider/settings_provider.dart';
 import 'package:flixquest/services/tmdb_connectivity.dart';
 import 'package:flixquest/services/tmdb_endpoints.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// The single-endpoint list the pre-chain tests run against: one healthy
@@ -656,15 +659,155 @@ void main() {
     expect(network.proxyRequests, 1);
   });
 
-  test('beta139: the live chain tries direct TMDB before any worker', () {
-    // 1 Dec 2026: both Cloudflare workers and Deno were exhausted before
-    // midnight, so every user was on direct TMDB anyway. Direct first
-    // means Airtel / Vi / BSNL / Wi-Fi users never touch a worker at
-    // all; only Jio users (direct blocked) fall through to them.
+  test('beta149: live chain is direct, direct2, cloudflare, cloudflare2 with no Deno',
+      () {
     expect(
         tmdbEndpoints.map((e) => e.id).toList(),
-        ['direct', 'cloudflare', 'cloudflare2', 'deno']);
-    expect(tmdbEndpoints.first.apiBase, 'https://api.themoviedb.org/3');
-    expect(tmdbEndpoints.first.imageBase, 'https://image.tmdb.org/t/p/');
+        ['direct', 'direct2', 'cloudflare', 'cloudflare2']);
+    expect(tmdbEndpoints.any((e) => e.id == 'deno'), isFalse);
+    expect(tmdbEndpoints[0].apiBase, 'https://api.themoviedb.org/3');
+    expect(tmdbEndpoints[0].imageBase, 'https://image.tmdb.org/t/p/');
+    expect(tmdbEndpoints[1].apiBase, 'https://api.tmdb.org/3');
+    expect(tmdbEndpoints[1].imageBase, 'https://image.tmdb.org/t/p/');
+    expect(tmdbEndpoints[2].apiBase,
+        'https://jiofix.aadilsamjeed.workers.dev/ab/3');
+    expect(tmdbEndpoints[2].imageBase,
+        'https://jiofix.aadilsamjeed.workers.dev/im/');
+    expect(tmdbEndpoints[3].apiBase,
+        'https://jiofix2.sanjidchelariofficial.workers.dev/ab/3');
+    expect(tmdbEndpoints[3].imageBase,
+        'https://jiofix2.sanjidchelariofficial.workers.dev/im/');
+  });
+
+  test(
+      'beta149: tmdbApiKeyFor uses key 2 for api.tmdb.org and falls back to key 1',
+      () {
+    TMDB_API_KEY = 'test-key-1';
+    TMDB_API_KEY_2 = 'test-key-2';
+    addTearDown(() {
+      TMDB_API_KEY = '';
+      TMDB_API_KEY_2 = '';
+    });
+
+    expect(tmdbApiKeyFor(tmdbEndpoints[0]), 'test-key-1');
+    expect(tmdbApiKeyFor(tmdbEndpoints[1]), 'test-key-2');
+    expect(tmdbApiKeyFor(tmdbEndpoints[2]), 'test-key-1');
+    expect(tmdbApiKeyFor(tmdbEndpoints[3]), 'test-key-1');
+
+    TMDB_API_KEY_2 = '';
+    expect(tmdbApiKeyFor(tmdbEndpoints[1]), 'test-key-1');
+  });
+
+  test('beta149: probe uses key 2 for api.tmdb.org mirror and key 1 elsewhere',
+      () async {
+    TMDB_API_KEY = 'test-key-1';
+    TMDB_API_KEY_2 = 'test-key-2';
+    addTearDown(() {
+      TMDB_API_KEY = '';
+      TMDB_API_KEY_2 = '';
+    });
+
+    final probed = <Uri>[];
+    final chain = TmdbConnectivity(
+      client: MockClient((request) async {
+        probed.add(request.url);
+        if (request.url.host == 'jiofix2.sanjidchelariofficial.workers.dev') {
+          return http.Response(jsonEncode({'images': <String, dynamic>{}}), 200);
+        }
+        return http.Response('error code: 1027', 429);
+      }),
+      hasNetwork: () async => true,
+      now: () => now,
+      checkTimeout: const Duration(milliseconds: 150),
+      requestTimeout: const Duration(milliseconds: 200),
+    );
+    addTearDown(chain.dispose);
+
+    await chain.check('');
+
+    expect(probed, <Uri>[
+      Uri.parse('https://api.themoviedb.org/3/configuration?api_key=test-key-1'),
+      Uri.parse('https://api.tmdb.org/3/configuration?api_key=test-key-2'),
+      Uri.parse(
+          'https://jiofix.aadilsamjeed.workers.dev/ab/3/configuration?api_key=test-key-1'),
+      Uri.parse(
+          'https://jiofix2.sanjidchelariofficial.workers.dev/ab/3/configuration?api_key=test-key-1'),
+    ]);
+    expect(TmdbEndpointState.instance.current.id, 'cloudflare2');
+  });
+
+  test('beta149: a route switch swaps api_key in the sent URL and Endpoints',
+      () async {
+    TMDB_API_KEY = 'test-key-1';
+    TMDB_API_KEY_2 = 'test-key-2';
+    addTearDown(() {
+      TMDB_API_KEY = '';
+      TMDB_API_KEY_2 = '';
+    });
+
+    var mirrorHealthy = true;
+    final sent = <Uri>[];
+    final chain = TmdbConnectivity(
+      client: MockClient((request) async {
+        sent.add(request.url);
+        final host = request.url.host;
+        if (host == 'api.themoviedb.org') {
+          return http.Response('error code: 1027', 429);
+        }
+        if (host == 'api.tmdb.org') {
+          if (!mirrorHealthy) {
+            return http.Response('error code: 1027', 429);
+          }
+          if (request.url.path.endsWith('/configuration')) {
+            return http.Response(
+                jsonEncode({'images': <String, dynamic>{}}), 200);
+          }
+          return http.Response(jsonEncode({'results': <Object>[]}), 200);
+        }
+        if (host == 'jiofix.aadilsamjeed.workers.dev') {
+          if (request.url.path.endsWith('/configuration')) {
+            return http.Response(
+                jsonEncode({'images': <String, dynamic>{}}), 200);
+          }
+          return http.Response(jsonEncode({'results': <Object>[]}), 200);
+        }
+        return http.Response('error code: 1027', 429);
+      }),
+      hasNetwork: () async => true,
+      now: () => now,
+      checkTimeout: const Duration(milliseconds: 150),
+      requestTimeout: const Duration(milliseconds: 200),
+    );
+    addTearDown(chain.dispose);
+
+    // Built on direct (key 1), then route switches to direct2 (key 2).
+    final initialUrl = Endpoints.popularMoviesUrl('en-US');
+    expect(initialUrl, contains('https://api.themoviedb.org/3/movie/popular'));
+    expect(initialUrl, contains('api_key=test-key-1'));
+
+    final firstResponse = await chain.get(initialUrl, '');
+    expect(firstResponse.statusCode, 200);
+    expect(TmdbEndpointState.instance.current.id, 'direct2');
+    expect(TMDB_API_BASE_URL, 'https://api.tmdb.org/3');
+    expect(TMDB_BASE_IMAGE_URL, 'https://image.tmdb.org/t/p/');
+
+    final retriedDirect2 = sent.last;
+    expect(retriedDirect2.host, 'api.tmdb.org');
+    expect(retriedDirect2.queryParameters['api_key'], 'test-key-2');
+    expect(retriedDirect2.queryParameters['include_adult'], 'false');
+
+    // New URLs built while direct2 is active already carry key 2.
+    final mirrorUrl = Endpoints.popularMoviesUrl('en-US');
+    expect(mirrorUrl, contains('https://api.tmdb.org/3/movie/popular'));
+    expect(mirrorUrl, contains('api_key=test-key-2'));
+
+    // Switching from direct2 to cloudflare swaps key 2 back to key 1.
+    mirrorHealthy = false;
+    final secondResponse = await chain.get(mirrorUrl, '');
+    expect(secondResponse.statusCode, 200);
+    expect(TmdbEndpointState.instance.current.id, 'cloudflare');
+    final retriedCloudflare = sent.last;
+    expect(retriedCloudflare.host, 'jiofix.aadilsamjeed.workers.dev');
+    expect(retriedCloudflare.queryParameters['api_key'], 'test-key-1');
   });
 }
