@@ -12,6 +12,7 @@ class TmdbProxyInterceptor extends Interceptor {
     final tmdbHost = Uri.parse(TMDB_API_BASE_URL).host;
     if (request.extra['tmdbOriginalUrl'] == null &&
         (request.uri.host == 'api.themoviedb.org' ||
+            request.uri.host == 'api.tmdb.org' ||
             request.uri.host == tmdbHost) &&
         request.extra['tmdbProxyEnabled'] == true) {
       final proxy = request.extra['tmdbProxyUrl'] as String? ?? '';

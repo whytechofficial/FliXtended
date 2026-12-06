@@ -4,6 +4,7 @@ import 'package:flixquest/core/error/failure.dart';
 import 'package:flixquest/core/error/result.dart';
 import 'package:flixquest/core/network/interceptors/error_interceptor.dart';
 import 'package:flixquest/core/network/interceptors/retry_interceptor.dart';
+import 'package:flixquest/functions/tmdb_request.dart';
 import 'package:flixquest/services/tmdb_connectivity.dart';
 import '../sources/tmdb_api.dart';
 
@@ -23,7 +24,9 @@ class TmdbRepository {
     try {
       return Result.ok(await TmdbConnectivity.instance.route(
         proxyUrl,
-        (proxied, proxyUrl) => api.getJson(url,
+        (proxied, proxyUrl) => api.getJson(
+            TmdbConnectivity.instance
+                .rewriteToCurrentEndpoint(tmdbUrlWithAdultFlag(url)),
             policy: policy,
             proxyEnabled: proxied,
             proxyUrl: proxyUrl,

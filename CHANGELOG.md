@@ -1,5 +1,35 @@
 # FliXtended Changelog
 
+## v4.4.3-beta143 (2026-12-02)
+
+- Travancore plays the best copy now: when several uploads of the same film exist in one language, the app tries the top ones and plays the highest-quality copy — a remastered 1080p/4K upload beats the old 360p one, even if the 360p one ranked first. It reads each upload's real quality ladder (a manifest alone proves nothing — a 360p upload has one too) and stops once it has 1080p or better.
+- Travancore quality, second try (from beta142, unshipped): the Vettam uploads handed neither mobile client a manifest at all, so the quality stayed locked at 360p — the provider now asks the WEB client too for the manifest, and also takes the 720p MP4 the WEB response sometimes lists.
+- Travancore languages, steadier: Tamil vanished from the Audio menu for one run because its top uploads failed to resolve and the group was dropped after 2 tries — it now gets 4 tries, and a dropped language is logged so it can be traced.
+- 32-bit (armeabi-v7a) support stays in this build — the fat APK again, so it opens on 32-bit TVs like the Firestick 4K Max gen2.
+
+## v4.4.3-beta142 (2026-12-02)
+
+- Travancore quality, second try: beta141's DASH fix did nothing on-device — the Vettam uploads handed neither mobile client a manifest at all, so the quality stayed locked at 360p. The provider now asks the WEB client too (a third chance at the manifest) and also takes the 720p MP4 the WEB response sometimes lists — the Quality sheet should finally show more than 360p.
+- Travancore languages, steadier: Tamil vanished from the Audio menu for one run because its top uploads failed to resolve and the group was dropped after 2 tries — it now gets 4 tries, and a dropped language is logged so it can be traced.
+- 32-bit (armeabi-v7a) support stays in this build — the fat APK again, so it opens on 32-bit TVs like the Firestick 4K Max gen2.
+
+## v4.4.3-beta141 (2026-12-02)
+
+- Travancore quality, fixed properly: the app used to read only YouTube's ready-made MP4 files (360p, sometimes 720p) and miss everything above — the 720p/1080p/2160p ladder lives in YouTube's adaptive streams, so the provider now takes the DASH manifest (HLS as fallback) as the Adaptive entry and the player offers the full ladder, just like YouTube's own menu.
+- Travancore layout, Karamara-style: the Audio button now shows whenever a film has language versions to pick from (it was hidden because each YouTube file carries a single audio track), and the Quality sheet now lists only the playing language's qualities — pick the language in Audio, pick its quality in Quality.
+- 32-bit (armeabi-v7a) support stays in this build — the fat APK again, so it opens on 32-bit TVs like the Firestick 4K Max gen2.
+
+## v4.4.3-beta140 (2026-12-02)
+
+- Travancore (YouTube) now finds every language version of a film: play Vettam and the player's Sound menu lists Malayalam, Hindi, Tamil and the rest it finds, one file per language, original first — switching keeps your place. The quality menu is real now too: every quality YouTube offers (usually 360p, sometimes 720p) plus an Adaptive entry, instead of Auto-only.
+- TMDB is now direct-first (from beta139): the app tries direct TMDB before any worker, so Airtel, Vi, BSNL and Wi-Fi users never touch a worker at all — only Jio users (direct blocked) fall through to the Cloudflare workers, then Deno. Both workers and Deno were exhausted before midnight on 1 Dec, so this should stop the daily evening outage. Fail-safe stays: each route is probed with a 4-second timeout, and the working route is cached for 5 minutes.
+- 32-bit (armeabi-v7a) support stays in this build — the fat APK again, so it opens on 32-bit TVs like the Firestick 4K Max gen2.
+
+## v4.4.3-beta139 (2026-12-01)
+
+- TMDB is now direct-first: the app tries direct TMDB before any worker, so Airtel, Vi, BSNL and Wi-Fi users never touch a worker at all — only Jio users (direct blocked) fall through to the Cloudflare workers, then Deno. Both workers and Deno were exhausted before midnight on 1 Dec, so this should stop the daily evening outage. Fail-safe stays: each route is probed with a 4-second timeout, and the working route is cached for 5 minutes.
+- 32-bit (armeabi-v7a) support stays in this build — the fat APK again, so it opens on 32-bit TVs like the Firestick 4K Max gen2.
+
 ## v4.4.3 (2026-12-01)
 
 ### 🎄 Christmas hat, fixed

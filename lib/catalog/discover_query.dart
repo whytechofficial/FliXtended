@@ -242,7 +242,7 @@ class DiscoverQuery {
   String url(String language, {bool includeAdult = false}) {
     final movie = kind == MediaKind.movie;
     final parameters = <String, String>{
-      'api_key': TMDB_API_KEY,
+      'api_key': TMDB_ACTIVE_API_KEY,
       'language': language,
       'sort_by': sorts[sort].value,
       'watch_region': 'US',
@@ -305,7 +305,7 @@ Future<List<DiscoverCountry>> fetchDiscoverCountries(
   try {
     final url = Uri.parse('$TMDB_API_BASE_URL/configuration/countries')
         .replace(queryParameters: <String, String>{
-      'api_key': TMDB_API_KEY,
+      'api_key': TMDB_ACTIVE_API_KEY,
       'language': language,
     }).toString();
     final response = await TmdbConnectivity.instance.get(
