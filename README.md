@@ -23,7 +23,8 @@
   📥 <strong>Latest release: v4.4.3</strong> —
   <a href="https://github.com/whytechofficial/FliXtended/releases/tag/v4.4.3">Download the APK</a> ·
   <a href="https://flixtended.pages.dev">Website</a> ·
-  <a href="https://t.me/FliXtended">Telegram</a>
+  <a href="https://t.me/FliXtended">Telegram</a><br>
+  📺 <strong>Android TV / Fire TV:</strong> open the Downloader app and enter code <strong>1097976</strong> to install the latest release on your TV.
 </p>
 
 ---
