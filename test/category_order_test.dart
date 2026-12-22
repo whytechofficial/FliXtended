@@ -12,6 +12,8 @@ List<String> _codes(List<VideoProvider> providers) =>
 /// the backend's scrapers.
 final _catalog = <VideoProvider>[
   VideoProvider.directCastle,
+  VideoProvider.directSomnath,
+  VideoProvider.directKanchipuram,
   VideoProvider.directMxPlayer,
   VideoProvider.directYoutube,
   VideoProvider.directDramacool,
@@ -94,8 +96,27 @@ void main() {
   });
 
   group('applyCategoryOrder', () {
-    test('an Indian title tries Karamara, Hampi, Nalanda, Dholavira, '
-        'Travancore first', () {
+    test('Indian original language code alone is detected as Indian', () {
+      expect(
+        categoryForTitle(
+          countries: [],
+          genres: ['Drama'],
+          languages: ['ml'],
+        ),
+        TitleCategory.indian,
+      );
+      expect(
+        categoryForTitle(
+          countries: [],
+          genres: [],
+          languages: ['hi'],
+        ),
+        TitleCategory.indian,
+      );
+    });
+
+    test('an Indian title tries Nalanda, Somnath, Kanchipuram, Hampi, '
+        'Travancore first (Beta 158 Fix 5)', () {
       final ordered = applyCategoryOrder(
         _catalog,
         countries: ['India'],
@@ -105,10 +126,10 @@ void main() {
       expect(
         _codes(ordered).take(5),
         [
-          'scraper:aethoflix',
-          'direct:castle',
           'direct:netmirror',
-          'direct:mxplayer',
+          'direct:somnath',
+          'direct:kanchipuram',
+          'direct:castle',
           'direct:youtube',
         ],
       );
@@ -116,9 +137,11 @@ void main() {
       expect(
         _codes(ordered).skip(5),
         [
+          'direct:mxplayer',
           'direct:dramacool',
           'direct:vixsrc',
           'scraper:movy',
+          'scraper:aethoflix',
           'scraper:animekai',
           'scraper:animeyy',
           'scraper:animepahe',
@@ -178,19 +201,17 @@ void main() {
       expect(_codes(ordered), _codes(_catalog));
     });
 
-    test('from the default order, an Indian title pulls Karamara first',
-        () {
-      // The order a loader hands in when no custom order exists: Zeila,
-      // Abyssinia, Gura first — the exact sequence a default-order user
-      // saw before the flag fix, instead of Karamara first.
+    test('from the default order, an Indian title pulls Nalanda, Somnath, '
+        'Kanchipuram, Hampi, Travancore first', () {
       final defaultOrdered = <VideoProvider>[
         _scraper('movy', 'Zeila'),
         _scraper('cinejoy', 'Abyssinia'),
         _scraper('vidup', 'Gura'),
         _scraper('aethoflix', 'Karamara'),
         VideoProvider.directCastle,
+        VideoProvider.directSomnath,
+        VideoProvider.directKanchipuram,
         VideoProvider.directNetMirror,
-        VideoProvider.directMxPlayer,
         VideoProvider.directYoutube,
         VideoProvider.directVixSrc,
       ];
@@ -203,16 +224,16 @@ void main() {
       expect(
         _codes(ordered).take(5),
         [
-          'scraper:aethoflix',
-          'direct:castle',
           'direct:netmirror',
-          'direct:mxplayer',
+          'direct:somnath',
+          'direct:kanchipuram',
+          'direct:castle',
           'direct:youtube',
         ],
       );
       expect(
-        _codes(ordered).skip(5).take(3),
-        ['scraper:movy', 'scraper:cinejoy', 'scraper:vidup'],
+        _codes(ordered).skip(5).take(4),
+        ['scraper:movy', 'scraper:cinejoy', 'scraper:vidup', 'scraper:aethoflix'],
       );
     });
 

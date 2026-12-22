@@ -15,6 +15,7 @@ import 'package:flixquest/models/offline_download.dart';
 import '../../models/movie_stream_metadata.dart';
 import '../../models/provider_video_source.dart';
 import '../../video_providers/names.dart';
+import '../../services/decoder_capabilities.dart';
 import '../../video_providers/youtube.dart';
 import '../../video_providers/provider_loader.dart';
 import '../../video_providers/common.dart';
@@ -26,6 +27,7 @@ import '../../functions/player_buffering_configuration.dart';
 import '../../functions/language_names.dart';
 import '../../functions/player_recent_checkpoint.dart';
 import '../../functions/player_monitor_log.dart';
+import '../../functions/travancore_watchdog.dart';
 import '../../functions/subtitle_options.dart';
 import '/constants/app_constants.dart';
 import '/widgets/common_widgets.dart';
@@ -196,6 +198,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
   late final StreamingDndSession _streamingDnd;
   late BetterPlayerController _betterPlayerController;
   bool _betterPlayerControllerInitialized = false;
+  bool _playerConfigured = false;
   final StreamIntroService _introService = StreamIntroService();
   final IntroDbService _introDbService = IntroDbService();
   final BetterPlayerTvControlsController _tvControlsController =
@@ -304,6 +307,8 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
   /// The language version (Malayalam, Hindi, ...) the viewer picked in the
   /// Sound menu; null until they pick one.
   String? _activeLanguage;
+  final List<BetterPlayerOverflowMenuItem> _quickActions =
+      <BetterPlayerOverflowMenuItem>[];
   late List<BetterPlayerSubtitlesSource> _activeSubtitles;
   late Map<String, BetterPlayerVideoFormat?>? _activeVideoFormats;
   late Map<String, Map<String, String>> _activeVideoHeaders;
@@ -324,6 +329,19 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
   /// `_playbackCompletionHandled = false` sites below).
   DateTime? _lastRecentSaveAt;
   int? _lastRecentSavePositionMs;
+  DateTime? _lastYouTubeSourceReadyAt;
+  bool _playingYoutubeAdaptive = false;
+  bool _hasYoutubeMuxedFallback = false;
+  bool _youtubePlayingIntent = true;
+  String? _youtubeCurrentResolutionKey;
+  String? _youtubeAdaptiveQualityLabel;
+  bool _fallingBackToYoutubeMuxed = false;
+  bool _fallingBackYoutubeDecoder = false;
+  final Set<String> _youtubeDecoderFailedKeys = <String>{};
+  DecoderCapabilities _decoderCapabilities = DecoderCapabilities.conservative;
+  Duration _lastYoutubeMuxedPosition = Duration.zero;
+  final TravancoreWatchdog _youtubeWatchdog = TravancoreWatchdog();
+  Timer? _youtubeWatchdogTimer;
   /// Beta120 diagnostics: throttle for the playback-monitor state lines
   /// and early-return reasons (see `PlaybackMonitorLog`).
   final _monitorLog = PlaybackMonitorLog();
@@ -400,6 +418,9 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
       widget.tvMetadata?.allSeasons ?? const <SeasonMetadata>[],
     );
     super.initState();
+    unawaited(DecoderCapabilities.load().then((caps) {
+      if (mounted) _decoderCapabilities = caps;
+    }));
     _appDependencies =
         Provider.of<AppDependencyProvider>(context, listen: false);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -417,6 +438,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
 
     // Initialize episode selection with current season
     _episodeSelection = PlayerEpisodeSelection(widget.tvMetadata?.seasonNumber);
+    _syncQuickActions();
 
     WidgetsBinding.instance.addObserver(this);
     // Playback owns the screen for the whole session on both surfaces. Better
@@ -427,6 +449,18 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
       maximumDurationMs: widget.settings.defaultMaxBufferDuration,
       television: widget.useTvControls,
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_playerConfigured) {
+      _playerConfigured = true;
+      _initializePlayerController(LiquidGlass.accentOf(context));
+    }
+  }
+
+  void _initializePlayerController(Color accentColor) {
     final hasEpisodeSelection =
         widget.mediaType == MediaType.tvShow && _contentMenuEpisodes.isNotEmpty;
     final hasMovieRecommendations = widget.mediaType == MediaType.movie &&
@@ -504,7 +538,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
         // The screenshot's light-blue progress bar IS the dynamic
         // colour; the gold that remained was the fork's glass-control
         // hairlines, fixed in better_player_ui.dart.
-        progressBarHandleColor: LiquidGlass.accentOf(context),
+        progressBarHandleColor: accentColor,
         controlBarColor: Colors.black.withValues(alpha: 0.48),
         muteIcon: PhosphorIcons.speakerSimpleSlash(),
         unMuteIcon: PhosphorIcons.speakerHigh(),
@@ -534,7 +568,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
         forwardSkipTimeInMilliseconds:
             Duration(seconds: widget.settings.defaultSeekDuration)
                 .inMilliseconds,
-        progressBarPlayedColor: LiquidGlass.accentOf(context),
+        progressBarPlayedColor: accentColor,
         progressBarBufferedColor: Colors.white38,
         skipForwardIcon: PhosphorIcons.arrowClockwise(),
         skipBackIcon: PhosphorIcons.arrowCounterClockwise(),
@@ -560,16 +594,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
         onPlayerTimeModeChanged: (mode) => settings.playerTimeDisplay = mode,
         // A source that won't play is fixed from the controls, not a menu
         // away: Switch Provider sits with the other playback actions.
-        quickActions: [
-          if (widget.availableProviders?.isNotEmpty == true)
-            BetterPlayerOverflowMenuItem(
-              PhosphorIcons.hardDrives(),
-              tr('switch_provider'),
-              widget.useTvControls
-                  ? _showTvProviderMenu
-                  : _showProviderSwitcher,
-            ),
-        ],
+        quickActions: _quickActions,
         // Add custom overflow menu item for external subtitles
         overflowMenuCustomItems: widget.useTvControls
             ? [
@@ -883,6 +908,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
         }
         break;
       case BetterPlayerEventType.play:
+        _youtubePlayingIntent = true;
         if (_preRollActive) _prerollAd.onPlay();
         _analyticsPlayingStartedAt ??= DateTime.now();
         if (!_preRollActive) _wellnessTracker.play();
@@ -891,6 +917,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
         _saveWellnessSession();
         break;
       case BetterPlayerEventType.pause:
+        _youtubePlayingIntent = false;
         if (_preRollActive) _prerollAd.onPause();
         _analyticsWasPlayingBeforeBuffering = false;
         _stopAnalyticsWatchClock();
@@ -898,6 +925,15 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
         _trackPlaybackEvent('pause');
         _saveRecentProgress();
         _saveWellnessSession();
+        break;
+      case BetterPlayerEventType.seekTo:
+        if (_currentProviderCode == VideoProvider.directYoutube.codeName &&
+            _playingYoutubeAdaptive) {
+          _youtubeWatchdog.noteUserSeek(
+            at: DateTime.now(),
+            target: event.parameters?['duration'] as Duration?,
+          );
+        }
         break;
       case BetterPlayerEventType.bufferingStart:
         _analyticsWasPlayingBeforeBuffering =
@@ -925,6 +961,45 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
       case BetterPlayerEventType.exception:
         final error = event.parameters?['exception']?.toString() ??
             'Unknown player error';
+        if (_currentProviderCode == VideoProvider.directYoutube.codeName) {
+          final activeHost = Uri.tryParse(
+                _betterPlayerController.betterPlayerDataSource?.url ?? '',
+              )?.host ??
+              'unknown';
+          final httpMatch = RegExp(r'\b(4\d{2}|5\d{2})\b').firstMatch(error);
+          final statusClass =
+              httpMatch != null ? 'HTTP_${httpMatch.group(1)}' : 'non-http';
+          debugPrint(
+            '[TravancoreDiag] player exception host=$activeHost '
+            'status=$statusClass errType=${event.parameters?['exception']?.runtimeType}',
+          );
+        }
+        if (_currentProviderCode == VideoProvider.directYoutube.codeName &&
+            !_fallingBackYoutubeDecoder &&
+            YouTube.isDecoderCapabilityError(error)) {
+          Future<void>.delayed(const Duration(milliseconds: 120), () {
+            if (mounted &&
+                _currentProviderCode == VideoProvider.directYoutube.codeName &&
+                !_fallingBackYoutubeDecoder &&
+                !_isSwitchingProvider) {
+              unawaited(_fallbackYoutubeDecoderStepDown(error));
+            }
+          });
+        } else if (_currentProviderCode == VideoProvider.directYoutube.codeName &&
+            _playingYoutubeAdaptive &&
+            !_fallingBackToYoutubeMuxed &&
+            (error.contains('403') ||
+                error.toLowerCase().contains('source'))) {
+          Future<void>.delayed(const Duration(milliseconds: 250), () {
+            if (mounted &&
+                _currentProviderCode == VideoProvider.directYoutube.codeName &&
+                _playingYoutubeAdaptive &&
+                !_fallingBackToYoutubeMuxed &&
+                !_isSwitchingProvider) {
+              unawaited(_fallbackToYoutubeMuxed());
+            }
+          });
+        }
         final now = DateTime.now();
         if (error != _lastAnalyticsError ||
             _lastAnalyticsErrorAt == null ||
@@ -939,6 +1014,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
         _handlePlaybackCompleted(source: 'native');
         break;
       case BetterPlayerEventType.setupDataSource:
+        _lastYouTubeSourceReadyAt = DateTime.now();
         // A provider switch replaces the sequence while the ad is showing.
         if (!_betterPlayerController.isPreRollActive) {
           _prerollAd.finish('closed');
@@ -972,6 +1048,41 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
           }
         }
         if (changedLanguage != null) _activeLanguage = changedLanguage;
+        if (_currentProviderCode == VideoProvider.directYoutube.codeName) {
+          final formatForName = name == null
+              ? null
+              : _activeVideoFormats?.entries
+                  .where((entry) =>
+                      entry.key == name ||
+                      YouTube.stripLanguageFromSourceKey(entry.key) == name)
+                  .map((entry) => entry.value)
+                  .firstOrNull;
+          final isAdaptive = YouTube.isAdaptiveStreamUrl(
+            changedUrl,
+            videoFormat: formatForName,
+          );
+          _playingYoutubeAdaptive = isAdaptive;
+          _youtubeCurrentResolutionKey = name ?? _youtubeCurrentResolutionKey;
+          _youtubeAdaptiveQualityLabel =
+              isAdaptive ? (name ?? _youtubeCurrentResolutionKey) : null;
+          if (!_fallingBackToYoutubeMuxed) {
+            if (isAdaptive) {
+              _youtubeWatchdog.resetAttemptsOnManualPick(
+                hasMuxedFallback: _hasYoutubeMuxedFallback,
+              );
+              if (!_appDependencies.travancoreTokenEnabled) {
+                debugPrint('Travancore: token skipped reason=killSwitchOff');
+              } else {
+                debugPrint(
+                  'Travancore: token skipped reason=minterNotBundled '
+                  'pick=$_youtubeAdaptiveQualityLabel',
+                );
+              }
+            } else {
+              _youtubeWatchdog.disarm();
+            }
+          }
+        }
         settings.analytics.trackQualityChanged(quality: name ?? 'automatic');
         _trackPlaybackEvent('quality_changed', value: name ?? 'automatic');
         break;
@@ -1089,6 +1200,11 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
   }
 
   void _startPlaybackMonitor() {
+    _youtubeWatchdogTimer?.cancel();
+    _youtubeWatchdogTimer = Timer.periodic(
+      const Duration(seconds: 2),
+      (_) => _tickYoutubeWatchdog(),
+    );
     _progressCheckTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!widget.useTvControls) {
         AdsterraPlaybackAdsService.instance.notePlayerWatch(
@@ -1192,6 +1308,24 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
           if (completed) {
             _handlePlaybackCompleted(source: 'position_fallback');
             return;
+          }
+
+          if (_currentProviderCode == VideoProvider.directYoutube.codeName &&
+              value.isPlaying &&
+              !_isSwitchingProvider) {
+            if (!_playingYoutubeAdaptive) {
+              _lastYoutubeMuxedPosition = position;
+            }
+            if (!YouTube.isLocalProxyUrl(
+              _betterPlayerController.betterPlayerDataSource?.url,
+            )) {
+              final readyAt = _lastYouTubeSourceReadyAt;
+              if (readyAt != null &&
+                  now.difference(readyAt) >= const Duration(seconds: 40)) {
+                _lastYouTubeSourceReadyAt = now;
+                unawaited(_refreshCurrentProviderSource(position));
+              }
+            }
           }
 
           if (widget.mediaType != MediaType.tvShow) return;
@@ -1674,32 +1808,110 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
     required Map<String, BetterPlayerVideoFormat?>? videoFormats,
     required Map<String, Map<String, String>> videoHeaders,
   }) {
-    final selectedSource = VideoUtils.preferredVideoSource(
-      sources,
-      widget.settings.defaultVideoResolution,
-    )!;
+    final scoped = VideoUtils.scopeSourcesToLanguage(
+      sources: sources,
+      videoFormats: videoFormats,
+      videoHeaders: videoHeaders,
+      preferredLanguage: _activeLanguage,
+    );
+    final useYoutubeProxy =
+        _currentProviderCode == VideoProvider.directYoutube.codeName;
+    final rawPlaybackSources = <String, String>{
+      for (final entry in scoped.sources.entries)
+        if (!useYoutubeProxy ||
+            !const {'auto', 'automatic', 'adaptive'}
+                .contains(entry.key.trim().toLowerCase()))
+          entry.key: useYoutubeProxy
+              ? YouTube.proxiedPlaybackUrl(entry.value)
+              : entry.value,
+    };
+    final playbackSources = rawPlaybackSources.isNotEmpty
+        ? rawPlaybackSources
+        : {
+            for (final entry in scoped.sources.entries)
+              entry.key: useYoutubeProxy
+                  ? YouTube.proxiedPlaybackUrl(entry.value)
+                  : entry.value,
+          };
+    final playbackFormats = scoped.videoFormats;
+    final playbackHeaders = scoped.videoHeaders;
+
+    final selectedRaw = useYoutubeProxy
+        ? (YouTube.preferredDefaultSource(
+              scoped.sources,
+              videoFormats: scoped.videoFormats,
+              capabilities: _decoderCapabilities,
+            ) ??
+            playbackSources.entries.first)
+        : VideoUtils.preferredVideoSource(
+            playbackSources,
+            widget.settings.defaultVideoResolution,
+          )!;
+    final muxedDefault = useYoutubeProxy
+        ? YouTube.preferredMuxedSource(
+            scoped.sources,
+            videoFormats: scoped.videoFormats,
+          )
+        : null;
+    final selectedSource = MapEntry(
+      selectedRaw.key,
+      playbackSources[selectedRaw.key]!,
+    );
+    if (useYoutubeProxy) {
+      final isAdaptive = YouTube.isAdaptiveStreamUrl(
+            selectedSource.value,
+            videoFormat: playbackFormats?[selectedSource.key],
+          ) ||
+          YouTube.isAdaptiveStreamUrl(
+            scoped.sources[selectedSource.key],
+            videoFormat: scoped.videoFormats?[selectedSource.key],
+          );
+      _hasYoutubeMuxedFallback = muxedDefault != null;
+      _playingYoutubeAdaptive = isAdaptive;
+      _youtubeCurrentResolutionKey = selectedSource.key;
+      _youtubeAdaptiveQualityLabel = isAdaptive ? selectedSource.key : null;
+      _youtubeWatchdog.configureSource(
+        isAdaptive: isAdaptive,
+        hasMuxedFallback: _hasYoutubeMuxedFallback,
+      );
+      final selectedHeight =
+          VideoUtils.videoQualityHeight(selectedSource.key) ?? 0;
+      debugPrint(
+        'Travancore: defaultSource kind=${isAdaptive ? 'mpd' : 'muxed'} '
+        'key=${selectedSource.key} height=$selectedHeight',
+      );
+    } else {
+      _hasYoutubeMuxedFallback = false;
+      _playingYoutubeAdaptive = false;
+      _youtubeCurrentResolutionKey = null;
+      _youtubeAdaptiveQualityLabel = null;
+      _youtubeWatchdog.disarm();
+    }
     final link = selectedSource.value;
-    final suppliedHeaders = videoHeaders[selectedSource.key];
+    final suppliedHeaders = playbackHeaders[selectedSource.key];
     final resolvedHeaders = suppliedHeaders?.isNotEmpty == true
         ? suppliedHeaders!
         : VideoUtils.inferVideoHeaders(link) ?? const <String, String>{};
+    final includeResolutions = useYoutubeProxy
+        ? playbackSources.isNotEmpty
+        : playbackSources.length > 1;
     final resolutionVideoFormats = <String, BetterPlayerVideoFormat?>{
-      for (final source in sources.entries)
+      for (final source in playbackSources.entries)
         source.key:
-            videoFormats?[source.key] ?? _inferVideoFormat(source.value),
+            playbackFormats?[source.key] ?? _inferVideoFormat(source.value),
     };
     final resolutionHeaders = <String, Map<String, String>>{
-      for (final source in sources.entries)
-        source.key: videoHeaders[source.key]?.isNotEmpty == true
-            ? videoHeaders[source.key]!
+      for (final source in playbackSources.entries)
+        source.key: playbackHeaders[source.key]?.isNotEmpty == true
+            ? playbackHeaders[source.key]!
             : VideoUtils.inferVideoHeaders(source.value) ??
                 const <String, String>{},
     };
     final resolutionDisplayNames = <String, String>{
-      for (final source in sources.entries)
+      for (final source in playbackSources.entries)
         source.key: _resolutionDisplayName(source.key),
     };
-    final resolutionDescriptions = _resolutionDescriptions(sources);
+    final resolutionDescriptions = _resolutionDescriptions(playbackSources);
 
     final appSuppliedSubtitles = <BetterPlayerSubtitlesSource>[
       ...subtitles,
@@ -1710,16 +1922,19 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
     return BetterPlayerDataSource(
       BetterPlayerDataSourceType.network,
       link,
-      resolutions: sources.length > 1 ? sources : null,
-      selectedResolution: selectedSource.key,
+      resolutions: includeResolutions ? playbackSources : null,
+      selectedResolution: includeResolutions ? selectedSource.key : null,
       resolutionVideoFormats:
-          sources.length > 1 ? resolutionVideoFormats : null,
-      resolutionHeaders: sources.length > 1 ? resolutionHeaders : null,
+          includeResolutions ? resolutionVideoFormats : null,
+      resolutionHeaders: includeResolutions ? resolutionHeaders : null,
       resolutionDisplayNames:
-          sources.length > 1 ? resolutionDisplayNames : null,
+          includeResolutions ? resolutionDisplayNames : null,
       resolutionDescriptions:
-          sources.length > 1 ? resolutionDescriptions : null,
-      videoFormat: videoFormats?[selectedSource.key] ?? _inferVideoFormat(link),
+          includeResolutions && resolutionDescriptions.isNotEmpty
+              ? resolutionDescriptions
+              : null,
+      videoFormat:
+          playbackFormats?[selectedSource.key] ?? _inferVideoFormat(link),
       headers: resolvedHeaders,
       castConfiguration: widget.useTvControls
           ? null
@@ -1783,6 +1998,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
       };
 
   void _applyPreferredAdaptiveQuality() {
+    if (_currentProviderCode == VideoProvider.directYoutube.codeName) return;
     final preferredHeight = widget.settings.defaultVideoResolution;
     if (preferredHeight == 0) return;
 
@@ -1872,14 +2088,16 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
         }
       }
     }
-    final height = pref.qualityHeight;
-    if (height != null) {
-      final tracks = controller.betterPlayerAsmsTracks
-          .where((track) => track.height == height)
-          .toList();
-      if (tracks.isNotEmpty) {
-        _lastAppliedQualityHeight = height;
-        controller.setTrack(tracks.first);
+    if (_currentProviderCode != VideoProvider.directYoutube.codeName) {
+      final height = pref.qualityHeight;
+      if (height != null) {
+        final tracks = controller.betterPlayerAsmsTracks
+            .where((track) => track.height == height)
+            .toList();
+        if (tracks.isNotEmpty) {
+          _lastAppliedQualityHeight = height;
+          controller.setTrack(tracks.first);
+        }
       }
     }
   }
@@ -2154,6 +2372,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
     bool completed = false,
     bool syncImmediately = false,
   }) {
+    if (!_betterPlayerControllerInitialized) return;
     savePlayerDataInBackground(
       () => _persistWellnessSession(
         completed: completed,
@@ -2167,6 +2386,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
     bool completed = false,
     bool syncImmediately = false,
   }) async {
+    if (!_betterPlayerControllerInitialized) return;
     if (_preRollActive || _awaitingContentAfterPreRoll) return;
     // Requested before the first await so it reaches the player ahead of a
     // dispose that follows this call.
@@ -2221,6 +2441,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
   /// The network data this player has used so far, or null where the
   /// platform does not measure it.
   Future<int?> _flushNetworkUsage() async {
+    if (!_betterPlayerControllerInitialized) return null;
     try {
       return await _betterPlayerController.flushNetworkUsage();
     } catch (error) {
@@ -2276,10 +2497,12 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
     _sendAutomaticStreamReport();
     _feedbackConnection.dispose();
     _hideContentSwitchLoading();
-    _betterPlayerControllerInitialized = false;
+    final controllerInitialized = _betterPlayerControllerInitialized;
     _prerollAd.dispose();
-    settings.removeListener(_syncAmbientGlowSetting);
-    settings.removeListener(_syncAutoPipSetting);
+    if (_playerConfigured) {
+      settings.removeListener(_syncAmbientGlowSetting);
+      settings.removeListener(_syncAutoPipSetting);
+    }
     final suppressionId = _occasionalEffectsSuppressionId;
     if (suppressionId != null) {
       _occasionalEffectsSuppressionId = null;
@@ -2291,6 +2514,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
     }
     // _resetTimer?.cancel();
     _progressCheckTimer?.cancel();
+    _youtubeWatchdogTimer?.cancel();
     _tvNextEpisodeTimer?.cancel();
     _hideNextEpisodeOverlay();
 
@@ -2298,7 +2522,9 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
     BetterPlayerBrightnessManager.restoreOriginalBrightness();
     PlaybackWakeLock.instance.release(this);
 
-    _betterPlayerController.removeEventsListener(_onAnalyticsPlayerEvent);
+    if (controllerInitialized) {
+      _betterPlayerController.removeEventsListener(_onAnalyticsPlayerEvent);
+    }
     _stopAnalyticsWatchClock();
     _wellnessTracker.pause();
     final bufferingStartedAt = _analyticsBufferingStartedAt;
@@ -2319,13 +2545,15 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
       providerSwitchCount: _analyticsProviderSwitchCount,
       provider: _analyticsProviderName,
     );
-    _saveWellnessSession(
-      completed: _playbackCompletionHandled,
-      syncImmediately: true,
-    );
-
-    // Dispose the BetterPlayer controller to clean up resources
-    _betterPlayerController.dispose();
+    if (controllerInitialized) {
+      _saveWellnessSession(
+        completed: _playbackCompletionHandled,
+        syncImmediately: true,
+      );
+      _betterPlayerControllerInitialized = false;
+      // Dispose the BetterPlayer controller to clean up resources
+      _betterPlayerController.dispose();
+    }
     _introService.close();
     _introDbService.close();
 
@@ -3010,11 +3238,246 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
     );
   }
 
+  void _tickYoutubeWatchdog() {
+    if (!mounted ||
+        _exitingPlayer ||
+        _preRollActive ||
+        _isSwitchingProvider ||
+        _fallingBackToYoutubeMuxed ||
+        _currentProviderCode != VideoProvider.directYoutube.codeName ||
+        !_playingYoutubeAdaptive ||
+        !_hasYoutubeMuxedFallback) {
+      return;
+    }
+    final controller = _betterPlayerController.videoPlayerController;
+    if (controller == null || !controller.value.initialized) return;
+    final value = controller.value;
+    final decision = _youtubeWatchdog.evaluateSample(
+      now: DateTime.now(),
+      position: value.position,
+      isPlayingIntent: _youtubePlayingIntent || value.isPlaying,
+      isBuffering: value.isBuffering,
+    );
+    if (decision != null) {
+      unawaited(
+        _fallbackToYoutubeMuxed(
+          trigger: decision.trigger,
+          position: decision.position,
+          attempt: decision.attempt,
+        ),
+      );
+    }
+  }
+
+  /// Steps down one quality level (down to 360p) at the same position and
+  /// language when Android's MediaCodec rejects a Travancore format with
+  /// NO_EXCEEDS_CAPABILITIES / decoder init failure.
+  Future<bool> _fallbackYoutubeDecoderStepDown(String errorText) async {
+    if (_fallingBackYoutubeDecoder || !mounted) return false;
+    final currentKey = _youtubeCurrentResolutionKey ?? '';
+    if (currentKey.isNotEmpty) {
+      _youtubeDecoderFailedKeys.add(currentKey);
+    }
+    final scoped = VideoUtils.scopeSourcesToLanguage(
+      sources: _activeSources,
+      videoFormats: _activeVideoFormats,
+      videoHeaders: _activeVideoHeaders,
+      preferredLanguage: _activeLanguage,
+    );
+    final candidates = <String, String>{
+      for (final entry in scoped.sources.entries)
+        if (!_youtubeDecoderFailedKeys.contains(entry.key) &&
+            !_youtubeDecoderFailedKeys
+                .contains(YouTube.stripLanguageFromSourceKey(entry.key)))
+          entry.key: entry.value,
+    };
+    final nextEntry = YouTube.nextLowerQualitySource(
+      candidates,
+      currentKey: currentKey,
+      minHeight: 360,
+    );
+    if (nextEntry == null) {
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text(
+              currentKey.isNotEmpty
+                  ? '$currentKey is not supported by this device\'s video decoder.'
+                  : 'This quality is not supported by this device\'s video decoder.',
+            ),
+          ),
+        );
+      }
+      return false;
+    }
+
+    final currentPos =
+        _betterPlayerController.videoPlayerController?.value.position ??
+            Duration.zero;
+    final targetPos =
+        currentPos > Duration.zero ? currentPos : _lastYoutubeMuxedPosition;
+    final nextKey = YouTube.stripLanguageFromSourceKey(nextEntry.key);
+    final nextPlaybackUrl = YouTube.proxiedPlaybackUrl(nextEntry.value);
+    final isAdaptive = YouTube.isAdaptiveStreamUrl(
+      nextEntry.value,
+      videoFormat: scoped.videoFormats?[nextEntry.key],
+    );
+
+    _fallingBackYoutubeDecoder = true;
+    try {
+      debugPrint(
+        'Travancore: decoder-cap fallback from=$currentKey to=$nextKey '
+        'positionMs=${targetPos.inMilliseconds}',
+      );
+      _playingYoutubeAdaptive = isAdaptive;
+      _youtubeCurrentResolutionKey = nextKey;
+      _youtubeAdaptiveQualityLabel = isAdaptive ? nextKey : null;
+      await _betterPlayerController.setResolution(
+        nextPlaybackUrl,
+        name: nextKey,
+      );
+      if (!mounted) return false;
+      if (targetPos > Duration.zero) {
+        await _betterPlayerController.seekTo(targetPos);
+      }
+      await _betterPlayerController.play();
+      if (!mounted) return true;
+      final fromHeight = VideoUtils.videoQualityHeight(currentKey);
+      final toHeight = VideoUtils.videoQualityHeight(nextKey);
+      final fromLabel = fromHeight != null ? '${fromHeight}p' : currentKey;
+      final toLabel = toHeight != null ? '${toHeight}p' : nextKey;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(
+            '$fromLabel isn\'t supported on this device — switching to $toLabel',
+          ),
+        ),
+      );
+      return true;
+    } catch (error) {
+      debugPrint('[Travancore] decoder step-down failed: $error');
+      return false;
+    } finally {
+      _fallingBackYoutubeDecoder = false;
+    }
+  }
+
+  /// Falls back to muxed progressive MP4 at the same position when a
+  /// user-selected Travancore adaptive quality stalls, seeks fail, or hits 403.
+  Future<bool> _fallbackToYoutubeMuxed({
+    Duration? position,
+    String? trigger,
+    int? attempt,
+  }) async {
+    if (_fallingBackToYoutubeMuxed || !mounted || !_hasYoutubeMuxedFallback) {
+      return false;
+    }
+    final scoped = VideoUtils.scopeSourcesToLanguage(
+      sources: _activeSources,
+      videoFormats: _activeVideoFormats,
+      videoHeaders: _activeVideoHeaders,
+      preferredLanguage: _activeLanguage,
+    );
+    final muxedDefault = YouTube.preferredMuxedSource(
+      scoped.sources,
+      videoFormats: scoped.videoFormats,
+    );
+    if (muxedDefault == null) return false;
+
+    final currentPos =
+        _betterPlayerController.videoPlayerController?.value.position ??
+            Duration.zero;
+    final basePos = (position != null && position > Duration.zero)
+        ? position
+        : (currentPos > Duration.zero ? currentPos : _lastYoutubeMuxedPosition);
+
+    final String effectiveTrigger;
+    final Duration requestedPos;
+    final int attemptNumber;
+    if (trigger != null && attempt != null) {
+      effectiveTrigger = trigger;
+      requestedPos = basePos;
+      attemptNumber = attempt;
+    } else {
+      final decision = _youtubeWatchdog.requestImmediateFallback(
+        fallbackPosition: basePos,
+        at: DateTime.now(),
+      );
+      if (decision == null) return false;
+      effectiveTrigger = decision.trigger;
+      requestedPos =
+          decision.position > Duration.zero ? decision.position : basePos;
+      attemptNumber = decision.attempt;
+    }
+
+    final totalDuration =
+        _betterPlayerController.videoPlayerController?.value.duration;
+    var clampedPosition = requestedPos < Duration.zero
+        ? Duration.zero
+        : requestedPos;
+    if (totalDuration != null && totalDuration > Duration.zero) {
+      final maxSeek = totalDuration > const Duration(seconds: 5)
+          ? totalDuration - const Duration(seconds: 5)
+          : totalDuration;
+      if (clampedPosition > maxSeek) clampedPosition = maxSeek;
+    }
+
+    _fallingBackToYoutubeMuxed = true;
+    final fromKey =
+        _youtubeAdaptiveQualityLabel ?? _youtubeCurrentResolutionKey ?? 'Adaptive';
+    final muxedKey = YouTube.stripLanguageFromSourceKey(muxedDefault.key);
+    final muxedPlaybackUrl = YouTube.proxiedPlaybackUrl(muxedDefault.value);
+
+    try {
+      _playingYoutubeAdaptive = false;
+      _youtubeAdaptiveQualityLabel = null;
+      _youtubeCurrentResolutionKey = muxedKey;
+      _youtubeWatchdog.disarm();
+      debugPrint(
+        'Travancore: fallback trigger=$effectiveTrigger '
+        'from=$fromKey to=$muxedKey '
+        'positionMs=${clampedPosition.inMilliseconds} '
+        'attempt=$attemptNumber',
+      );
+      await _betterPlayerController.setResolution(
+        muxedPlaybackUrl,
+        name: muxedKey,
+      );
+      if (!mounted) return false;
+      if (clampedPosition > Duration.zero) {
+        await _betterPlayerController.seekTo(clampedPosition);
+      }
+      await _betterPlayerController.play();
+      if (!mounted) return true;
+      final pickedHeight = VideoUtils.videoQualityHeight(fromKey);
+      final pickedText = pickedHeight != null ? '${pickedHeight}p' : fromKey;
+      final muxedHeight = VideoUtils.videoQualityHeight(muxedKey);
+      final muxedText = muxedHeight != null ? '${muxedHeight}p' : muxedKey;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text('$pickedText unavailable — continuing in $muxedText'),
+        ),
+      );
+      return true;
+    } catch (error) {
+      debugPrint('[Travancore] muxed fallback failed: $error');
+      return false;
+    } finally {
+      _fallingBackToYoutubeMuxed = false;
+    }
+  }
+
   /// The player's last automatic recovery step: provider links expire, so
   /// resolve the current provider again and carry on from [position]. The
   /// playback error shows only if this fails too.
   Future<bool> _refreshCurrentProviderSource(Duration? position) async {
     final providerCode = _currentProviderCode;
+    if (providerCode == VideoProvider.directYoutube.codeName &&
+        _playingYoutubeAdaptive) {
+      if (await _fallbackToYoutubeMuxed(position: position)) {
+        return true;
+      }
+    }
     final known = widget.availableProviders
             ?.any((provider) => provider.codeName == providerCode) ==
         true;
@@ -3065,22 +3528,54 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
     final wasPlaying = reload ||
         _betterPlayerController.videoPlayerController?.value.isPlaying == true;
     final previousDataSource = _betterPlayerController.betterPlayerDataSource;
+    final previousLanguage = _activeLanguage;
     var replacementStarted = false;
     var switched = false;
     try {
       await _betterPlayerController.pause();
+      _activeLanguage = null;
       var source = _loadedProviders[providerCode];
       if (source == null) {
         final provider = widget.availableProviders!.firstWhere(
           (candidate) => candidate.codeName == providerCode,
         );
-        final resultFuture = _providerResults[providerCode] ??=
-            widget.mediaType == MediaType.movie
+        final resultFuture = _providerResults[providerCode] ??= (reload &&
+                providerCode == VideoProvider.directYoutube.codeName)
+            ? YouTube.refreshLinksForSources(
+                _activeSources.values,
+                preserveLanguageLabels: _languageVersions.isNotEmpty,
+              ).then(
+                (fast) async =>
+                    fast ??
+                    await (widget.mediaType == MediaType.movie
+                        ? ProviderLoader.loadMovieFromProvider(
+                            provider: provider,
+                            movieId: widget.movieMetadata!.movieId!,
+                            scraperApiUrl: _resolveScraperApiUrl(),
+                            title: widget.movieMetadata?.movieName,
+                            releaseYear: widget.movieMetadata?.releaseYear,
+                            runtimeMinutes: widget.movieMetadata?.runtime,
+                            originalLanguage:
+                                widget.movieMetadata?.originalLanguage,
+                          )
+                        : ProviderLoader.loadTVFromProvider(
+                            provider: provider,
+                            tvId: widget.tvMetadata!.tvId!,
+                            seasonNumber: widget.tvMetadata!.seasonNumber!,
+                            episodeNumber: widget.tvMetadata!.episodeNumber!,
+                            scraperApiUrl: _resolveScraperApiUrl(),
+                            title: widget.tvMetadata?.seriesName,
+                          )),
+              )
+            : (widget.mediaType == MediaType.movie
                 ? ProviderLoader.loadMovieFromProvider(
                     provider: provider,
                     movieId: widget.movieMetadata!.movieId!,
                     scraperApiUrl: _resolveScraperApiUrl(),
                     title: widget.movieMetadata?.movieName,
+                    releaseYear: widget.movieMetadata?.releaseYear,
+                    runtimeMinutes: widget.movieMetadata?.runtime,
+                    originalLanguage: widget.movieMetadata?.originalLanguage,
                   )
                 : ProviderLoader.loadTVFromProvider(
                     provider: provider,
@@ -3089,7 +3584,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
                     episodeNumber: widget.tvMetadata!.episodeNumber!,
                     scraperApiUrl: _resolveScraperApiUrl(),
                     title: widget.tvMetadata?.seriesName,
-                  );
+                  ));
         final result = await resultFuture;
         if (!result.success || result.videoLinks?.isEmpty != false) {
           // Failed futures are not cached, allowing a later explicit retry.
@@ -3133,6 +3628,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
       }
 
       if (!mounted) return false;
+      _activeLanguage = previousLanguage;
       final nextSource = source;
       replacementStarted = true;
       _preRollActive = false;
@@ -3151,10 +3647,12 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
       unawaited(_loadIntroDbTimings());
 
       if (!mounted) return false;
+      _activeLanguage = previousLanguage;
       setState(() {
         _currentProviderCode = providerCode;
         _activeSources = Map.of(nextSource.videoSources);
-        _activeLanguage = null;
+        if (!reload) _activeLanguage = null;
+        _syncQuickActions();
         _activeSubtitles = List.of(nextSource.subtitles);
         _activeVideoFormats = Map.of(nextSource.videoFormats);
         _activeVideoHeaders = Map.of(nextSource.videoHeaders);
@@ -3224,6 +3722,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
         '$providerCode: $error',
       );
       if (!mounted) return false;
+      _activeLanguage = previousLanguage;
       // A refresh has nothing to restore: the previous source is the one
       // that failed.
       if (!reload && replacementStarted && previousDataSource != null) {
@@ -3876,7 +4375,10 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
   }
 
   void _sendAutomaticStreamReport() {
-    if (!_automaticStreamReport.shouldReport) return;
+    if (!_automaticStreamReport.shouldReport ||
+        !_betterPlayerControllerInitialized) {
+      return;
+    }
     unawaited(_automaticStreamReport.send(
       measurement: _feedbackSession.freeze(),
       context: _streamFeedbackContext,
@@ -3933,6 +4435,10 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
         child: ExternalPlay(
           videoSources: _activeSources,
           subtitleSources: _activeSubtitles,
+          videoHeaders: _activeVideoHeaders,
+          title: widget.mediaType == MediaType.movie
+              ? widget.movieMetadata?.movieName
+              : widget.tvMetadata?.seriesName,
         ),
       ),
     );
@@ -3942,25 +4448,52 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
     if (_activeSources.isEmpty) return;
     if (!mounted || _activeSources.isEmpty) return;
     final providerName = _currentProviderName();
-    final sources = Map<String, String>.of(_activeSources);
-    final formats = _activeVideoFormats == null
+    final isYoutube =
+        _currentProviderCode == VideoProvider.directYoutube.codeName;
+    final rawSources = Map<String, String>.of(_activeSources);
+    final rawFormats = _activeVideoFormats == null
         ? <String, BetterPlayerVideoFormat?>{}
         : Map<String, BetterPlayerVideoFormat?>.of(_activeVideoFormats!);
-    final headers = Map<String, Map<String, String>>.of(_activeVideoHeaders);
+    final rawHeaders = Map<String, Map<String, String>>.of(_activeVideoHeaders);
+    final rawTokens = Map<String, String>.of(_activeVideoSizeTokens);
+    final filteredDownload = isYoutube
+        ? YouTube.downloadableSources<BetterPlayerVideoFormat>(
+            sources: rawSources,
+            videoFormats: rawFormats,
+            videoHeaders: rawHeaders,
+            videoSizeTokens: rawTokens,
+          )
+        : (
+            sources: rawSources,
+            videoFormats: rawFormats,
+            videoHeaders: rawHeaders,
+            videoSizeTokens: rawTokens,
+          );
+    final sources = filteredDownload.sources;
+    if (sources.isEmpty) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text(YouTube.downloadUnavailableMessage),
+        ),
+      );
+      return;
+    }
+    final formats = filteredDownload.videoFormats;
+    final headers = filteredDownload.videoHeaders;
     final estimatedSizes = ValueNotifier<Map<String, int?>>({
-      for (final entry in _activeVideoSizeTokens.entries)
+      for (final entry in filteredDownload.videoSizeTokens.entries)
         if (_streamSizeCacheByToken.containsKey(entry.value))
           entry.key: _streamSizeCacheByToken[entry.value],
     });
     var sizePickerOpen = true;
     unawaited(StreamSizeEstimator.load(
       scraperApiUrl: _resolveScraperApiUrl(),
-      tokens: _activeVideoSizeTokens,
+      tokens: filteredDownload.videoSizeTokens,
       cacheByToken: _streamSizeCacheByToken,
       onEstimate: (token, bytes) {
         if (!sizePickerOpen) return;
         final next = Map<String, int?>.of(estimatedSizes.value);
-        for (final entry in _activeVideoSizeTokens.entries) {
+        for (final entry in filteredDownload.videoSizeTokens.entries) {
           if (entry.value == token) next[entry.key] = bytes;
         }
         estimatedSizes.value = next;
@@ -3977,13 +4510,61 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
     estimatedSizes.dispose();
     if (!mounted || resolution == null) return;
 
-    final url = sources[resolution];
+    var url = sources[resolution];
     if (url == null) return;
-    final declaredFormat = formats[resolution];
-    final format = VideoUtils.inferDownloadFormat(
+    var declaredFormat = formats[resolution];
+    var downloadHeaders = headers[resolution] ??
+        VideoUtils.inferVideoHeaders(url) ??
+        const <String, String>{};
+    var format = VideoUtils.inferDownloadFormat(
       declaredFormat: declaredFormat,
       url: url,
     );
+
+    Future<bool> refreshYoutubeSelection() async {
+      final refreshed = await YouTube.refreshLinksForSources(
+        [url!],
+        preserveLanguageLabels: YouTube.languageOfSourceKey(resolution) != null,
+      );
+      if (refreshed == null ||
+          !refreshed.success ||
+          refreshed.videoLinks?.isNotEmpty != true) {
+        return false;
+      }
+      final links = refreshed.videoLinks!;
+      final targetHeight = _downloadResolutionHeight(resolution);
+      RegularVideoLinks? match;
+      for (final link in links) {
+        if (link.quality == resolution) {
+          match = link;
+          break;
+        }
+      }
+      if (match == null && targetHeight != null) {
+        for (final link in links) {
+          if (_downloadResolutionHeight(link.quality ?? '') == targetHeight) {
+            match = link;
+            break;
+          }
+        }
+      }
+      match ??= links.first;
+      if (match.url == null || match.url!.isEmpty) return false;
+      url = match.url!;
+      declaredFormat = match.isDash == true
+          ? BetterPlayerVideoFormat.dash
+          : match.isM3U8 == true
+              ? BetterPlayerVideoFormat.hls
+              : null;
+      downloadHeaders =
+          match.headers ?? VideoUtils.inferVideoHeaders(url!) ?? const {};
+      format = VideoUtils.inferDownloadFormat(
+        declaredFormat: declaredFormat,
+        url: url!,
+      );
+      return true;
+    }
+
     final movie = widget.movieMetadata;
     final episode = widget.tvMetadata;
     final isMovie = widget.mediaType == MediaType.movie;
@@ -3993,47 +4574,67 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
     final subtitleTrack = _originalSubtitleTrack();
 
     try {
-      final downloadHeaders = headers[resolution] ??
-          VideoUtils.inferVideoHeaders(url) ??
-          const <String, String>{};
-      // Progressive files have their audio muxed in: no manifest to inspect
-      // and no track to choose, so skip the sheet and keep the default.
-      final audioSelection = format == 'progressive'
-          ? const DownloadAudioSelection(null)
-          : await DownloadSelectionSheets.chooseAudio(
-              context,
-              tracks: OfflineDownloadService.instance.getAudioTracks(
-                url: url,
-                format: format,
-                headers: downloadHeaders,
-                maxVideoHeight: _downloadResolutionHeight(resolution),
-              ),
-              inPlayer: true,
-            );
-      if (!mounted) return;
-      if (audioSelection == null) {
-        return;
+      // Never reuse stale playback URLs for Travancore downloads.
+      if (isYoutube) {
+        await refreshYoutubeSelection();
+        if (!mounted) return;
       }
-      await context.read<OfflineDownloadProvider>().enqueue(
-            buildPlayerDownloadRequest(
-              url: url,
-              format: format,
-              quality: resolution,
-              isMovie: isMovie,
-              movie: movie,
-              episode: episode,
-              season: season,
-              episodeNumber: episodeNumber,
-              posterPath: posterPath,
-              maxVideoHeight: _downloadResolutionHeight(resolution),
-              headers: downloadHeaders,
-              audioTrack: audioSelection.track,
-              subtitleTrackUrl: subtitleTrack?.urls!.first,
-              subtitleTrackName: subtitleTrack?.name,
-              subtitleTrackHeaders: subtitleTrack?.headers ?? const {},
-              providerName: providerName,
-            ),
-          );
+      Future<bool> runEnqueue() async {
+        // Progressive files have their audio muxed in: no manifest to inspect
+        // and no track to choose, so skip the sheet and keep the default.
+        final audioSelection = format == 'progressive'
+            ? const DownloadAudioSelection(null)
+            : await DownloadSelectionSheets.chooseAudio(
+                context,
+                tracks: OfflineDownloadService.instance.getAudioTracks(
+                  url: url!,
+                  format: format,
+                  headers: downloadHeaders,
+                  maxVideoHeight: _downloadResolutionHeight(resolution),
+                ),
+                inPlayer: true,
+              );
+        if (!mounted || audioSelection == null) return false;
+        await context.read<OfflineDownloadProvider>().enqueue(
+              buildPlayerDownloadRequest(
+                url: url!,
+                format: format,
+                quality: resolution,
+                isMovie: isMovie,
+                movie: movie,
+                episode: episode,
+                season: season,
+                episodeNumber: episodeNumber,
+                posterPath: posterPath,
+                maxVideoHeight: _downloadResolutionHeight(resolution),
+                headers: downloadHeaders,
+                audioTrack: audioSelection.track,
+                subtitleTrackUrl: subtitleTrack?.urls!.first,
+                subtitleTrackName: subtitleTrack?.name,
+                subtitleTrackHeaders: subtitleTrack?.headers ?? const {},
+                providerName: providerName,
+              ),
+            );
+        return true;
+      }
+
+      bool enqueued;
+      try {
+        enqueued = await runEnqueue();
+      } catch (firstError) {
+        final msg = firstError.toString();
+        if (isYoutube && (msg.contains('403') || msg.contains('PREPARE_FAILED'))) {
+          final ok = await refreshYoutubeSelection();
+          if (ok && mounted) {
+            enqueued = await runEnqueue();
+          } else {
+            rethrow;
+          }
+        } else {
+          rethrow;
+        }
+      }
+      if (!enqueued || !mounted) return;
       settings.analytics.trackDownload(
         action: 'enqueue_from_player',
         mediaType: _analyticsMediaType,
@@ -4164,7 +4765,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
   /// Audio on its own button, split out of the combined panel: the viewer
   /// reaches soundtracks directly instead of through the subtitles control.
   /// The language versions of this film (Malayalam, Hindi, ...) found by the
-  /// YouTube provider; empty unless there are at least two.
+  /// YouTube provider.
   List<String> get _languageVersions {
     final languages = <String>[];
     for (final key in _activeSources.keys) {
@@ -4173,42 +4774,94 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
         languages.add(language);
       }
     }
-    return languages.length > 1 ? languages : const <String>[];
+    return languages;
   }
 
   /// The language being played: the viewer's last pick, otherwise the
-  /// language of the source the player started on.
+  /// primary language version (index 0, original language first).
   String? get _currentLanguage {
-    if (_activeLanguage != null) return _activeLanguage;
-    final started = VideoUtils.preferredVideoSource(
-      _activeSources,
-      widget.settings.defaultVideoResolution,
-    );
-    return started == null ? null : YouTube.languageOfSourceKey(started.key);
+    final languages = _languageVersions;
+    if (languages.isEmpty) return null;
+    if (_activeLanguage != null && languages.contains(_activeLanguage)) {
+      return _activeLanguage;
+    }
+    return languages.first;
   }
 
-  /// Switches to another language version at the viewer's preferred
-  /// quality, keeping the playback position.
+  /// Switches to another language version while keeping only that language's
+  /// stream(s) in BetterPlayerDataSource so the Quality sheet stays pure
+  /// resolutions (Auto / 1080p / 720p / ...) with no language names.
   void _selectLanguage(String language) {
-    final options = <String, String>{
-      for (final entry in _activeSources.entries)
-        if (YouTube.languageOfSourceKey(entry.key) == language)
-          entry.key: entry.value,
-    };
-    if (options.isEmpty) return;
-    // The adaptive manifest is only a fallback choice, never the default.
-    final fixedQuality = <String, String>{
-      for (final entry in options.entries)
-        if (!entry.key.toLowerCase().contains('adaptive'))
-          entry.key: entry.value,
-    };
-    final pick = VideoUtils.preferredVideoSource(
-      fixedQuality.isEmpty ? options : fixedQuality,
-      widget.settings.defaultVideoResolution,
-    );
-    if (pick == null) return;
+    if (!_languageVersions.contains(language)) return;
+    if (language == _currentLanguage) return;
+    final position =
+        _betterPlayerController.videoPlayerController?.value.position ??
+            Duration.zero;
+    final wasPlaying =
+        _betterPlayerController.videoPlayerController?.value.isPlaying ?? true;
     _activeLanguage = language;
-    _betterPlayerController.setResolution(pick.value);
+    final nextDataSource = _buildDataSource(
+      sources: _activeSources,
+      subtitles: _activeSubtitles,
+      videoFormats: _activeVideoFormats,
+      videoHeaders: _activeVideoHeaders,
+    );
+    unawaited(
+      _betterPlayerController
+          .setupDataSource(nextDataSource, initialPosition: position)
+          .then((_) async {
+        if (!mounted) return;
+        _applyPreferredAdaptiveQuality();
+        if (!wasPlaying) await _betterPlayerController.pause();
+      }),
+    );
+  }
+
+  void _syncQuickActions() {
+    _quickActions
+      ..clear()
+      ..addAll([
+        if (widget.availableProviders?.isNotEmpty == true)
+          BetterPlayerOverflowMenuItem(
+            PhosphorIcons.hardDrives(),
+            tr('switch_provider'),
+            widget.useTvControls
+                ? _showTvProviderMenu
+                : _showProviderSwitcher,
+          ),
+        // Multi-language sources (such as Travancore) expose each language as
+        // a separate stream with <= 1 embedded audio track, so BetterPlayer's
+        // built-in audio button (which requires > 1 ASMS track) stays hidden.
+        // Surface the Audio switcher here whenever >= 2 language versions exist.
+        if (_languageVersions.length > 1)
+          BetterPlayerOverflowMenuItem(
+            PhosphorIcons.waveform(),
+            tr('player_audio'),
+            widget.useTvControls ? _showTvLanguageMenu : _showAudioSwitcher,
+          ),
+      ]);
+  }
+
+  void _showTvLanguageMenu() {
+    final languages = _languageVersions;
+    if (languages.isEmpty) return;
+    final selected = _currentLanguage;
+    _openTvMenu(
+      tr('player_audio'),
+      languages
+          .map(
+            (language) => BetterPlayerTvMenuItem(
+              label: language,
+              icon: PhosphorIcons.waveform(),
+              selected: language == selected,
+              onSelected: () {
+                _selectLanguage(language);
+                _closeTvMenu();
+              },
+            ),
+          )
+          .toList(growable: false),
+    );
   }
 
   void _showAudioSwitcher() {
@@ -4888,13 +5541,14 @@ class _AudioSwitcherSheet extends StatelessWidget {
                 selected: language == selectedLanguage,
                 onTap: () => onLanguageSelected?.call(language),
               ),
-            for (final (index, track) in tracks.indexed)
-              BetterPlayerSelectionTile(
-                title: _audioTrackTitle(track, index),
-                subtitle: _audioTrackSubtitle(track),
-                selected: audioTrackIsTicked(tracks, selected, index),
-                onTap: () => onAudioSelected(track),
-              ),
+            if (languages.isEmpty || tracks.length > 1)
+              for (final (index, track) in tracks.indexed)
+                BetterPlayerSelectionTile(
+                  title: _audioTrackTitle(track, index),
+                  subtitle: _audioTrackSubtitle(track),
+                  selected: audioTrackIsTicked(tracks, selected, index),
+                  onTap: () => onAudioSelected(track),
+                ),
           ],
         ),
       ),

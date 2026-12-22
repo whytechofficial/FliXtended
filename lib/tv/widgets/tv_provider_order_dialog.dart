@@ -91,9 +91,11 @@ class _TvProviderOrderContentState extends State<TvProviderOrderContent> {
         _providers = settings.orderStreamProviders(<VideoProvider>[
           ...?discovered,
           VideoProvider.directVixSrc,
-          VideoProvider.directCastle,
           VideoProvider.directNetMirror,
-          VideoProvider.directMxPlayer,
+          VideoProvider.directSomnath,
+          VideoProvider.directKanchipuram,
+          VideoProvider.directCastle,
+          // Dholavira (MX Player) parked 2026-12-18.
           VideoProvider.directYoutube,
           VideoProvider.directDramacool,
         ]);

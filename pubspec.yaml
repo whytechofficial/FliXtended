@@ -3,7 +3,7 @@ description: A Flutter movie app.
 
 publish_to: "none"
 
-version: 4.4.4+150
+version: 4.4.4+158
 
 environment:
   sdk: ">=3.0.0 <4.0.0"
@@ -99,6 +99,7 @@ flutter:
     - assets/translations/
     - assets/live_tv/
     - assets/ca/
+    - assets/awards/
 
   fonts:
     - family: Figtree

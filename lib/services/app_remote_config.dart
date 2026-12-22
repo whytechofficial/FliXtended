@@ -10,6 +10,9 @@ import '../provider/app_dependency_provider.dart';
 import '../models/banner_ads_config.dart';
 import '../models/adsterra_playback_ads_config.dart';
 import '../models/vast_preroll_config.dart';
+import '../video_providers/kanchipuram.dart';
+import '../video_providers/netmirror.dart';
+import '../video_providers/somnath.dart';
 import 'app_update_service.dart';
 import 'kaveri_service.dart';
 import 'remote_config_refresh_controller.dart';
@@ -28,6 +31,21 @@ class AppRemoteConfig {
   static const enableLiveTvKey = 'enable_live_tv';
   static const kaveriApiHostKey = 'kaveri_api_host';
   static const kaveriEnabledKey = 'kaveri_enabled';
+  static const kanchipuramEnabledKey = 'kanchipuram_enabled';
+  static const kanchipuramApiHostsKey = 'kanchipuram_api_hosts';
+  static const kanchipuramHostIdentitiesKey = 'kanchipuram_host_identities';
+  static const kanchipuramPlayerDomainFallbackKey =
+      'kanchipuram_player_domain_fallback';
+  static const kanchipuramResolveHostKey = 'kanchipuram_resolve_host';
+  static const kanchipuramTimezoneKey = 'kanchipuram_timezone';
+  static const kanchipuramRequestLangKey = 'kanchipuram_request_lang';
+  static const nalandaApiHostsKey = 'nalanda_api_hosts';
+  static const nalandaClassicSearchHostKey = 'nalanda_classic_search_host';
+  static const nalandaClassicPlayHostsKey = 'nalanda_classic_play_hosts';
+  static const somnathEnabledKey = 'somnath_enabled';
+  static const somnathApiBaseKey = 'somnath_api_base';
+  static const somnathRefererKey = 'somnath_referer';
+  static const travancoreTokenEnabledKey = 'travancore_token_enabled';
   static const bannersKey = 'banners';
   static const bannerAdNetworkKey = 'banner_ad_network';
   static const bannerAdNetworkTestKey = 'banner_ad_network_test';
@@ -122,6 +140,23 @@ class AppRemoteConfig {
       // live host from the LivXow study; the switch defaults on.
       kaveriApiHostKey: KaveriService.defaultApiHost,
       kaveriEnabledKey: true,
+      kanchipuramEnabledKey: true,
+      kanchipuramApiHostsKey: jsonEncode(Kanchipuram.defaultApiHosts),
+      kanchipuramHostIdentitiesKey:
+          jsonEncode(Kanchipuram.defaultHostIdentities),
+      kanchipuramPlayerDomainFallbackKey:
+          Kanchipuram.defaultPlayerDomainFallback,
+      kanchipuramResolveHostKey: 'net78.cc',
+      kanchipuramTimezoneKey: Kanchipuram.defaultTimezone,
+      kanchipuramRequestLangKey: Kanchipuram.defaultRequestLang,
+      nalandaApiHostsKey: jsonEncode(NetMirror.defaultBases),
+      nalandaClassicSearchHostKey: 'api2.imdb4.shop',
+      nalandaClassicPlayHostsKey:
+          jsonEncode(const ['bet.watch22.shop', 'play3.watch21.shop']),
+      somnathEnabledKey: true,
+      somnathApiBaseKey: Somnath.defaultApiBase,
+      somnathRefererKey: Somnath.defaultReferer,
+      travancoreTokenEnabledKey: false,
       bannersKey: '{"banners":[]}',
       bannerAdNetworkKey: 'adsterra',
       bannerAdNetworkTestKey: '',
@@ -247,6 +282,36 @@ class AppRemoteConfig {
     provider.displayLiveTV = _resolveLiveTv(remoteConfig);
     provider.kaveriApiHost = remoteConfig.getString(kaveriApiHostKey);
     provider.kaveriEnabled = remoteConfig.getBool(kaveriEnabledKey);
+    Kanchipuram.configure(
+      enabled: remoteConfig.getBool(kanchipuramEnabledKey),
+      hosts: Kanchipuram.parseHostList(
+        remoteConfig.getString(kanchipuramApiHostsKey),
+      ),
+      identities: Kanchipuram.parseIdentityList(
+        remoteConfig.getString(kanchipuramHostIdentitiesKey),
+      ),
+      playerDomainFallback:
+          remoteConfig.getString(kanchipuramPlayerDomainFallbackKey),
+      resolveHost: remoteConfig.getString(kanchipuramResolveHostKey),
+      timezone: remoteConfig.getString(kanchipuramTimezoneKey),
+      requestLang: remoteConfig.getString(kanchipuramRequestLangKey),
+    );
+    NetMirror.configureHosts(
+      NetMirror.parseHostList(remoteConfig.getString(nalandaApiHostsKey)),
+    );
+    NetMirror.configureClassic(
+      searchHost: remoteConfig.getString(nalandaClassicSearchHostKey),
+      playHosts: NetMirror.parseHostList(
+        remoteConfig.getString(nalandaClassicPlayHostsKey),
+      ),
+    );
+    Somnath.configure(
+      enabled: remoteConfig.getBool(somnathEnabledKey),
+      apiBase: remoteConfig.getString(somnathApiBaseKey),
+      referer: remoteConfig.getString(somnathRefererKey),
+    );
+    provider.travancoreTokenEnabled =
+        remoteConfig.getBool(travancoreTokenEnabledKey);
     provider.setBannerConfigs(
         parseBannerConfigs(remoteConfig.getString(bannersKey)));
 

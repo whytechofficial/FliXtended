@@ -6,6 +6,8 @@ import '../../catalog/media_item.dart';
 import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
 import '../../design/media_badge.dart';
+import '../../services/awards_service.dart';
+import '../../widgets/award_badge.dart';
 import '../playback.dart';
 import 'media_art.dart';
 import 'title_sheet.dart';
@@ -133,6 +135,23 @@ class PosterCard extends StatelessWidget {
                     child: MediaBadge(label: badge),
                   ),
                 ),
+              PositionedDirectional(
+                top: 6,
+                end: 6,
+                child: ListenableBuilder(
+                  listenable: AwardsService.instance,
+                  builder: (context, _) {
+                    final mediaType =
+                        item.kind == MediaKind.movie ? 'movie' : 'tv';
+                    final award = AwardsService.instance.highestAward(
+                      mediaType: mediaType,
+                      tmdbId: item.id,
+                    );
+                    if (award == null) return const SizedBox.shrink();
+                    return AwardMedalBadge(body: award);
+                  },
+                ),
+              ),
             ],
           ),
         ),

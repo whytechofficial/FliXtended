@@ -84,6 +84,11 @@ class AppDependencyProvider extends ChangeNotifier {
   bool _kaveriEnabled = true;
   bool get kaveriEnabled => _kaveriEnabled;
 
+  /// Remote Config kill-switch for optional MWEB PO-token minting on manual
+  /// higher-quality Travancore picks. Defaults false in beta 155 (§7.1).
+  bool _travancoreTokenEnabled = false;
+  bool get travancoreTokenEnabled => _travancoreTokenEnabled;
+
   Map<String, BannerDisplayConfig> _bannerConfigs = const {};
 
   BannerDisplayConfig bannerConfigFor(String key) =>
@@ -553,6 +558,12 @@ class AppDependencyProvider extends ChangeNotifier {
   set kaveriEnabled(bool value) {
     if (_kaveriEnabled == value) return;
     _kaveriEnabled = value;
+    notifyListeners();
+  }
+
+  set travancoreTokenEnabled(bool value) {
+    if (_travancoreTokenEnabled == value) return;
+    _travancoreTokenEnabled = value;
     notifyListeners();
   }
 

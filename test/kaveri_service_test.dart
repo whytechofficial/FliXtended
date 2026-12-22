@@ -308,10 +308,44 @@ void main() {
       );
     });
 
-    test('the default host is a plain https URL', () {
+    test('the default host is the updated https URL without double slashes', () async {
+      expect(
+        KaveriService.defaultApiHost,
+        'https://sueugeuisjetegejeid.shop/',
+      );
       final uri = Uri.parse(KaveriService.defaultApiHost);
       expect(uri.scheme, 'https');
-      expect(uri.host, isNotEmpty);
+      expect(uri.host, 'sueugeuisjetegejeid.shop');
+
+      final requestedUrls = <Uri>[];
+      final service = KaveriService(
+        apiHost: () => KaveriService.defaultApiHost,
+        enabled: () => true,
+        client: MockClient((request) async {
+          requestedUrls.add(request.url);
+          final path = request.url.path;
+          if (path == '/app.txt') return http.Response(_fixture('app.txt'), 200);
+          if (path == '/events.txt') {
+            return http.Response(_fixture('events.txt'), 200);
+          }
+          if (path.startsWith('/channels/')) {
+            return http.Response(_fixture('sports.txt'), 200);
+          }
+          return http.Response(_fixture('linkfile.txt'), 200);
+        }),
+      );
+      await service.getCatalog();
+      expect(requestedUrls, isNotEmpty);
+      expect(
+        requestedUrls.any(
+          (u) => u.toString() == '${KaveriService.defaultApiHost}app.txt',
+        ),
+        isTrue,
+      );
+      for (final requested in requestedUrls) {
+        expect(requested.toString().contains('//app.txt'), isFalse);
+        expect(requested.path.contains('//'), isFalse);
+      }
     });
   });
 }

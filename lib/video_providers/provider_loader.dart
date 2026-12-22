@@ -5,8 +5,10 @@ import 'package:http/http.dart' as http;
 import 'common.dart';
 import 'castle.dart';
 import 'dramacool.dart';
+import 'kanchipuram.dart';
 import 'names.dart';
 import 'netmirror.dart';
+import 'somnath.dart';
 import 'mxplayer.dart';
 import 'scraper_api.dart';
 import 'vixsrc.dart';
@@ -173,15 +175,41 @@ abstract final class ProviderLoader {
     String? title,
     int? releaseYear,
     int? runtimeMinutes,
+    String? originalLanguage,
     http.Client? client,
   }) {
     switch (provider.type) {
       case VideoProviderType.directVixSrc:
         return VixSrc.loadMovie(movieId);
       case VideoProviderType.directCastle:
-        return Castle.loadMovie(movieId: movieId, title: title);
+        return Castle.loadMovie(
+          movieId: movieId,
+          title: title,
+          releaseYear: releaseYear,
+          runtimeMinutes: runtimeMinutes,
+          originalLanguage: originalLanguage,
+        );
       case VideoProviderType.directNetMirror:
-        return NetMirror.loadMovie(tmdbId: movieId);
+        return NetMirror.loadMovie(
+          tmdbId: movieId,
+          title: title,
+          releaseYear: releaseYear,
+          client: client,
+        );
+      case VideoProviderType.directSomnath:
+        return Somnath.loadMovie(
+          tmdbId: movieId,
+          title: title,
+          releaseYear: releaseYear,
+          client: client,
+        );
+      case VideoProviderType.directKanchipuram:
+        return Kanchipuram.loadMovie(
+          tmdbId: movieId,
+          title: title,
+          releaseYear: releaseYear,
+          client: client,
+        );
       case VideoProviderType.directMxPlayer:
         return MxPlayerDirect.loadMovie(tmdbId: movieId, title: title);
       case VideoProviderType.directYoutube:
@@ -190,6 +218,7 @@ abstract final class ProviderLoader {
           title: title,
           releaseYear: releaseYear,
           runtimeMinutes: runtimeMinutes,
+          originalLanguage: originalLanguage,
           client: client,
         );
       case VideoProviderType.directDramacool:
@@ -243,6 +272,21 @@ abstract final class ProviderLoader {
           tmdbId: tvId,
           seasonNumber: seasonNumber,
           episodeNumber: episodeNumber,
+          title: title,
+        );
+      case VideoProviderType.directSomnath:
+        return Somnath.loadEpisode(
+          tmdbId: tvId,
+          seasonNumber: seasonNumber,
+          episodeNumber: episodeNumber,
+          title: title,
+        );
+      case VideoProviderType.directKanchipuram:
+        return Kanchipuram.loadEpisode(
+          tmdbId: tvId,
+          seasonNumber: seasonNumber,
+          episodeNumber: episodeNumber,
+          title: title,
         );
       case VideoProviderType.directMxPlayer:
         return MxPlayerDirect.loadTvEpisode(

@@ -170,33 +170,31 @@ void main() {
         countries: const ['India'],
         sticky: settings.getLastMovieProvider(101),
       );
-      // Zeila first — not Karamara — with the category order intact
-      // behind it.
+      // Zeila first — not Nalanda — with the Beta 158 Indian category order
+      // intact behind it (Nalanda, Hampi in _defaultOrdered; then scrapers).
       expect(
-        _codes(ordered).take(5),
+        _codes(ordered).take(4),
         [
           'scraper:movy',
-          'scraper:aethoflix',
-          'direct:castle',
           'direct:netmirror',
-          'direct:mxplayer',
+          'direct:castle',
+          'scraper:cinejoy',
         ],
       );
     });
 
-    test('an Indian title with no sticky still tries Karamara first',
+    test('an Indian title with no sticky still tries Nalanda first',
         () async {
       final ordered = _loaderOrder(
         _defaultOrdered,
         countries: const ['India'],
       );
       expect(
-        _codes(ordered).take(4),
+        _codes(ordered).take(3),
         [
-          'scraper:aethoflix',
-          'direct:castle',
           'direct:netmirror',
-          'direct:mxplayer',
+          'direct:castle',
+          'scraper:movy',
         ],
       );
     });

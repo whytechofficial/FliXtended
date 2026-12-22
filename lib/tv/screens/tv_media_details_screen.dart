@@ -558,16 +558,25 @@ class _TvMediaDetailsScreenState extends State<TvMediaDetailsScreen> {
     );
     if (!await _online() || !mounted) return;
     final previousFocus = FocusManager.instance.primaryFocus;
+    final resolvedReleaseDate =
+        movie.releaseDate ?? _loaded?.movieDetails?.releaseDate;
+    final resolvedYear = int.tryParse(_item.year ?? '') ??
+        (resolvedReleaseDate == null
+            ? null
+            : DateTime.tryParse(resolvedReleaseDate)?.year) ??
+        0;
     final metadata = MovieStreamMetadata(
       backdropPath: movie.backdropPath,
       elapsed: elapsed,
       movieId: movie.id,
       movieName: movie.title,
       posterPath: movie.posterPath,
-      releaseYear: int.tryParse(_item.year ?? '') ?? 0,
+      releaseYear: resolvedYear,
       isAdult: movie.adult,
-      releaseDate: movie.releaseDate,
+      releaseDate: resolvedReleaseDate,
       runtime: _loaded?.movieDetails?.runtime,
+      originalLanguage:
+          movie.originalLanguage ?? _loaded?.movieDetails?.originalLanguage,
     );
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(

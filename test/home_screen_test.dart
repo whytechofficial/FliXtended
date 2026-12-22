@@ -6,9 +6,13 @@ import 'package:flixquest/catalog/watch_history.dart';
 import 'package:flixquest/constants/app_constants.dart';
 import 'package:flixquest/constants/theme_data.dart';
 import 'package:flixquest/mobile/screens/home_screen.dart';
+import 'package:flixquest/mobile/widgets/award_rows.dart';
 import 'package:flixquest/mobile/widgets/category_section.dart';
+import 'package:flixquest/mobile/widgets/filter_chips.dart';
 import 'package:flixquest/mobile/widgets/hero_card.dart';
+import 'package:flixquest/mobile/widgets/india_top_ten_row.dart';
 import 'package:flixquest/mobile/widgets/media_rows.dart';
+import 'package:flixquest/services/taste_profile.dart';
 import 'package:flixquest/models/app_colors.dart';
 import 'package:flixquest/models/genres.dart';
 import 'package:flixquest/models/movie.dart';
@@ -199,6 +203,7 @@ Future<List<Widget>> _rows(
   required HomeFeed feed,
   List<MediaItem> continueWatching = const [],
   List<MediaItem> myList = const [],
+  TasteProfile tasteProfile = TasteProfile.empty,
 }) async {
   late List<Widget> rows;
   await tester.pumpWidget(
@@ -220,6 +225,7 @@ Future<List<Widget>> _rows(
             onOpenCategory: (_) {},
             onOpenService: (_) {},
             onOpenList: (_, __, ___) {},
+            tasteProfile: tasteProfile,
           );
           return const SizedBox();
         },
@@ -232,7 +238,11 @@ Future<List<Widget>> _rows(
 String _describe(Widget row) => switch (row) {
       HeroCarousel() => 'hero',
       HomeAdSlot() => 'ad',
+      HomeOptionalRow(:final child) when child is ForYouRow => 'ForYouRow',
+      HomeOptionalRow(:final child) when child is IndiaTopTenRow =>
+        'IndiaTopTenRow',
       HomeOptionalRow() => 'update',
+      AwardWinnerRows() => 'AwardWinnerRows',
       CategorySection() => 'category',
       ContinueRow(:final title) => title,
       TopTenRow(:final title) => title,
@@ -260,6 +270,7 @@ void main() {
       'hero',
       'ad',
       'continue_watching',
+      'IndiaTopTenRow',
       'top_10_movies_today',
       'top_10_series_today',
       'trending_movies_week',
@@ -271,6 +282,7 @@ void main() {
       'popular_movies',
       'popular_series',
       'popular_series_on',
+      'AwardWinnerRows',
       'streaming_services',
       'top_rated_movies',
       'top_rated_series',
@@ -406,15 +418,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(HeroCarousel), findsOneWidget);
     expect(find.text('top_10_movies_today'), findsOneWidget);
+    // Beta 158 Fix 3: expanding pill bar, all 6 pills visible without scroll.
+    final chips = tester
+        .widget<ExpandingFilterBar>(find.byType(ExpandingFilterBar))
+        .chips;
+    expect(chips.last.label, 'Surprise');
+    expect(chips.last.selected, isFalse);
+    expect(chips.last.dropdown, isFalse);
+    expect(find.text('🎲 Surprise me'), findsNothing);
 
-    await tester.tap(find.text('series'));
+    await tester.tap(find.bySemanticsLabel('series'));
     await tester.pumpAndSettle();
     expect(find.text('top_10_series_today'), findsOneWidget);
     expect(find.text('top_10_movies_today'), findsNothing);
 
     // Back to All: already loaded, so nothing is fetched again.
     final loads = source.loads;
-    await tester.tap(find.text('filter_all'));
+    await tester.tap(find.bySemanticsLabel('filter_all'));
     await tester.pumpAndSettle();
     expect(find.text('top_10_movies_today'), findsOneWidget);
     expect(source.loads, loads);
@@ -545,10 +565,6 @@ void main() {
       final accentIcons = tester
           .widgetList<Icon>(find.byType(Icon))
           .where((icon) => icon.color == accent);
-      // Beta86 removed the home search pill (Search lives in the bottom
-      // nav), so the gold magnifying-glass icon it carried is gone too:
-      // no accent icon anywhere on Home now, in any mode. The hero's
-      // mark is an image, not an icon, so it doesn't show up here.
       expect(accentIcons, isEmpty);
       expect(
         tester
@@ -736,6 +752,34 @@ void main() {
       feed: HomeFeed(filter: HomeFilter.series, categories: feed.categories),
     );
     expect(series.whereType<CategorySection>().single.kicker, isNull);
+  });
+
+  testWidgets('personalized Home shows For You and orders regional rails by taste',
+      (tester) async {
+    final feed = HomeFeed(
+      filter: HomeFilter.movies,
+      regionalMovies: <String, List<MediaItem>>{
+        'ml': _movies([1, 2]),
+        'ta': _movies([3, 4]),
+        'hi': _movies([5, 6]),
+      },
+    );
+    final profile = const TasteProfile(
+      languageWeights: {'hi': 5.0, 'ta': 2.0, 'ml': 1.0},
+      genreWeights: {28: 3.0},
+      watchedKeys: {'movie:99'},
+    );
+    final rows = await _rows(
+      tester,
+      filter: HomeFilter.movies,
+      feed: feed,
+      tasteProfile: profile,
+    );
+    expect(rows.map(_describe), contains('ForYouRow'));
+    final regional = rows.whereType<TopTenRow>().toList();
+    expect(regional.first.items.map((e) => e.id), [5, 6]); // Hindi first
+    expect(regional[1].items.map((e) => e.id), [3, 4]); // Tamil second
+    expect(regional[2].items.map((e) => e.id), [1, 2]); // Malayalam third
   });
 
   testWidgets('regional Top 10 rows show in language order', (tester) async {

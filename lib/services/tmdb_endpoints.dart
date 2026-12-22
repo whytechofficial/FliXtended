@@ -11,10 +11,10 @@
 ///      Vi, BSNL and Wi-Fi users, who never touch a worker at all.
 ///   2. Direct TMDB mirror (`api.tmdb.org`) with key 2 — spreads direct
 ///      traffic across a second key before falling back to workers.
-///   3. Cloudflare worker (first account) — the `jiofix` worker, key 1.
-///   4. Cloudflare worker (second account) — `jiofix2`, its own free-plan
+///   3. Cloudflare worker (second account) — `jiofix2`, its own free-plan
 ///      100k/day allowance (the limit is per account, not per worker),
 ///      with key 1.
+///   4. Cloudflare worker (first account) — the `jiofix` worker, key 1.
 ///
 /// The chain is probe-based: [TmdbConnectivity] tries each endpoint's
 /// `/configuration` in order and uses the first that answers, with a
@@ -51,14 +51,14 @@ const List<TmdbEndpoint> tmdbEndpoints = <TmdbEndpoint>[
     imageBase: 'https://image.tmdb.org/t/p/',
   ),
   TmdbEndpoint(
-    id: 'cloudflare',
-    apiBase: 'https://jiofix.aadilsamjeed.workers.dev/ab/3',
-    imageBase: 'https://jiofix.aadilsamjeed.workers.dev/im/',
-  ),
-  TmdbEndpoint(
     id: 'cloudflare2',
     apiBase: 'https://jiofix2.sanjidchelariofficial.workers.dev/ab/3',
     imageBase: 'https://jiofix2.sanjidchelariofficial.workers.dev/im/',
+  ),
+  TmdbEndpoint(
+    id: 'cloudflare',
+    apiBase: 'https://jiofix.aadilsamjeed.workers.dev/ab/3',
+    imageBase: 'https://jiofix.aadilsamjeed.workers.dev/im/',
   ),
 ];
 

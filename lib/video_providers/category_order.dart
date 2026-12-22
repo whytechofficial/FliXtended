@@ -15,6 +15,12 @@ enum TitleCategory { general, indian, anime, turkish }
 /// one, following the order the categories were asked for; in practice
 /// the sets barely overlap, since anime also needs a Japanese origin
 /// or language.
+const Set<String> _indianLanguageCodes = <String>{
+  'hi', 'ta', 'te', 'ml', 'kn', 'bn', 'mr', 'pa', 'gu', 'or', 'as',
+  'hindi', 'tamil', 'telugu', 'malayalam', 'kannada',
+  'bengali', 'marathi', 'punjabi', 'gujarati', 'odia', 'oriya', 'assamese',
+};
+
 TitleCategory categoryForTitle({
   required List<String> countries,
   required List<String> genres,
@@ -32,7 +38,9 @@ TitleCategory categoryForTitle({
       .map((value) => value.trim().toLowerCase())
       .where((value) => value.isNotEmpty)
       .toSet();
-  if (countrySet.contains('india') || countrySet.contains('in')) {
+  if (countrySet.contains('india') ||
+      countrySet.contains('in') ||
+      languageSet.any(_indianLanguageCodes.contains)) {
     return TitleCategory.indian;
   }
   final isAnimation = genreSet.contains('animation');
@@ -54,10 +62,10 @@ TitleCategory categoryForTitle({
 const Map<TitleCategory, List<String>> _categoryPriorityCodes =
     <TitleCategory, List<String>>{
   TitleCategory.indian: <String>[
-    'scraper:aethoflix', // Karamara
-    'direct:castle', // Hampi
     'direct:netmirror', // Nalanda
-    'direct:mxplayer', // Dholavira
+    'direct:somnath', // Somnath (1080p orion multi-audio)
+    'direct:kanchipuram', // Kanchipuram (multi-audio dubs)
+    'direct:castle', // Hampi
     'direct:youtube', // Travancore
   ],
   TitleCategory.anime: <String>[

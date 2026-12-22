@@ -62,6 +62,57 @@ class Endpoints {
         '&with_original_language=$originalLanguage';
   }
 
+  /// Popular titles in India originally in [originalLanguage] for the
+  /// "Top 10 in India Today" shelf.
+  static String topTenIndiaMoviesUrl(String l, String originalLanguage) {
+    return '$TMDB_API_BASE_URL/discover/movie?api_key=$TMDB_ACTIVE_API_KEY'
+        '&language=$l&sort_by=popularity.desc&include_video=false&page=1'
+        '&region=IN&with_original_language=$originalLanguage';
+  }
+
+  static String topTenIndiaSeriesUrl(String l, String originalLanguage) {
+    return '$TMDB_API_BASE_URL/discover/tv?api_key=$TMDB_ACTIVE_API_KEY'
+        '&language=$l&sort_by=popularity.desc&page=1'
+        '&watch_region=IN&with_original_language=$originalLanguage';
+  }
+
+  /// Personalized "For You" discover query weighted to the user's top
+  /// original language and/or genres (pipe-separated OR in TMDB discover).
+  static String discoverMoviesForTasteUrl(
+    String l, {
+    List<String> languages = const <String>[],
+    List<int> genreIds = const <int>[],
+    int page = 1,
+  }) {
+    var url = '$TMDB_API_BASE_URL/discover/movie?api_key=$TMDB_ACTIVE_API_KEY'
+        '&language=$l&sort_by=popularity.desc&include_video=false'
+        '&page=$page&vote_count.gte=20';
+    if (languages.isNotEmpty) {
+      url += '&with_original_language=${languages.join('|')}';
+    }
+    if (genreIds.isNotEmpty) {
+      url += '&with_genres=${genreIds.join('|')}';
+    }
+    return url;
+  }
+
+  static String discoverSeriesForTasteUrl(
+    String l, {
+    List<String> languages = const <String>[],
+    List<int> genreIds = const <int>[],
+    int page = 1,
+  }) {
+    var url = '$TMDB_API_BASE_URL/discover/tv?api_key=$TMDB_ACTIVE_API_KEY'
+        '&language=$l&sort_by=popularity.desc&page=$page&vote_count.gte=20';
+    if (languages.isNotEmpty) {
+      url += '&with_original_language=${languages.join('|')}';
+    }
+    if (genreIds.isNotEmpty) {
+      url += '&with_genres=${genreIds.join('|')}';
+    }
+    return url;
+  }
+
   static String nowPlayingMoviesUrl(int page, String l) {
     return '$TMDB_API_BASE_URL'
         '/movie/now_playing?api_key='

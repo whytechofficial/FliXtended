@@ -1,0 +1,86 @@
+{
+  "schema": "tmdbId (nullable), title, year, body (national|kerala_state|filmfare|filmfare_south), category, winner",
+  "note": "Verified seed dataset only (Beta 158). Bulk-fill pending from Vision.",
+  "sources": [
+    "53rd Kerala State Film Awards (Wikipedia, The Indian Express, Times of India)",
+    "69th National Film Awards (PIB, The Indian Express)",
+    "70th National Film Awards (PIB, Wikipedia)",
+    "69th Filmfare Awards (Wikipedia)",
+    "69th Filmfare Awards South (Wikipedia, Filmibeat)",
+    "TMDB IDs verified via Wikidata/Fanart.tv: 876845, 858485, 579974, 1163258"
+  ],
+  "entries": [
+    {
+      "tmdbId": 876845,
+      "title": "Nanpakal Nerathu Mayakkam",
+      "year": 2022,
+      "body": "kerala_state",
+      "category": "Best Film",
+      "winner": "Nanpakal Nerathu Mayakkam"
+    },
+    {
+      "tmdbId": 876845,
+      "title": "Nanpakal Nerathu Mayakkam",
+      "year": 2022,
+      "body": "kerala_state",
+      "category": "Best Actor",
+      "winner": "Mammootty"
+    },
+    {
+      "tmdbId": 876845,
+      "title": "Nanpakal Nerathu Mayakkam",
+      "year": 2022,
+      "body": "filmfare_south",
+      "category": "Best Actor (Malayalam)",
+      "winner": "Mammootty"
+    },
+    {
+      "tmdbId": null,
+      "title": "Aattam",
+      "year": 2023,
+      "body": "national",
+      "category": "Best Feature Film",
+      "winner": "Aattam"
+    },
+    {
+      "tmdbId": 858485,
+      "title": "Kantara",
+      "year": 2022,
+      "body": "national",
+      "category": "Best Actor",
+      "winner": "Rishab Shetty"
+    },
+    {
+      "tmdbId": 858485,
+      "title": "Kantara",
+      "year": 2022,
+      "body": "national",
+      "category": "Best Feature Film Providing Wholesome Entertainment",
+      "winner": "Kantara"
+    },
+    {
+      "tmdbId": 579974,
+      "title": "RRR",
+      "year": 2022,
+      "body": "national",
+      "category": "Best Popular Film Providing Wholesome Entertainment",
+      "winner": "RRR"
+    },
+    {
+      "tmdbId": 1163258,
+      "title": "12th Fail",
+      "year": 2023,
+      "body": "filmfare",
+      "category": "Best Film",
+      "winner": "12th Fail"
+    },
+    {
+      "tmdbId": 1163258,
+      "title": "12th Fail",
+      "year": 2023,
+      "body": "filmfare",
+      "category": "Best Director",
+      "winner": "Vidhu Vinod Chopra"
+    }
+  ]
+}

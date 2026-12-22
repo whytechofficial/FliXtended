@@ -13,6 +13,7 @@ class MovieStreamMetadata {
   /// construction site has a runtime (recommendations and offline
   /// downloads do not), so this stays optional.
   int? runtime;
+  String? originalLanguage;
   List<String> genres;
   List<String> languages;
   List<String> countries;
@@ -29,6 +30,7 @@ class MovieStreamMetadata {
     required this.isAdult,
     required this.releaseDate,
     this.runtime,
+    this.originalLanguage,
     this.genres = const <String>[],
     this.languages = const <String>[],
     this.countries = const <String>[],

@@ -87,16 +87,18 @@ class _ServerStatusScreenState extends State<ServerStatusScreen> {
   /// offline.
   Future<List<ProviderHealthResult>> _checkDirectProviders() async {
     const checks = <MapEntry<String, String>>[
+      MapEntry('direct:netmirror', 'https://net78.cc'),
+      MapEntry('direct:somnath', 'https://moon2377-001-site1.itempurl.com'),
+      MapEntry('direct:kanchipuram', 'https://h5-api.aoneroom.com'),
       MapEntry('direct:castle', 'https://api.fstcy.com'),
-      MapEntry('direct:netmirror', 'https://net79.cc'),
-      MapEntry('direct:mxplayer', 'https://api.mxplayer.in'),
       MapEntry('direct:youtube', 'https://www.youtube.com'),
       MapEntry('direct:dramacool', 'https://asianc.id'),
     ];
     const names = <String, String>{
-      'direct:castle': 'Hampi',
       'direct:netmirror': 'Nalanda',
-      'direct:mxplayer': 'Dholavira',
+      'direct:somnath': 'Somnath',
+      'direct:kanchipuram': 'Kanchipuram',
+      'direct:castle': 'Hampi',
       'direct:youtube': 'Travancore',
       'direct:dramacool': 'Madurai',
     };

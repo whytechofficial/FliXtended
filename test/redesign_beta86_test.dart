@@ -68,7 +68,7 @@ Widget _homeApp(Widget child) => MultiProvider(
         // needs a Firebase app the tests don't have. The header test
         // never needs its change notifications.
         ListenableProvider<RecentProvider>.value(value: RecentProvider()),
-        ChangeNotifierProvider(create: (_) => BookmarkProvider()),
+        ListenableProvider<BookmarkProvider>.value(value: BookmarkProvider()),
       ],
       child: MaterialApp(
         theme: ThemeData.dark(),

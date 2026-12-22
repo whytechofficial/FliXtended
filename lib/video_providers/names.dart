@@ -2,6 +2,8 @@ enum VideoProviderType {
   directVixSrc,
   directCastle,
   directNetMirror,
+  directSomnath,
+  directKanchipuram,
   directMxPlayer,
   directYoutube,
   directDramacool,
@@ -74,6 +76,25 @@ class VideoProvider {
     apiId: 'netmirror',
   );
 
+  static const directSomnath = VideoProvider(
+    fullName: 'Somnath',
+    alias: 'Somnath',
+    codeName: 'direct:somnath',
+    content: 'Movies & Series | Multi-audio dubs | 1080p',
+    type: VideoProviderType.directSomnath,
+    apiId: 'somnath',
+  );
+
+  static const directKanchipuram = VideoProvider(
+    fullName: 'Kanchipuram',
+    alias: 'Kanchipuram',
+    codeName: 'direct:kanchipuram',
+    content:
+        'Movies & Series | Multi-audio dubs | Hindi · Tamil · Telugu · Malayalam · Kannada',
+    type: VideoProviderType.directKanchipuram,
+    apiId: 'kanchipuram',
+  );
+
   static const directMxPlayer = VideoProvider(
     fullName: 'Dholavira',
     alias: 'Dholavira',
@@ -87,7 +108,7 @@ class VideoProvider {
     fullName: 'Travancore',
     alias: 'Travancore',
     codeName: 'direct:youtube',
-    content: 'Movies | Official YouTube channels | Up to 720p',
+    content: 'Movies | Official YouTube channels | Best available quality',
     type: VideoProviderType.directYoutube,
     apiId: 'youtube',
   );
@@ -103,15 +124,17 @@ class VideoProvider {
 
   /// Default provider priority for fresh installs: scraper sources first
   /// (Zeila, Abyssinia, Gura, Karamara), then the direct providers
-  /// (Hampi, Nalanda, Dholavira), then the rest of the scraper catalog.
+  /// (Hampi, Nalanda, Travancore, Madurai), then the rest of the scraper catalog.
   static const defaultOrder = <String>[
     'scraper:movy', // Zeila
     'scraper:cinejoy', // Abyssinia
     'scraper:vidup', // Gura
     'scraper:aethoflix', // Karamara
-    'direct:castle', // Hampi
     'direct:netmirror', // Nalanda
-    'direct:mxplayer', // Dholavira
+    'direct:somnath', // Somnath (1080p orion multi-audio)
+    'direct:kanchipuram', // Kanchipuram (multi-audio dubs)
+    'direct:castle', // Hampi
+    // 'direct:mxplayer' (Dholavira) parked 2026-12-18 — retired into Prime Video.
     'direct:youtube', // Travancore
     'direct:dramacool', // Madurai
     'scraper:reelix', // Entoto

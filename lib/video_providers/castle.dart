@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:encrypt/encrypt.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
 import 'common.dart';
 
@@ -182,63 +183,126 @@ abstract final class Castle {
         '&movieId=$castleId&packageName=$_package';
   }
 
-  static List<String> _tokens(String s) => s
-      .toLowerCase()
-      .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
-      .split(' ')
-      .where((t) => t.isNotEmpty)
-      .toList();
-
-  /// Scores how well a Castle result title matches the wanted title.
-  /// Exact matches win outright; otherwise prefix matches outrank loose
-  /// containment, and token overlap breaks ties. This is order-independent,
-  /// unlike taking Castle's first/closest row, whose ordering is unstable.
-  static double _matchScore(String wantRaw, String candRaw) {
-    final want = _tokens(wantRaw).join();
-    final cand = _tokens(candRaw).join();
-    if (want.isEmpty || cand.isEmpty) return 0;
-    if (cand == want) return 100;
-    var score = 0.0;
-    if (cand.startsWith(want) || want.startsWith(cand)) {
-      score += 40;
-    } else if (cand.contains(want) || want.contains(cand)) {
-      score += 25;
+  static int? _extractYear(Map<String, dynamic> row) {
+    for (final key in ['publishTime', 'releaseDate', 'year', 'releaseYear']) {
+      final raw = row[key]?.toString().trim() ?? '';
+      final m = RegExp(r'\b(19|20)\d{2}\b').firstMatch(raw);
+      if (m != null) return int.tryParse(m.group(0)!);
     }
-    final wantToks = _tokens(wantRaw).toSet();
-    final candToks = _tokens(candRaw).toSet();
-    if (wantToks.isNotEmpty && candToks.isNotEmpty) {
-      final inter = wantToks.intersection(candToks).length;
-      final union = wantToks.union(candToks).length;
-      score += 35 * inter / union;
-    }
-    return score;
+    return null;
   }
 
-  static Map<String, dynamic>? _pickBestMatch(
+  static int? _extractRuntimeMinutes(Map<String, dynamic> row) {
+    for (final key in ['duration', 'runtime', 'minutes']) {
+      final v = row[key];
+      if (v is num && v > 0) {
+        // Duration > 600 is likely seconds.
+        return v > 600 ? (v / 60).round() : v.round();
+      }
+      if (v is String) {
+        final parsed = num.tryParse(v.trim());
+        if (parsed != null && parsed > 0) {
+          return parsed > 600 ? (parsed / 60).round() : parsed.round();
+        }
+      }
+    }
+    return null;
+  }
+
+  static String _normalizeForExact(String s) => s
+      .toLowerCase()
+      .replaceAll(RegExp(r'\[[^\]]*\]'), ' ')
+      .replaceAll(RegExp(r'\([^)]*\)'), ' ')
+      .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+      .trim();
+
+  /// Strict Castle/Hampi candidate matching (Fix 5 — prevents wrong Premalu
+  /// Aha movie mismatch):
+  /// - Requires exact normalized title match (after stripping `[tag]`/`(year)`)
+  /// - Rejects on year mismatch (> ±1) when candidate year is present
+  /// - Rejects on runtime mismatch (> ±20 min) when both runtimes are present
+  /// - Prefers original-language subject when available
+  static Map<String, dynamic>? pickBestMatch(
     List<dynamic> rows,
-    String title,
-  ) {
+    String title, {
+    int? releaseYear,
+    int? runtimeMinutes,
+    String? originalLanguage,
+  }) {
+    final target = _normalizeForExact(title);
+    if (target.isEmpty) return null;
+    final origLang = originalLanguage?.trim().toLowerCase() ?? '';
+
     Map<String, dynamic>? best;
-    var bestScore = 0.0;
+    var bestScore = -1.0;
     for (final row in rows) {
       if (row is! Map<String, dynamic>) continue;
       final name = row['title']?.toString() ?? '';
       if (name.isEmpty) continue;
-      final score = _matchScore(title, name);
+      final candNorm = _normalizeForExact(name);
+      if (candNorm != target) continue;
+
+      final candYear = _extractYear(row);
+      if (releaseYear != null && candYear != null) {
+        final diff = (candYear - releaseYear).abs();
+        if (diff > 1) {
+          debugPrint(
+            '[Hampi] rejected "$name" year=$candYear (expected $releaseYear)',
+          );
+          continue;
+        }
+      }
+
+      final candRuntime = _extractRuntimeMinutes(row);
+      if (runtimeMinutes != null &&
+          runtimeMinutes > 0 &&
+          candRuntime != null &&
+          candRuntime > 0) {
+        final diff = (candRuntime - runtimeMinutes).abs();
+        if (diff > 20) {
+          debugPrint(
+            '[Hampi] rejected "$name" runtime=${candRuntime}m '
+            '(expected ${runtimeMinutes}m)',
+          );
+          continue;
+        }
+      }
+
+      var score = 100.0;
+      if (releaseYear != null && candYear == releaseYear) score += 20;
+      if (runtimeMinutes != null && candRuntime != null) {
+        score += (20 - (candRuntime - runtimeMinutes).abs()).clamp(0, 20);
+      }
+      final candLang = (row['language'] ?? row['lang'] ?? '').toString().toLowerCase();
+      if (origLang.isNotEmpty && candLang.contains(origLang)) {
+        score += 15;
+      }
+      if (!name.contains('[')) score += 5;
+
       if (score > bestScore) {
         bestScore = score;
         best = row;
-        if (score >= 100) break; // exact match: can't do better
       }
     }
-    return bestScore > 0 ? best : null;
+    return best;
   }
 
-  static Future<Map<String, dynamic>?> _searchTitle(String title) async {
+  static Future<Map<String, dynamic>?> _searchTitle(
+    String title, {
+    int? releaseYear,
+    int? runtimeMinutes,
+    String? originalLanguage,
+  }) async {
     final data = await _apiGet(_searchUrl(title));
     final rows = data?['rows'];
     if (rows is! List || rows.isEmpty) return null;
-    return _pickBestMatch(rows, title);
+    return pickBestMatch(
+      rows,
+      title,
+      releaseYear: releaseYear,
+      runtimeMinutes: runtimeMinutes,
+      originalLanguage: originalLanguage,
+    );
   }
 
   static String _castleIdOf(Map<String, dynamic> row) {
@@ -440,6 +504,9 @@ abstract final class Castle {
   static Future<ProviderLoadResult> loadMovie({
     required int movieId,
     String? title,
+    int? releaseYear,
+    int? runtimeMinutes,
+    String? originalLanguage,
   }) async {
     if (title == null || title.trim().isEmpty) {
       return const ProviderLoadResult(
@@ -447,7 +514,12 @@ abstract final class Castle {
       );
     }
     try {
-      final match = await _searchTitle(title.trim());
+      final match = await _searchTitle(
+        title.trim(),
+        releaseYear: releaseYear,
+        runtimeMinutes: runtimeMinutes,
+        originalLanguage: originalLanguage,
+      );
       if (match == null) {
         return ProviderLoadResult(
           errorMessage: 'Castle: no match found for "${title.trim()}"',

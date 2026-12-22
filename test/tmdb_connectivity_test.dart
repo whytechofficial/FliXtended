@@ -659,24 +659,24 @@ void main() {
     expect(network.proxyRequests, 1);
   });
 
-  test('beta149: live chain is direct, direct2, cloudflare, cloudflare2 with no Deno',
+  test('beta149: live chain is direct, direct2, cloudflare2, cloudflare with no Deno',
       () {
     expect(
         tmdbEndpoints.map((e) => e.id).toList(),
-        ['direct', 'direct2', 'cloudflare', 'cloudflare2']);
+        ['direct', 'direct2', 'cloudflare2', 'cloudflare']);
     expect(tmdbEndpoints.any((e) => e.id == 'deno'), isFalse);
     expect(tmdbEndpoints[0].apiBase, 'https://api.themoviedb.org/3');
     expect(tmdbEndpoints[0].imageBase, 'https://image.tmdb.org/t/p/');
     expect(tmdbEndpoints[1].apiBase, 'https://api.tmdb.org/3');
     expect(tmdbEndpoints[1].imageBase, 'https://image.tmdb.org/t/p/');
     expect(tmdbEndpoints[2].apiBase,
-        'https://jiofix.aadilsamjeed.workers.dev/ab/3');
-    expect(tmdbEndpoints[2].imageBase,
-        'https://jiofix.aadilsamjeed.workers.dev/im/');
-    expect(tmdbEndpoints[3].apiBase,
         'https://jiofix2.sanjidchelariofficial.workers.dev/ab/3');
-    expect(tmdbEndpoints[3].imageBase,
+    expect(tmdbEndpoints[2].imageBase,
         'https://jiofix2.sanjidchelariofficial.workers.dev/im/');
+    expect(tmdbEndpoints[3].apiBase,
+        'https://jiofix.aadilsamjeed.workers.dev/ab/3');
+    expect(tmdbEndpoints[3].imageBase,
+        'https://jiofix.aadilsamjeed.workers.dev/im/');
   });
 
   test(
@@ -728,8 +728,6 @@ void main() {
     expect(probed, <Uri>[
       Uri.parse('https://api.themoviedb.org/3/configuration?api_key=test-key-1'),
       Uri.parse('https://api.tmdb.org/3/configuration?api_key=test-key-2'),
-      Uri.parse(
-          'https://jiofix.aadilsamjeed.workers.dev/ab/3/configuration?api_key=test-key-1'),
       Uri.parse(
           'https://jiofix2.sanjidchelariofficial.workers.dev/ab/3/configuration?api_key=test-key-1'),
     ]);

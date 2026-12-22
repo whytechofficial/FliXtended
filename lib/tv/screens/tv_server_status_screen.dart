@@ -525,9 +525,11 @@ class _ProviderRow extends StatelessWidget {
 /// shows the whole source set, without inventing an online state or a
 /// response time for them.
 const _directProviders = <VideoProvider>[
-  VideoProvider.directCastle, // Hampi
   VideoProvider.directNetMirror, // Nalanda
-  VideoProvider.directMxPlayer, // Dholavira
+  VideoProvider.directSomnath, // Somnath
+  VideoProvider.directKanchipuram, // Kanchipuram
+  VideoProvider.directCastle, // Hampi
+  // Dholavira (MX Player) parked 2026-12-18.
   VideoProvider.directYoutube, // Travancore
   VideoProvider.directDramacool, // Madurai
 ];

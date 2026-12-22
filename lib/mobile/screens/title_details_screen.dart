@@ -37,7 +37,11 @@ import '../../screens/movie/movie_castandcrew.dart';
 import '../../screens/movie/movie_video_loader.dart';
 import '../../screens/tv/tvdetail_castandcrew.dart';
 import '../../services/ambient_theme_service.dart';
+import '../../services/awards_service.dart';
 import '../../services/media_link.dart';
+import '../../services/taste_profile.dart';
+import '../../widgets/award_badge.dart';
+import '../../widgets/notify_me_button.dart';
 import '../collections.dart';
 import '../episode_playback.dart';
 import '../widgets/named_list_dialogs.dart';
@@ -201,7 +205,37 @@ class _TitleDetailsScreenState extends State<TitleDetailsScreen> {
   /// and the share text gain a rating the opening card never had. A
   /// failed details load simply leaves the card's rating standing.
   void _watchDetailsRating() {
+    final seedLang =
+        _item.movie?.originalLanguage ?? _item.series?.originalLanguage;
+    if (seedLang != null || _item.genreIds.isNotEmpty) {
+      unawaited(TasteProfileService.instance.recordMetadata(
+        kind: _item.kind,
+        id: _item.id,
+        originalLanguage: seedLang,
+        genreIds: _item.genreIds,
+      ));
+    }
+    _genres.then((genres) {
+      final ids = genres
+          .map((g) => g.genreID)
+          .whereType<int>()
+          .toList(growable: false);
+      if (ids.isNotEmpty) {
+        unawaited(TasteProfileService.instance.recordMetadata(
+          kind: _item.kind,
+          id: _item.id,
+          genreIds: ids,
+        ));
+      }
+    }, onError: (_) {});
     _movie?.then((details) {
+      if (details.originalLanguage != null) {
+        unawaited(TasteProfileService.instance.recordMetadata(
+          kind: _item.kind,
+          id: _item.id,
+          originalLanguage: details.originalLanguage,
+        ));
+      }
       if (mounted) _applyDetailsRating(details.voteAverage);
     }, onError: (_) {});
     _series?.then((details) {
@@ -364,16 +398,24 @@ class _TitleDetailsScreenState extends State<TitleDetailsScreen> {
     }
     if (!mounted) return;
     final item = _item;
+    final resolvedReleaseDate = item.releaseDate ?? details?.releaseDate;
+    final resolvedYear = int.tryParse(item.year ?? '') ??
+        (resolvedReleaseDate == null
+            ? null
+            : DateTime.tryParse(resolvedReleaseDate)?.year) ??
+        0;
     final metadata = MovieStreamMetadata(
       backdropPath: item.backdropPath,
       elapsed: elapsed,
       movieId: item.id,
       movieName: item.title,
       posterPath: item.posterPath,
-      releaseYear: int.tryParse(item.year ?? '') ?? 0,
+      releaseYear: resolvedYear,
       isAdult: item.movie?.adult,
-      releaseDate: item.releaseDate,
+      releaseDate: resolvedReleaseDate,
       runtime: details?.runtime,
+      originalLanguage:
+          item.movie?.originalLanguage ?? details?.originalLanguage,
       genres: insights.genres,
       languages: insights.languages,
       countries: insights.countries,
@@ -770,6 +812,7 @@ class _TitleDetailsScreenState extends State<TitleDetailsScreen> {
             ],
           ),
           _genrePills(context),
+          _awardChips(context),
           const SizedBox(height: AppSpace.lg),
           _playDownloadRow(context, history),
           const SizedBox(height: AppSpace.lg),
@@ -843,6 +886,87 @@ class _TitleDetailsScreenState extends State<TitleDetailsScreen> {
             tr('seasons_count',
                 namedArgs: <String, String>{'count': '$seasons'}),
         ]);
+      },
+    );
+  }
+
+  Widget _awardChips(BuildContext context) {
+    final mediaType = _isMovie ? 'movie' : 'tv';
+    final releaseRaw = _item.releaseDate ?? '';
+    final year =
+        releaseRaw.length >= 4 ? int.tryParse(releaseRaw.substring(0, 4)) : null;
+    return ListenableBuilder(
+      listenable: AwardsService.instance,
+      builder: (context, _) {
+        final entries = AwardsService.instance.awardsFor(
+          mediaType: mediaType,
+          tmdbId: _item.id,
+        );
+        final indianEntries = AwardsService.instance.indianAwardsFor(
+          tmdbId: _item.id,
+          title: _item.title,
+          year: year,
+        );
+        if (entries.isEmpty && indianEntries.isEmpty) {
+          return const SizedBox.shrink();
+        }
+        return Padding(
+          padding: const EdgeInsets.only(top: AppSpace.sm),
+          child: AwardChipsRow(
+            entries: entries,
+            indianEntries: indianEntries,
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _notifyMeBell(BuildContext context) {
+    final mediaType = _isMovie ? 'movie' : 'tv';
+    if (_isMovie) {
+      return FutureBuilder<MovieDetails>(
+        future: _movie,
+        builder: (context, snapshot) {
+          final releaseDate =
+              snapshot.data?.releaseDate ?? _item.releaseDate ?? '';
+          if (releaseDate.isEmpty) return const SizedBox.shrink();
+          return NotifyMeIconButton(
+            tmdbId: _item.id,
+            mediaType: mediaType,
+            title: _item.title,
+            releaseDate: releaseDate,
+            leadingGap: AppSpace.sm,
+          );
+        },
+      );
+    }
+    return FutureBuilder<TVDetails>(
+      future: _series,
+      builder: (context, snapshot) {
+        final d = snapshot.data;
+        final futureFirstAir = _item.releaseDate ?? '';
+        String? futureSeasonAir;
+        final now = DateTime.now();
+        for (final s in d?.seasons ?? const <Seasons>[]) {
+          final air = s.airDate;
+          if (air == null || air.isEmpty) continue;
+          final parsed = DateTime.tryParse(air);
+          if (parsed != null && parsed.isAfter(now)) {
+            if (futureSeasonAir == null ||
+                parsed.isBefore(DateTime.parse(futureSeasonAir))) {
+              futureSeasonAir = air;
+            }
+          }
+        }
+        final date = futureSeasonAir ?? futureFirstAir;
+        if (date.isEmpty) return const SizedBox.shrink();
+        return NotifyMeIconButton(
+          tmdbId: _item.id,
+          mediaType: mediaType,
+          title: _item.title,
+          releaseDate: date,
+          leadingGap: AppSpace.sm,
+        );
       },
     );
   }
@@ -928,9 +1052,8 @@ class _TitleDetailsScreenState extends State<TitleDetailsScreen> {
     };
   }
 
-  /// Play and Download side by side in one row, each a pill, instead of
-  /// stacked full-width buttons. Either side drops out cleanly when its
-  /// button isn't offered, leaving the other full width.
+  /// Play and Download side by side in one row, each a pill, full width
+  /// (Beta 158 Fix 4: Notify me moved to the action icon row as a bell).
   Widget _playDownloadRow(BuildContext context, WatchHistory history) {
     final dependencies = context.watch<AppDependencyProvider?>();
     final showDownload = _isMovie &&
@@ -939,8 +1062,15 @@ class _TitleDetailsScreenState extends State<TitleDetailsScreen> {
     final showPlay = dependencies?.displayWatchNowButton ?? true;
     final play = _playButton(context, history);
     final download = showDownload ? _downloadButton(context) : null;
-    if (download == null) return play;
-    if (!showPlay) return download;
+    if (download == null && !showPlay) {
+      return const SizedBox.shrink();
+    }
+    if (download == null) {
+      return play;
+    }
+    if (!showPlay) {
+      return download;
+    }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -1075,6 +1205,7 @@ class _TitleDetailsScreenState extends State<TitleDetailsScreen> {
               tooltip: tr('share'),
               onPressed: _share,
             ),
+            _notifyMeBell(context),
           ],
         );
       },

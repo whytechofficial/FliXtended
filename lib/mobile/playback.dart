@@ -174,17 +174,25 @@ abstract final class MobilePlayback {
             movie: details,
             originalLanguage: movie?.originalLanguage,
           );
+    final resolvedReleaseDate =
+        item.releaseDate ?? movie?.releaseDate ?? details?.releaseDate;
+    final resolvedYear = int.tryParse(item.year ?? '') ??
+        item.recentMovie?.releaseYear ??
+        (resolvedReleaseDate == null
+            ? null
+            : DateTime.tryParse(resolvedReleaseDate)?.year) ??
+        0;
     final metadata = MovieStreamMetadata(
       backdropPath: item.backdropPath,
       elapsed: elapsed,
       movieId: item.id,
       movieName: item.title,
       posterPath: item.posterPath,
-      releaseYear:
-          int.tryParse(item.year ?? '') ?? item.recentMovie?.releaseYear ?? 0,
+      releaseYear: resolvedYear,
       isAdult: movie?.adult,
-      releaseDate: item.releaseDate ?? movie?.releaseDate,
+      releaseDate: resolvedReleaseDate,
       runtime: details?.runtime,
+      originalLanguage: movie?.originalLanguage ?? details?.originalLanguage,
       genres: insights?.genres ?? const <String>[],
       languages: insights?.languages ?? const <String>[],
       countries: insights?.countries ?? const <String>[],

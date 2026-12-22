@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -20,6 +21,7 @@ import '../widgets/tv_browse_skeleton.dart';
 import '../widgets/tv_browse_view.dart';
 import '../widgets/tv_continue_watching_menu.dart';
 import '../widgets/tv_media_card.dart' show TvMediaBadge;
+import '../widgets/tv_pill_button.dart';
 import '../widgets/tv_state_panel.dart';
 
 class TvHomeScreen extends StatefulWidget {
@@ -120,6 +122,39 @@ class _TvHomeScreenState extends State<TvHomeScreen> {
     );
   }
 
+  void _surpriseMeTv(TvHomeData data, List<TvMediaItem> continueWatching) {
+    final excluded = <String>{
+      for (final item in continueWatching) '${item.kind.name}:${item.id}',
+    };
+    final pool = <TvMediaItem>[];
+    final seen = <String>{};
+    for (final item in <TvMediaItem>[
+      ...data.topMovies,
+      ...data.trendingMovies,
+      ...data.popularMovies,
+      ...data.topSeries,
+      ...data.trendingSeries,
+      ...data.popularSeries,
+      for (final list in data.regionalMovies.values) ...list,
+      for (final list in data.regionalSeries.values) ...list,
+    ]) {
+      final key = '${item.kind.name}:${item.id}';
+      if (excluded.contains(key)) continue;
+      if (!seen.add(key)) continue;
+      pool.add(item);
+    }
+    if (pool.isEmpty) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text('Nothing to shuffle yet — check your connection'),
+        ),
+      );
+      return;
+    }
+    final pick = pool[Random().nextInt(pool.length)];
+    widget.onOpenMedia(pick);
+  }
+
   Widget _buildState(
     AsyncSnapshot<TvHomeData> snapshot,
     EdgeInsets insets,
@@ -152,16 +187,32 @@ class _TvHomeScreenState extends State<TvHomeScreen> {
       for (final item in <TvMediaItem>[...data.topMovies, ...data.topSeries])
         '${item.kind.name}:${item.id}',
     };
-    return TvBrowseView(
-      featured: data.hero!,
-      metrics: widget.metrics,
-      onOpenMedia: widget.onOpenMedia,
-      focusController: widget.focusController,
-      focusMemoryScope: 'tv-home-row',
-      badgeFor: (item) => topTen.contains('${item.kind.name}:${item.id}')
-          ? TvMediaBadge.top10
-          : null,
-      rows: <TvBrowseRow>[
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(insets.left, 8, insets.right, 4),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: TvPillButton(
+              label: '🎲 Surprise me',
+              icon: PhosphorIcons.shuffle(),
+              prominent: true,
+              onActivate: () => _surpriseMeTv(data, continueWatching),
+            ),
+          ),
+        ),
+        Expanded(
+          child: TvBrowseView(
+            featured: data.hero!,
+            metrics: widget.metrics,
+            onOpenMedia: widget.onOpenMedia,
+            focusController: widget.focusController,
+            focusMemoryScope: 'tv-home-row',
+            badgeFor: (item) => topTen.contains('${item.kind.name}:${item.id}')
+                ? TvMediaBadge.top10
+                : null,
+            rows: <TvBrowseRow>[
         TvMediaRow(
           title: tr('tv_continue_watching'),
           scopeId: 'home-continue-watching',
@@ -239,6 +290,9 @@ class _TvHomeScreenState extends State<TvHomeScreen> {
               scopeId: 'home-top-regional-series-${language.code}',
               items: data.regionalSeries[language.code]!,
             ),
+      ],
+    ),
+        ),
       ],
     );
   }

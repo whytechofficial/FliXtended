@@ -1,4 +1,5 @@
 import 'package:flixquest/video_providers/common.dart';
+import 'package:flixquest/video_providers/youtube.dart';
 import 'package:better_player_plus/better_player.dart';
 
 class VideoUtils {
@@ -49,6 +50,14 @@ class VideoUtils {
     return null;
   }
 
+  static bool _isLocalDashManifestValue<T>(T value) {
+    if (value is! String) return false;
+    final uri = Uri.tryParse(value);
+    return uri != null &&
+        uri.host == '127.0.0.1' &&
+        uri.path.toLowerCase().endsWith('.mpd');
+  }
+
   /// Pick a provider quality using the player's saved height preference.
   ///
   /// `0` first honors a provider's explicit Auto/Automatic master playlist. If
@@ -74,6 +83,19 @@ class VideoUtils {
           return entry;
         }
       }
+      for (final entry in sources.entries) {
+        if (_isLocalDashManifestValue(entry.value)) {
+          return entry;
+        }
+      }
+    } else if (sources.entries.every(
+          (entry) => _isLocalDashManifestValue(entry.value),
+        ) ||
+        _isLocalDashManifestValue(sources.entries.first.value)) {
+      // An adaptive multi-quality MPD (for example, Travancore DASH streams)
+      // already carries the full resolution ladder; keep the primary entry
+      // and let adaptive track selection apply [preferredHeight].
+      return sources.entries.first;
     }
 
     final measured = <({MapEntry<String, T> entry, int height})>[];
@@ -374,12 +396,120 @@ class VideoUtils {
         language == 'en';
   }
 
+  /// Scopes a multi-language source map to a single active language and
+  /// strips the leading `<Language> · ` prefix from every key so the
+  /// player's Quality sheet shows only clean resolution labels.
+  static ({
+    Map<String, String> sources,
+    Map<String, BetterPlayerVideoFormat?>? videoFormats,
+    Map<String, Map<String, String>> videoHeaders,
+    String? activeLanguage,
+  }) scopeSourcesToLanguage({
+    required Map<String, String> sources,
+    required Map<String, BetterPlayerVideoFormat?>? videoFormats,
+    required Map<String, Map<String, String>> videoHeaders,
+    String? preferredLanguage,
+  }) {
+    final languages = <String>[];
+    for (final key in sources.keys) {
+      final lang = YouTube.languageOfSourceKey(key);
+      if (lang != null && !languages.contains(lang)) {
+        languages.add(lang);
+      }
+    }
+    if (languages.isEmpty) {
+      return (
+        sources: sources,
+        videoFormats: videoFormats,
+        videoHeaders: videoHeaders,
+        activeLanguage: null,
+      );
+    }
+    final targetLanguage =
+        (preferredLanguage != null && languages.contains(preferredLanguage))
+            ? preferredLanguage
+            : languages.first;
+    final scopedSources = <String, String>{};
+    final scopedFormats = <String, BetterPlayerVideoFormat?>{};
+    final scopedHeaders = <String, Map<String, String>>{};
+    final usedKeys = <String>{};
+    for (final entry in sources.entries) {
+      if (YouTube.languageOfSourceKey(entry.key) != targetLanguage) continue;
+      final baseKey = YouTube.stripLanguageFromSourceKey(entry.key);
+      var key = baseKey;
+      var suffix = 1;
+      while (!usedKeys.add(key)) {
+        suffix++;
+        key = '$baseKey ($suffix)';
+      }
+      scopedSources[key] = entry.value;
+      if (videoFormats != null && videoFormats.containsKey(entry.key)) {
+        scopedFormats[key] = videoFormats[entry.key];
+      }
+      if (videoHeaders.containsKey(entry.key)) {
+        scopedHeaders[key] = videoHeaders[entry.key]!;
+      }
+    }
+    if (scopedSources.isEmpty) {
+      return (
+        sources: sources,
+        videoFormats: videoFormats,
+        videoHeaders: videoHeaders,
+        activeLanguage: null,
+      );
+    }
+    return (
+      sources: scopedSources,
+      videoFormats: scopedFormats.isEmpty ? videoFormats : scopedFormats,
+      videoHeaders: scopedHeaders,
+      activeLanguage: targetLanguage,
+    );
+  }
+
   /// Order measurable video qualities from highest to lowest while keeping
   /// provider-specific, non-quality labels stable at the end.
   ///
   /// The legacy method name is retained because movie, TV, download, and
   /// provider-switching flows all share it.
   static Map<String, T> reverseVideoQualityMap<T>(Map<String, T> videos) {
+    final hasLanguageGroups = videos.keys.any(
+      (key) => YouTube.languageOfSourceKey(key) != null,
+    );
+    if (hasLanguageGroups) {
+      // Keep language groups in provider order (original language first),
+      // while sorting measurable qualities highest-to-lowest within each group.
+      final groupOrder = <String?>[];
+      final grouped = <String?, List<(int, MapEntry<String, T>)>>{};
+      var index = 0;
+      for (final entry in videos.entries) {
+        final lang = YouTube.languageOfSourceKey(entry.key);
+        if (!grouped.containsKey(lang)) {
+          groupOrder.add(lang);
+          grouped[lang] = <(int, MapEntry<String, T>)>[];
+        }
+        grouped[lang]!.add((index++, entry));
+      }
+      final result = <MapEntry<String, T>>[];
+      for (final lang in groupOrder) {
+        final items = grouped[lang]!;
+        items.sort((left, right) {
+          final leftHeight = videoQualityHeight(left.$2.key);
+          final rightHeight = videoQualityHeight(right.$2.key);
+          if (leftHeight != null && rightHeight != null) {
+            final heightComparison = rightHeight.compareTo(leftHeight);
+            return heightComparison != 0
+                ? heightComparison
+                : left.$1.compareTo(right.$1);
+          }
+          if (leftHeight != null) return -1;
+          if (rightHeight != null) return 1;
+          return left.$1.compareTo(right.$1);
+        });
+        result.addAll(items.map((item) => item.$2));
+      }
+      return Map.fromEntries(result);
+    }
+
     final indexedEntries = videos.entries.indexed.toList();
     indexedEntries.sort((left, right) {
       final leftHeight = videoQualityHeight(left.$2.key);

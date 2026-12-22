@@ -171,6 +171,10 @@ Future<DevicePresentation> appInitialize({
   StartIoAdsService.instance
       .setTelevision(DevicePresentationService.instance.isTelevision);
   try {
+    await clearStaleCachesOnUpdate(
+      currentAppBuildNumber,
+      prefs: sharedPrefsSingleton,
+    ).timeout(const Duration(seconds: 10));
     await clearVideoPlaybackCache().timeout(const Duration(seconds: 10));
   } catch (_) {}
   // Guarded: requires Firebase to be initialized.

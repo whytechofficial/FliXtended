@@ -4,8 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/app_constants.dart';
 import '../services/analytics_service.dart';
+import '../video_providers/kanchipuram.dart';
+import '../video_providers/netmirror.dart';
+import '../video_providers/somnath.dart';
 
 String episodeSeasonFormatter(int episodeNumber, int seasonNumber) {
   String formattedSeason =
@@ -88,6 +92,62 @@ Future<void> clearVideoPlaybackCache() async {
     }
   } catch (error) {
     debugPrint('Unable to clear the video playback cache: $error');
+  }
+}
+
+/// Detects an installed `versionCode` (build number) change since the last
+/// launch and refreshes transient playback/provider caches without touching
+/// downloads, bookmarks, watch progress, or playback/resolve code paths.
+Future<void> clearStaleCachesOnUpdate(
+  String buildNumber, {
+  SharedPreferences? prefs,
+  Future<void> Function()? clearPlaybackCache,
+}) async {
+  final current = buildNumber.trim();
+  if (current.isEmpty) return;
+  try {
+    final store = prefs ?? await SharedPreferences.getInstance();
+    const prefKey = 'last_installed_build_number_v1';
+    final previous = store.getString(prefKey);
+    if (previous == current) {
+      debugPrint(
+        '[TravancoreDiag] launch build=$current (unchanged from $previous)',
+      );
+      return;
+    }
+    await store.setString(prefKey, current);
+    if (previous != null && previous.isNotEmpty) {
+      final cacheDir = await getApplicationCacheDirectory();
+      final videoCacheDir = Directory(
+        '${cacheDir.path}${Platform.pathSeparator}betterPlayerCache',
+      );
+      final existedBefore = await videoCacheDir.exists();
+      debugPrint(
+        '[UpdateCache] versionCode changed ($previous -> $current); '
+        'betterPlayerCache existedBefore=$existedBefore; '
+        'clearing transient caches (Travancore has no disk-persisted resolve cache)',
+      );
+      NetMirror.clearCachedBase(includeResolveCache: true);
+      Kanchipuram.clearSession();
+      Somnath.clearDiscoveredBase();
+      if (clearPlaybackCache != null) {
+        await clearPlaybackCache();
+      } else {
+        await clearVideoPlaybackCache();
+      }
+      final existsAfter = await videoCacheDir.exists();
+      debugPrint(
+        '[TravancoreDiag] versionCode=$previous->$current '
+        'betterPlayerCache existedBefore=$existedBefore existsAfter=$existsAfter '
+        'transientCachesCleared=true',
+      );
+    } else {
+      debugPrint(
+        '[TravancoreDiag] first recorded launch build=$current (no prior build)',
+      );
+    }
+  } catch (error) {
+    debugPrint('[UpdateCache] cache refresh skipped: $error');
   }
 }
 

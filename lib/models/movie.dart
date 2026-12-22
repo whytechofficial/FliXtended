@@ -185,6 +185,8 @@ class MovieDetails {
   int? runtime;
   String? tagline;
   String? originalTitle;
+  String? originalLanguage;
+  String? releaseDate;
   String? status;
   int? budget;
   bool? isAdult;
@@ -207,6 +209,8 @@ class MovieDetails {
     this.revenue,
     this.isAdult,
     this.originalTitle,
+    this.originalLanguage,
+    this.releaseDate,
     this.productionCompanies,
     this.productionCountries,
     this.spokenLanguages,
@@ -226,6 +230,8 @@ class MovieDetails {
     voteAverage = json['vote_average'];
     // belongsToCollection = json['belongs_to_collection'];
     originalTitle = json['original_title'];
+    originalLanguage = json['original_language'];
+    releaseDate = json['release_date'];
     if (json['production_companies'] != null) {
       productionCompanies = [];
       json['production_companies'].forEach((v) {

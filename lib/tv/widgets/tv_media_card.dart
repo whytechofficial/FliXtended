@@ -14,6 +14,8 @@ import '../app/tv_design.dart';
 import '../models/tv_media_item.dart';
 import '../../design/media_badge.dart';
 import '../../design/outline_mark.dart';
+import '../../services/awards_service.dart';
+import '../../widgets/award_badge.dart';
 
 export '../../design/media_badge.dart';
 
@@ -105,6 +107,23 @@ class TvMediaCard extends StatelessWidget {
                   child: TvMediaBadge(label: badge),
                 ),
               ),
+            Positioned(
+              top: 6,
+              right: 6,
+              child: ListenableBuilder(
+                listenable: AwardsService.instance,
+                builder: (context, _) {
+                  final mediaType =
+                      item.kind == TvMediaKind.movie ? 'movie' : 'tv';
+                  final award = AwardsService.instance.highestAward(
+                    mediaType: mediaType,
+                    tmdbId: item.id,
+                  );
+                  if (award == null) return const SizedBox.shrink();
+                  return AwardMedalBadge(body: award);
+                },
+              ),
+            ),
             if (item.progress case final progress?)
               Positioned(
                 left: 0,

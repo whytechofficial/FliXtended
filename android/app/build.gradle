@@ -84,6 +84,10 @@ android {
         }
     }
 
+    def hasReleaseKeystore = keystorePropertiesFile.exists() &&
+        keystoreProperties['storeFile'] &&
+        file(keystoreProperties['storeFile']).exists()
+
     signingConfigs {
        release {
            keyAlias keystoreProperties['keyAlias']
@@ -94,6 +98,11 @@ android {
    }
    
    buildTypes {
+       debug {
+           if (hasReleaseKeystore) {
+               signingConfig signingConfigs.release
+           }
+       }
        release {
            signingConfig signingConfigs.release
            shrinkResources false

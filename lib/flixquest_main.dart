@@ -28,6 +28,8 @@ import 'services/deep_link_dispatcher.dart';
 import 'services/home_widget_service.dart';
 import 'services/recently_watched_sync_service.dart';
 import 'services/app_remote_config.dart';
+import 'services/awards_service.dart';
+import 'services/release_reminder_service.dart';
 import 'services/tmdb_connectivity.dart';
 import 'services/remote_config_refresh_controller.dart';
 import 'mobile/app/mobile_shell.dart';
@@ -96,7 +98,8 @@ class _FlixQuestState extends State<FlixQuest>
         }
         await _configRefresh!.refresh();
       }
-      if (mounted) await requestNotificationPermissions();
+      // Notification permission is requested on-demand when the user taps
+      // "Notify me" for a release reminder (with a one-line rationale).
     } catch (error) {
       if (kDebugMode) {
         debugPrint('[PlaybackAdConfig] initialization failed: $error');
@@ -210,6 +213,12 @@ class _FlixQuestState extends State<FlixQuest>
       onError: (Object _) {},
     );
     _initConfig();
+    unawaited(AwardsService.instance.ensureLoaded());
+    unawaited(
+      ReleaseReminderService.instance.initialize(
+        navigatorKey: InAppMessagingService.navigatorKey,
+      ),
+    );
     fileDelete();
     InAppMessagingService.initialize();
     WidgetsBinding.instance.addPostFrameCallback((_) {

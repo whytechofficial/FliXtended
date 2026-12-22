@@ -79,9 +79,10 @@ void main() {
       'Second source',
       'VixSrc Direct',
       'First source',
-      'Hampi',
       'Nalanda',
-      'Dholavira',
+      'Somnath',
+      'Kanchipuram',
+      'Hampi',
       'Travancore',
       'Madurai'
     ]);
@@ -96,9 +97,10 @@ void main() {
       'VixSrc Direct',
       'Second source',
       'First source',
-      'Hampi',
       'Nalanda',
-      'Dholavira',
+      'Somnath',
+      'Kanchipuram',
+      'Hampi',
       'Travancore',
       'Madurai'
     ]);
@@ -106,9 +108,10 @@ void main() {
       'direct:vixsrc',
       'scraper:beta',
       'scraper:alpha',
-      'direct:castle',
       'direct:netmirror',
-      'direct:mxplayer',
+      'direct:somnath',
+      'direct:kanchipuram',
+      'direct:castle',
       'direct:youtube',
       'direct:dramacool'
     ]);
@@ -130,14 +133,16 @@ void main() {
       'scraper:beta',
       'direct:vixsrc',
       'scraper:alpha',
-      'direct:castle',
       'direct:netmirror',
-      'direct:mxplayer',
+      'direct:somnath',
+      'direct:kanchipuram',
+      'direct:castle',
       'direct:youtube',
       'direct:dramacool'
     ]);
-    // Seven downs from the first row land on the last row (Madurai),
+    // Eight downs from the first row land on the last row (Madurai),
     // whose move dialog has no 'Move later'.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
@@ -180,9 +185,10 @@ void main() {
     });
     expect(_displayedOrder(tester), [
       'VixSrc Direct',
-      'Hampi',
       'Nalanda',
-      'Dholavira',
+      'Somnath',
+      'Kanchipuram',
+      'Hampi',
       'Travancore',
       'Madurai'
     ]);
@@ -205,9 +211,10 @@ void main() {
       'First source',
       'Second source',
       'VixSrc Direct',
-      'Hampi',
       'Nalanda',
-      'Dholavira',
+      'Somnath',
+      'Kanchipuram',
+      'Hampi',
       'Travancore',
       'Madurai'
     ]);
@@ -236,7 +243,7 @@ void main() {
     expect(bounds.bottom, lessThan(512));
     await _select(tester);
     expect(
-        find.text('Priority 16 of 22. Sources are tried from top to bottom.'),
+        find.text('Priority 16 of 23. Sources are tried from top to bottom.'),
         findsOneWidget);
     expect(tester.takeException(), isNull);
   });

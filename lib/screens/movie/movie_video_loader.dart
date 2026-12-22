@@ -23,6 +23,7 @@ import '../../provider/recently_watched_provider.dart';
 import '../../video_providers/common.dart';
 import '../../video_providers/names.dart';
 import '../../video_providers/category_order.dart';
+import '../../video_providers/youtube.dart';
 import '/api/endpoints.dart';
 import '/constants/api_constants.dart';
 import '/provider/offline_download_provider.dart';
@@ -138,11 +139,13 @@ class _MovieVideoLoaderState extends State<MovieVideoLoader> {
     final providers = <VideoProvider>[];
     // Our direct providers first: most reliable for Indian content.
     // The user's configured order from "Change Providers Order" is respected as-is.
+    providers.add(VideoProvider.directNetMirror);
+    providers.add(VideoProvider.directSomnath);
+    providers.add(VideoProvider.directKanchipuram);
     providers.add(VideoProvider.directCastle);
-    providers.add(VideoProvider.directMxPlayer);
+    // Dholavira (MX Player) parked Dec 18, 2026 — retired into Prime Video.
     providers.add(VideoProvider.directYoutube);
     providers.add(VideoProvider.directDramacool);
-    providers.add(VideoProvider.directNetMirror);
     providers.add(VideoProvider.directVixSrc);
     try {
       providers.addAll(await ScraperApi(_scraperApiUrl).getProviders());
@@ -201,9 +204,76 @@ class _MovieVideoLoaderState extends State<MovieVideoLoader> {
     });
   }
 
+  Future<void> _ensureMetadataForPlayback() async {
+    if ((_metadata.releaseYear == null || _metadata.releaseYear! <= 0) &&
+        (_metadata.releaseDate?.trim().isNotEmpty ?? false)) {
+      final parsedYear =
+          int.tryParse(_metadata.releaseDate!.trim().split('-').first);
+      if (parsedYear != null && parsedYear > 0) {
+        _metadata.releaseYear = parsedYear;
+      }
+    }
+    final movieId = _metadata.movieId;
+    if (movieId == null) return;
+    final needsRuntime = _metadata.runtime == null || _metadata.runtime! <= 0;
+    final needsYear =
+        _metadata.releaseYear == null || _metadata.releaseYear! <= 0;
+    final needsOriginalLanguage =
+        _metadata.originalLanguage?.trim().isEmpty ?? true;
+    if (!needsRuntime && !needsYear && !needsOriginalLanguage) return;
+
+    try {
+      final proxyUrl =
+          Provider.of<AppDependencyProvider>(context, listen: false).tmdbProxy;
+      final details = await fetchMovieDetails(
+        Endpoints.movieDetailsUrl(movieId, settings.appLanguage),
+        settings.enableProxy,
+        proxyUrl,
+      ).timeout(const Duration(seconds: 5));
+      if (!mounted) return;
+      if (needsRuntime && (details.runtime ?? 0) > 0) {
+        _metadata.runtime = details.runtime;
+      }
+      if ((_metadata.releaseDate?.trim().isEmpty ?? true) &&
+          (details.releaseDate?.trim().isNotEmpty ?? false)) {
+        _metadata.releaseDate = details.releaseDate;
+      }
+      if ((_metadata.releaseYear == null || _metadata.releaseYear! <= 0) &&
+          (details.releaseDate?.trim().isNotEmpty ?? false)) {
+        final parsedYear =
+            int.tryParse(details.releaseDate!.trim().split('-').first);
+        if (parsedYear != null && parsedYear > 0) {
+          _metadata.releaseYear = parsedYear;
+        }
+      }
+      if (needsOriginalLanguage &&
+          (details.originalLanguage?.trim().isNotEmpty ?? false)) {
+        _metadata.originalLanguage = details.originalLanguage!.trim();
+      }
+      if (_metadata.languages.isEmpty &&
+          (details.spokenLanguages?.isNotEmpty ?? false)) {
+        _metadata.languages = details.spokenLanguages!
+            .map((lang) => lang.englishName?.trim() ?? '')
+            .where((name) => name.isNotEmpty)
+            .toList(growable: false);
+      }
+      if (_metadata.countries.isEmpty &&
+          (details.productionCountries?.isNotEmpty ?? false)) {
+        _metadata.countries = details.productionCountries!
+            .map((country) => country.name?.trim() ?? '')
+            .where((name) => name.isNotEmpty)
+            .toList(growable: false);
+      }
+    } catch (_) {
+      // Non-fatal: playback still proceeds with the metadata already on hand.
+    }
+  }
+
   Future<void> loadVideo() async {
     if (!mounted) return;
     try {
+      await _ensureMetadataForPlayback();
+      if (!mounted) return;
       await _loadProviders();
       VideoProvider? selectedDownloadProvider;
       if (widget.download) {
@@ -336,12 +406,32 @@ class _MovieVideoLoaderState extends State<MovieVideoLoader> {
 
       if (firstWorkingProviderCode != null && mounted) {
         if (widget.download) {
+          final isYoutube =
+              firstWorkingProviderCode == VideoProvider.directYoutube.codeName;
+          final filtered = isYoutube
+              ? YouTube.downloadableSources<BetterPlayerVideoFormat>(
+                  sources: reversedVids,
+                  videoFormats: videoFormats,
+                  videoHeaders: videoHeaders,
+                  videoSizeTokens: videoSizeTokens,
+                )
+              : (
+                  sources: reversedVids,
+                  videoFormats: videoFormats,
+                  videoHeaders: videoHeaders,
+                  videoSizeTokens: videoSizeTokens,
+                );
+          if (filtered.sources.isEmpty) {
+            _showErrorSheet(YouTube.downloadUnavailableMessage);
+            return;
+          }
           await _enqueueDownload(
-            sources: reversedVids,
-            videoFormats: videoFormats,
-            videoHeaders: videoHeaders,
-            videoSizeTokens: videoSizeTokens,
+            sources: filtered.sources,
+            videoFormats: filtered.videoFormats,
+            videoHeaders: filtered.videoHeaders,
+            videoSizeTokens: filtered.videoSizeTokens,
             providerName: selection?.provider.displayName,
+            isYoutube: isYoutube,
           );
           return;
         }
@@ -478,6 +568,7 @@ class _MovieVideoLoaderState extends State<MovieVideoLoader> {
           title: _metadata.movieName,
           releaseYear: _metadata.releaseYear,
           runtimeMinutes: _metadata.runtime,
+          originalLanguage: _metadata.originalLanguage,
         );
       },
       onResult: (index, provider, result) {
@@ -535,6 +626,7 @@ class _MovieVideoLoaderState extends State<MovieVideoLoader> {
     navigator.pop();
     ReportErrorWidget.show(
       navigator.context,
+      title: download ? 'Download unavailable' : null,
       error: message,
       onRetry: () => navigator.push(
         MaterialPageRoute<void>(
@@ -556,6 +648,7 @@ class _MovieVideoLoaderState extends State<MovieVideoLoader> {
     required Map<String, Map<String, String>> videoHeaders,
     required Map<String, String> videoSizeTokens,
     String? providerName,
+    bool isYoutube = false,
   }) async {
     final estimatedSizes = ValueNotifier<Map<String, int?>>({
       for (final entry in videoSizeTokens.entries)
@@ -596,57 +689,129 @@ class _MovieVideoLoaderState extends State<MovieVideoLoader> {
       Navigator.pop(context, false);
       return;
     }
-    final url = sources[quality]!;
-    final declaredFormat = videoFormats[quality];
-    final format = VideoUtils.inferDownloadFormat(
+    var url = sources[quality]!;
+    var declaredFormat = videoFormats[quality];
+    var downloadHeaders = videoHeaders[quality] ??
+        VideoUtils.inferVideoHeaders(url) ??
+        const <String, String>{};
+    var format = VideoUtils.inferDownloadFormat(
       declaredFormat: declaredFormat,
       url: url,
     );
+
+    Future<bool> refreshYoutubeSelection() async {
+      final refreshed = await YouTube.refreshLinksForSources(
+        [url],
+        preserveLanguageLabels: YouTube.languageOfSourceKey(quality) != null,
+      );
+      if (refreshed == null ||
+          !refreshed.success ||
+          refreshed.videoLinks?.isNotEmpty != true) {
+        return false;
+      }
+      final links = refreshed.videoLinks!;
+      final targetHeight = _qualityHeight(quality);
+      RegularVideoLinks? match;
+      for (final link in links) {
+        if (link.quality == quality) {
+          match = link;
+          break;
+        }
+      }
+      if (match == null && targetHeight != null) {
+        for (final link in links) {
+          if (_qualityHeight(link.quality ?? '') == targetHeight) {
+            match = link;
+            break;
+          }
+        }
+      }
+      match ??= links.first;
+      if (match.url == null || match.url!.isEmpty) return false;
+      url = match.url!;
+      declaredFormat = match.isDash == true
+          ? BetterPlayerVideoFormat.dash
+          : match.isM3U8 == true
+              ? BetterPlayerVideoFormat.hls
+              : null;
+      downloadHeaders =
+          match.headers ?? VideoUtils.inferVideoHeaders(url) ?? const {};
+      format = VideoUtils.inferDownloadFormat(
+        declaredFormat: declaredFormat,
+        url: url,
+      );
+      return true;
+    }
+
     final posterPath = _metadata.posterPath;
     final subtitleTrack = _preferredSubtitle(movieVideoSubs);
     try {
-      final downloadHeaders = videoHeaders[quality] ??
-          VideoUtils.inferVideoHeaders(url) ??
-          const <String, String>{};
-      // Progressive files have their audio muxed in: no manifest to inspect
-      // and no track to choose, so skip the sheet and keep the default.
-      final audioSelection = format == 'progressive'
-          ? const DownloadAudioSelection(null)
-          : await DownloadSelectionSheets.chooseAudio(
-              context,
-              tracks: OfflineDownloadService.instance.getAudioTracks(
+      // Always re-resolve fresh stream URLs at download start for Travancore.
+      if (isYoutube) {
+        final refreshed = await refreshYoutubeSelection();
+        if (!refreshed && !mounted) return;
+      }
+      Future<bool> runEnqueue() async {
+        // Progressive files have their audio muxed in: no manifest to inspect
+        // and no track to choose, so skip the sheet and keep the default.
+        final audioSelection = format == 'progressive'
+            ? const DownloadAudioSelection(null)
+            : await DownloadSelectionSheets.chooseAudio(
+                context,
+                tracks: OfflineDownloadService.instance.getAudioTracks(
+                  url: url,
+                  format: format,
+                  headers: downloadHeaders,
+                  maxVideoHeight: _qualityHeight(quality),
+                ),
+              );
+        if (!mounted) return false;
+        if (audioSelection == null) {
+          Navigator.pop(context, false);
+          return false;
+        }
+        await context.read<OfflineDownloadProvider>().enqueue(
+              OfflineDownloadRequest(
+                id: 'movie_${_metadata.movieId}',
                 url: url,
                 format: format,
-                headers: downloadHeaders,
+                title: _metadata.movieName ?? 'Movie',
+                subtitle: providerName == null ? null : 'From $providerName',
+                mediaType: 'movie',
+                quality: quality,
+                posterUrl: posterPath == null
+                    ? null
+                    : '${TMDB_BASE_IMAGE_URL}w500$posterPath',
                 maxVideoHeight: _qualityHeight(quality),
+                headers: downloadHeaders,
+                audioTrack: audioSelection.track,
+                contentId: _metadata.movieId,
+                subtitleTrackUrl: subtitleTrack?.url,
+                subtitleTrackName: subtitleTrack?.language,
+                subtitleTrackHeaders: subtitleTrack?.headers ?? const {},
               ),
             );
-      if (!mounted) return;
-      if (audioSelection == null) {
-        Navigator.pop(context, false);
-        return;
+        return true;
       }
-      await context.read<OfflineDownloadProvider>().enqueue(
-            OfflineDownloadRequest(
-              id: 'movie_${_metadata.movieId}',
-              url: url,
-              format: format,
-              title: _metadata.movieName ?? 'Movie',
-              subtitle: providerName == null ? null : 'From $providerName',
-              mediaType: 'movie',
-              quality: quality,
-              posterUrl: posterPath == null
-                  ? null
-                  : '${TMDB_BASE_IMAGE_URL}w500$posterPath',
-              maxVideoHeight: _qualityHeight(quality),
-              headers: downloadHeaders,
-              audioTrack: audioSelection.track,
-              contentId: _metadata.movieId,
-              subtitleTrackUrl: subtitleTrack?.url,
-              subtitleTrackName: subtitleTrack?.language,
-              subtitleTrackHeaders: subtitleTrack?.headers ?? const {},
-            ),
-          );
+
+      bool enqueued;
+      try {
+        enqueued = await runEnqueue();
+      } catch (firstError) {
+        final msg = firstError.toString();
+        if (isYoutube && (msg.contains('403') || msg.contains('PREPARE_FAILED'))) {
+          // One re-resolve + one retry on 403 / expired stream, no loops.
+          final ok = await refreshYoutubeSelection();
+          if (ok && mounted) {
+            enqueued = await runEnqueue();
+          } else {
+            rethrow;
+          }
+        } else {
+          rethrow;
+        }
+      }
+      if (!enqueued || !mounted) return;
       settings.analytics.trackDownload(
         action: 'enqueue',
         mediaType: 'movie',

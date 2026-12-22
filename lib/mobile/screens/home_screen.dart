@@ -14,12 +14,18 @@ import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
 import '../../models/genres.dart';
 import '../../provider/app_dependency_provider.dart';
+import '../../provider/bookmark_provider.dart';
 import '../../provider/recently_watched_provider.dart';
 import '../../provider/settings_provider.dart';
 import '../../screens/common/bookmark_screen.dart';
 import '../../screens/common/downloads_screen.dart';
 import '../../screens/common/live_tv_screen.dart';
 import '../../services/ambient_theme_service.dart';
+import '../../services/surprise_me.dart';
+import '../../services/taste_profile.dart';
+import '../playback.dart';
+import '../widgets/award_rows.dart';
+import '../widgets/india_top_ten_row.dart';
 import '../../widgets/app_logo.dart';
 import '../../widgets/common_widgets.dart'
     show AppStreamingService, appStreamingServices;
@@ -113,6 +119,9 @@ class _HomeScreenState extends State<HomeScreen>
     if (!_started) {
       _started = true;
       _filter = tabs?.initialHomeFilter ?? HomeFilter.all;
+      TasteProfileService.instance.ensureLoaded().then((_) {
+        if (mounted) setState(() {});
+      });
       _load(_filter);
     }
     if (widget.showTitleLogos) _logos = _logosFor(context);
@@ -365,11 +374,25 @@ class _HomeScreenState extends State<HomeScreen>
         .toList(growable: false);
   }
 
+  TasteProfile _tasteProfile(BuildContext context) {
+    final recent = context.watch<RecentProvider?>();
+    final bookmarks = context.watch<BookmarkProvider?>();
+    return TasteProfileService.instance.recomputeIfChanged(
+      recentMovies: recent?.movies ?? const [],
+      recentEpisodes: recent?.episodes ?? const [],
+      watchHistory: recent?.history ?? const [],
+      bookmarkedMovies: bookmarks?.movies ?? const [],
+      bookmarkedSeries: bookmarks?.tvShows ?? const [],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     final feed = _feeds[_filter];
     final continueWatching = _continueWatching(context);
+    final myList = MyList.items(context, filter: _filter);
+    final tasteProfile = _tasteProfile(context);
     final heroes =
         feed == null ? const <HomeHero>[] : _heroesFor(feed, continueWatching);
     final media = MediaQuery.of(context);
@@ -382,7 +405,7 @@ class _HomeScreenState extends State<HomeScreen>
         filter: _filter,
         feed: feed,
         continueWatching: continueWatching,
-        myList: MyList.items(context, filter: _filter),
+        myList: myList,
         heroes: heroes,
         genresFor: (item) => _genreNames(feed, item),
         onHeroShown: _onHeroShown,
@@ -390,6 +413,7 @@ class _HomeScreenState extends State<HomeScreen>
         onOpenCategory: _openCategory,
         onOpenService: _openService,
         onOpenList: _openList,
+        tasteProfile: tasteProfile,
       );
       content = <Widget>[
         SliverFadeTransition(
@@ -470,7 +494,7 @@ class _HomeScreenState extends State<HomeScreen>
                   topInset: media.padding.top,
                   palette: palette,
                   reduceMotion: media.disableAnimations,
-                  chips: _chips(feed),
+                  chips: _chips(feed, continueWatching, myList),
                   onDownloads: () => Navigator.of(context).push<void>(
                     MaterialPageRoute<void>(
                       builder: (_) => const DownloadsScreen(),
@@ -499,22 +523,68 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  List<FilterChipSpec> _chips(HomeFeed? feed) {
+  void _surpriseMe(
+    HomeFeed? feed,
+    List<MediaItem> continueWatching,
+    List<MediaItem> myList,
+  ) {
+    final candidates = <MediaItem>[
+      if (feed != null) ...[
+        for (final kind in _filter.kinds) ...[
+          ...feed.of(kind).trending,
+          ...feed.of(kind).topTen,
+          ...feed.of(kind).popular,
+          ...feed.of(kind).newReleases,
+          ...feed.of(kind).topRated,
+        ],
+        if (_filter.shows(MediaKind.movie))
+          for (final list in feed.regionalMovies.values) ...list,
+        if (_filter.shows(MediaKind.series))
+          for (final list in feed.regionalSeries.values) ...list,
+      ],
+    ];
+    final excluded = <String>{
+      for (final item in continueWatching) item.stableId,
+      for (final item in myList) item.stableId,
+    };
+    final pick = pickSurpriseTitle(
+      candidates: candidates,
+      excludedStableIds: excluded,
+    );
+    if (pick == null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text('Nothing to shuffle yet — check your connection'),
+        ),
+      );
+      return;
+    }
+    MobilePlayback.openDetails(context, pick);
+  }
+
+  List<FilterChipSpec> _chips(
+    HomeFeed? feed,
+    List<MediaItem> continueWatching,
+    List<MediaItem> myList,
+  ) {
     final showLiveTv =
         context.watch<AppDependencyProvider?>()?.displayLiveTV ?? false;
     return <FilterChipSpec>[
       FilterChipSpec(
         label: tr('filter_all'),
+        icon: PhosphorIcons.squaresFour(),
         selected: _filter == HomeFilter.all,
         onTap: () => _select(HomeFilter.all),
       ),
       FilterChipSpec(
         label: tr('movies'),
+        icon: PhosphorIcons.filmSlate(),
         selected: _filter == HomeFilter.movies,
         onTap: () => _select(HomeFilter.movies),
       ),
       FilterChipSpec(
         label: tr('series'),
+        icon: PhosphorIcons.television(),
         selected: _filter == HomeFilter.series,
         onTap: () => _select(HomeFilter.series),
       ),
@@ -528,8 +598,14 @@ class _HomeScreenState extends State<HomeScreen>
         ),
       FilterChipSpec(
         label: tr('categories'),
+        icon: PhosphorIcons.listDashes(),
         dropdown: true,
         onTap: () => _openCategories(feed),
+      ),
+      FilterChipSpec(
+        label: 'Surprise',
+        icon: PhosphorIcons.shuffle(),
+        onTap: () => _surpriseMe(feed, continueWatching, myList),
       ),
     ];
   }
@@ -733,7 +809,7 @@ class _HomeHeader extends StatelessWidget {
               ),
             ),
           ),
-          FilterChips(chips: chips),
+          ExpandingFilterBar(chips: chips),
         ],
       ),
     );
@@ -776,6 +852,7 @@ List<Widget> homeRows(
   required ValueChanged<AppStreamingService> onOpenService,
   required void Function(MediaKind kind, HomeList list, String title)
       onOpenList,
+  TasteProfile tasteProfile = TasteProfile.empty,
 }) {
   final kinds = filter.kinds;
   final both = kinds.length > 1;
@@ -853,6 +930,19 @@ List<Widget> homeRows(
       if (shownWatched.isNotEmpty)
         ContinueRow(title: tr('watched'), items: shownWatched),
     ],
+    if (tasteProfile.hasProfile)
+      HomeOptionalRow(
+        child: ForYouRow(
+          filter: filter,
+          profile: tasteProfile,
+        ),
+      ),
+    HomeOptionalRow(
+      child: IndiaTopTenRow(
+        filter: filter,
+        defaultLanguage: tasteProfile.defaultIndiaTopTenLanguage,
+      ),
+    ),
     for (final kind in kinds)
       if (topTen[kind]!.isNotEmpty)
         TopTenRow(
@@ -895,12 +985,12 @@ List<Widget> homeRows(
           titled(kind, 'popular_movies', 'popular_series'),
           feed.of(kind).popular,
         ),
-    // The regional Top 10s, after the world rows: titles in the viewer's
-    // own languages, movies and series each in their own rows. They sit
-    // outside the lead-row dedup above on purpose — a regional hit
-    // belonging in the world rows too is not a repeat to hide.
+    // The regional Top 10s, ordered by the user's local taste profile
+    // (most-watched language first). They sit outside the lead-row dedup
+    // above on purpose — a regional hit belonging in the world rows too is
+    // not a repeat to hide.
     if (filter.shows(MediaKind.movie))
-      for (final language in RegionalLanguage.values)
+      for (final language in tasteProfile.orderRegionalLanguages())
         if ((feed.regionalMovies[language.code] ?? const <MediaItem>[])
             .isNotEmpty)
           TopTenRow(
@@ -911,7 +1001,7 @@ List<Widget> homeRows(
             items: feed.regionalMovies[language.code]!,
           ),
     if (filter.shows(MediaKind.series))
-      for (final language in RegionalLanguage.values)
+      for (final language in tasteProfile.orderRegionalLanguages())
         if ((feed.regionalSeries[language.code] ?? const <MediaItem>[])
             .isNotEmpty)
           TopTenRow(
@@ -931,6 +1021,10 @@ List<Widget> homeRows(
           items: shelf.items,
           onSeeAll: () => onOpenService(shelf.service),
         ),
+    AwardWinnerRows(
+      showMovies: filter.shows(MediaKind.movie),
+      showSeries: filter.shows(MediaKind.series),
+    ),
     ServiceRow(
       title: tr('streaming_services'),
       services: appStreamingServices,

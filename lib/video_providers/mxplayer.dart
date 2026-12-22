@@ -5,6 +5,13 @@ import 'common.dart';
 
 /// Dholavira — streams movies and series from MX Player's web API.
 ///
+/// PARKED (2026-12-18): Amazon is retiring MX Player web/TV/iOS into Prime
+/// Video. The search API still answers 200, but detail returns `stream: null`
+/// with no HLS object (verified in India on-device). Removed from active
+/// provider sheet, loader lists, health checks, and default/category orders
+/// without breaking saved provider-order preferences. Do not re-enable without
+/// verifying a non-Prime anonymous web surface.
+///
 /// Flow:
 /// 1. Search: POST /v1/web/search/resultv2?query={title} → content IDs.
 /// 2. Detail: GET /v1/web/detail/video?type={movie|episode}&id={id} → stream URLs.

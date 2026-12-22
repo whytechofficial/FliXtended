@@ -46,7 +46,7 @@ class KaveriService implements LiveTvService {
 
   /// The host the operator's files live on today. Only used when Remote
   /// Config has not published a value yet.
-  static const defaultApiHost = 'https://hsueuekaiwhhe.shop/';
+  static const defaultApiHost = 'https://sueugeuisjetegejeid.shop/';
 
   static const _noStream = 'The channel returned no playable stream.';
   static const _unavailable = 'Kaveri is temporarily unavailable.';

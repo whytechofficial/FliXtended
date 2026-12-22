@@ -54,8 +54,10 @@ class _ProviderChooseScreenState extends State<ProviderChooseScreen> {
     }
     available.add(VideoProvider.directVixSrc);
     available.add(VideoProvider.directCastle);
+    available.add(VideoProvider.directSomnath);
+    available.add(VideoProvider.directKanchipuram);
     available.add(VideoProvider.directNetMirror);
-    available.add(VideoProvider.directMxPlayer);
+    // Dholavira (MX Player) parked 2026-12-18.
     available.add(VideoProvider.directYoutube);
     available.add(VideoProvider.directDramacool);
 

@@ -1,5 +1,6 @@
 import 'package:flixquest/functions/video_utils.dart';
 import 'package:flixquest/video_providers/common.dart';
+import 'package:flixquest/video_providers/youtube.dart';
 import 'package:better_player_plus/better_player_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -173,6 +174,82 @@ void main() {
         VideoUtils.preferredVideoSource(sources, 720)?.key,
         '720p H.264 | AAC · ShowBox 1',
       );
+    });
+  });
+
+  group('Travancore language scoping and quality ordering', () {
+    test('reverseVideoQualityMap keeps original language at index 0 even when dub has taller quality', () {
+      final ordered = VideoUtils.reverseVideoQualityMap({
+        'Malayalam · 720p': 'http://127.0.0.1:8080/mpd/ml.mpd',
+        'Hindi · 1080p': 'http://127.0.0.1:8080/mpd/hi.mpd',
+        'Tamil · 360p': 'https://example.com/ta-360.mp4',
+      });
+
+      expect(ordered.keys, [
+        'Malayalam · 720p',
+        'Hindi · 1080p',
+        'Tamil · 360p',
+      ]);
+    });
+
+    test('preferredVideoSource keeps primary MPD even when another language has MP4 fallback', () {
+      final sources = {
+        'Malayalam · 1080p': 'http://127.0.0.1:8080/mpd/ml.mpd',
+        'Tamil · 360p': 'https://example.com/ta-360.mp4',
+      };
+
+      expect(
+        VideoUtils.preferredVideoSource(sources, 360)?.key,
+        'Malayalam · 1080p',
+      );
+      expect(
+        VideoUtils.preferredVideoSource(sources, 0)?.key,
+        'Malayalam · 1080p',
+      );
+    });
+
+    test('scopeSourcesToLanguage keeps only active language with clean resolution keys', () {
+      final allSources = {
+        'Malayalam · 1080p': 'http://127.0.0.1:8080/mpd/ml.mpd',
+        'Hindi · 1080p': 'http://127.0.0.1:8080/mpd/hi.mpd',
+        'Tamil · 720p': 'https://example.com/ta-720.mp4',
+        'Tamil · 360p': 'https://example.com/ta-360.mp4',
+      };
+      final allFormats = {
+        'Malayalam · 1080p': BetterPlayerVideoFormat.dash,
+        'Hindi · 1080p': BetterPlayerVideoFormat.dash,
+        'Tamil · 720p': null,
+        'Tamil · 360p': null,
+      };
+      final allHeaders = {
+        'Malayalam · 1080p': {'User-Agent': 'Android'},
+        'Hindi · 1080p': {'User-Agent': 'Android'},
+      };
+
+      final defaultScoped = VideoUtils.scopeSourcesToLanguage(
+        sources: allSources,
+        videoFormats: allFormats,
+        videoHeaders: allHeaders,
+      );
+      expect(defaultScoped.activeLanguage, 'Malayalam');
+      expect(defaultScoped.sources, {
+        '1080p': 'http://127.0.0.1:8080/mpd/ml.mpd',
+      });
+      expect(defaultScoped.videoFormats?['1080p'], BetterPlayerVideoFormat.dash);
+      expect(defaultScoped.videoHeaders['1080p'], {'User-Agent': 'Android'});
+
+      final tamilScoped = VideoUtils.scopeSourcesToLanguage(
+        sources: allSources,
+        videoFormats: allFormats,
+        videoHeaders: allHeaders,
+        preferredLanguage: 'Tamil',
+      );
+      expect(tamilScoped.activeLanguage, 'Tamil');
+      expect(tamilScoped.sources, {
+        '720p': 'https://example.com/ta-720.mp4',
+        '360p': 'https://example.com/ta-360.mp4',
+      });
+      expect(YouTube.stripLanguageFromSourceKey('Malayalam · 1080p'), '1080p');
     });
   });
 }

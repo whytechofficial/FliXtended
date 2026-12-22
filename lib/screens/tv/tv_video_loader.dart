@@ -125,11 +125,13 @@ class _TVVideoLoaderState extends State<TVVideoLoader> {
     final providers = <VideoProvider>[];
     // Our direct providers first: most reliable for Indian content.
     // The user's configured order from "Change Providers Order" is respected as-is.
+    providers.add(VideoProvider.directNetMirror);
+    providers.add(VideoProvider.directSomnath);
+    providers.add(VideoProvider.directKanchipuram);
     providers.add(VideoProvider.directCastle);
-    providers.add(VideoProvider.directMxPlayer);
+    // Dholavira (MX Player) parked 2026-12-18.
     providers.add(VideoProvider.directYoutube);
     providers.add(VideoProvider.directDramacool);
-    providers.add(VideoProvider.directNetMirror);
     providers.add(VideoProvider.directVixSrc);
     try {
       providers.addAll(await ScraperApi(_scraperApiUrl).getProviders());

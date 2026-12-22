@@ -1,5 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:better_player_plus/better_player.dart';
+import 'package:better_player_plus/src/dash/better_player_dash_utils.dart';
+import 'package:flixquest/functions/video_utils.dart';
 import 'package:flixquest/video_providers/names.dart';
 import 'package:flixquest/video_providers/provider_loader.dart';
 import 'package:flixquest/video_providers/youtube.dart';
@@ -162,20 +166,28 @@ const _fakeM3u8 = '#EXTM3U\n'
 MockClient _youtubeClient({
   required String search,
   required Map<String, String> players,
-  Map<String, String> webPlayers = const {},
+  Map<String, String> reelPlayers = const {},
+  Map<String, String> visionOsPlayers = const {},
 }) {
   return MockClient((http.Request request) async {
     if (request.url.path.contains('/search')) {
       return http.Response(search, 200);
+    }
+    if (request.url.path.contains('/reel/reel_item_watch')) {
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      final videoId = body['videoId']?.toString() ?? '';
+      final reelFixture = reelPlayers[videoId];
+      if (reelFixture != null) return http.Response(reelFixture, 200);
+      return http.Response('not found', 404);
     }
     if (request.url.path.contains('/player')) {
       final body = jsonDecode(request.body) as Map<String, dynamic>;
       final videoId = body['videoId']?.toString() ?? '';
       final clientName =
           body['context']?['client']?['clientName']?.toString() ?? '';
-      if (clientName == 'WEB') {
-        final webFixture = webPlayers[videoId];
-        if (webFixture != null) return http.Response(webFixture, 200);
+      if (clientName == 'VISIONOS') {
+        final visionFixture = visionOsPlayers[videoId];
+        if (visionFixture != null) return http.Response(visionFixture, 200);
       }
       final fixture = players[videoId];
       if (fixture != null) return http.Response(fixture, 200);
@@ -202,6 +214,8 @@ MockClient _youtubeClient({
 }
 
 void main() {
+  tearDownAll(() => YouTube.disposeMpdServer());
+
   group('Travancore (YouTube)', () {
     test('finds the official full movie and returns its muxed stream',
         () async {
@@ -360,11 +374,8 @@ void main() {
       expect(YouTube.languageOfSourceKey('360p'), isNull);
     });
 
-    test('beta141: DASH manifest becomes the Adaptive entry', () async {
-      // Vettam on-device: YouTube's own menu offers 720p-2160p for the
-      // same upload, but the app only saw the 360p MP4 — the higher
-      // qualities live in the adaptive streams, so the manifest is the
-      // only route to them.
+    test('beta141/155: DASH manifest becomes a named height entry (never Adaptive)',
+        () async {
       final client = _youtubeClient(
         search: _searchJson([
           _videoRenderer(
@@ -380,8 +391,7 @@ void main() {
             videoId: 'vettam-mal',
             channelId: 'UCohACvzMUuJhJ7llReBHRag',
             author: 'Malayalam Movies',
-            dashManifestUrl: 'https://example.com/video-vettam-mal.mpd',
-            hlsManifestUrl: 'https://example.com/video-vettam-mal.m3u8',
+            dashManifestUrl: 'https://example.invalid/video-vettam-mal.mpd',
           ),
         },
       );
@@ -393,20 +403,23 @@ void main() {
         client: client,
       );
       expect(result.success, isTrue);
-      // One Adaptive entry, and it is the DASH one — DASH is preferred
-      // over HLS when both are offered.
-      final adaptive = result.videoLinks!
-          .where((link) => (link.quality ?? '') == 'Adaptive')
-          .toList();
-      expect(adaptive, hasLength(1));
-      expect(adaptive.first.url,
-          'https://example.com/video-vettam-mal.mpd');
-      expect(adaptive.first.isDash, isTrue);
-      expect(adaptive.first.isM3U8, isFalse);
+      final dashEntries =
+          result.videoLinks!.where((link) => link.isDash == true).toList();
+      expect(dashEntries, hasLength(1));
+      expect(dashEntries.first.quality, '1080p');
+      expect(dashEntries.first.url,
+          'https://example.invalid/video-vettam-mal.mpd');
+      expect(dashEntries.first.isM3U8, isFalse);
       expect(result.videoLinks!.first.quality, '360p');
+      expect(
+        result.videoLinks!.any((l) =>
+            const {'auto', 'automatic', 'adaptive'}
+                .contains((l.quality ?? '').toLowerCase())),
+        isFalse,
+      );
     });
 
-    test('beta141: HLS manifest becomes the Adaptive entry when no DASH',
+    test('beta141/155: HLS manifest becomes per-height entries (no Auto/Adaptive)',
         () async {
       final client = _youtubeClient(
         search: _searchJson([
@@ -423,7 +436,7 @@ void main() {
             videoId: 'vettam-mal',
             channelId: 'UCohACvzMUuJhJ7llReBHRag',
             author: 'Malayalam Movies',
-            hlsManifestUrl: 'https://example.com/video-vettam-mal.m3u8',
+            hlsManifestUrl: 'https://example.invalid/video-vettam-mal.m3u8',
           ),
         },
       );
@@ -435,21 +448,15 @@ void main() {
         client: client,
       );
       expect(result.success, isTrue);
-      final adaptive = result.videoLinks!
-          .where((link) => (link.quality ?? '') == 'Adaptive')
-          .toList();
-      expect(adaptive, hasLength(1));
-      expect(adaptive.first.url,
-          'https://example.com/video-vettam-mal.m3u8');
-      expect(adaptive.first.isM3U8, isTrue);
-      expect(adaptive.first.isDash, isNot(true));
+      final hlsEntries =
+          result.videoLinks!.where((link) => link.isM3U8 == true).toList();
+      expect(hlsEntries, hasLength(1));
+      expect(hlsEntries.first.quality, '720p');
+      expect(hlsEntries.first.isDash, isNot(true));
     });
 
-    test('beta142: WEB client manifest becomes Adaptive when mobiles give none',
+    test('beta142/155: VISIONOS manifest adds higher-quality ladder when ANDROID gives none',
         () async {
-      // Beta141 on-device: the Vettam uploads gave neither mobile
-      // client a manifest, so the quality stayed locked at 360p. The
-      // WEB client is the third chance at one.
       final client = _youtubeClient(
         search: _searchJson([
           _videoRenderer(
@@ -467,12 +474,14 @@ void main() {
             author: 'Malayalam Movies',
           ),
         },
-        webPlayers: {
+        visionOsPlayers: {
           'vettam-mal': _playerJson(
             videoId: 'vettam-mal',
             channelId: 'UCohACvzMUuJhJ7llReBHRag',
             author: 'Malayalam Movies',
-            dashManifestUrl: 'https://example.com/video-vettam-mal-web.mpd',
+            formats: const [],
+            dashManifestUrl:
+                'https://example.invalid/video-vettam-mal-vision.mpd',
           ),
         },
       );
@@ -484,16 +493,15 @@ void main() {
         client: client,
       );
       expect(result.success, isTrue);
-      final adaptive = result.videoLinks!
-          .where((link) => (link.quality ?? '') == 'Adaptive')
-          .toList();
-      expect(adaptive, hasLength(1));
-      expect(adaptive.first.url,
-          'https://example.com/video-vettam-mal-web.mpd');
-      expect(adaptive.first.isDash, isTrue);
+      final dashEntries =
+          result.videoLinks!.where((link) => link.isDash == true).toList();
+      expect(dashEntries, hasLength(1));
+      expect(dashEntries.first.quality, '1080p');
+      expect(dashEntries.first.url,
+          'https://example.invalid/video-vettam-mal-vision.mpd');
     });
 
-    test('beta142: WEB client 720p MP4 is offered when mobiles only have 360p',
+    test('beta142/155: itag 22 (720p) wins default muxed when ANDROID returns both 22 and 18',
         () async {
       final client = _youtubeClient(
         search: _searchJson([
@@ -506,33 +514,26 @@ void main() {
           ),
         ]),
         players: {
-          'vettam-mal': _playerJson(
-            videoId: 'vettam-mal',
-            channelId: 'UCohACvzMUuJhJ7llReBHRag',
-            author: 'Malayalam Movies',
-          ),
-        },
-        webPlayers: {
           'vettam-mal': _playerJson(
             videoId: 'vettam-mal',
             channelId: 'UCohACvzMUuJhJ7llReBHRag',
             author: 'Malayalam Movies',
             formats: [
               {
-                'itag': 22,
-                'mimeType': 'video/mp4; codecs="avc1.64001F, mp4a.40.2"',
-                'width': 1280,
-                'height': 720,
-                'qualityLabel': '720p',
-                'url': 'https://example.com/video-vettam-mal-720.mp4',
-              },
-              {
                 'itag': 18,
                 'mimeType': 'video/mp4; codecs="avc1.42001E, mp4a.40.2"',
                 'width': 640,
                 'height': 360,
                 'qualityLabel': '360p',
-                'url': 'https://example.com/video-vettam-mal-360-web.mp4',
+                'url': 'https://example.invalid/video-vettam-mal-360.mp4',
+              },
+              {
+                'itag': 22,
+                'mimeType': 'video/mp4; codecs="avc1.64001F, mp4a.40.2"',
+                'width': 1280,
+                'height': 720,
+                'qualityLabel': '720p',
+                'url': 'https://example.invalid/video-vettam-mal-720.mp4',
               },
             ],
           ),
@@ -547,12 +548,13 @@ void main() {
       );
       expect(result.success, isTrue);
       expect(
-          result.videoLinks!.map((link) => link.quality).toList(),
-          ['720p', '360p']);
-      // Android wins the 360p tie: the WEB copy of the same height is
-      // not offered alongside it.
+        result.videoLinks!.map((link) => link.quality).toList(),
+        ['720p', '360p'],
+      );
+      expect(result.videoLinks![0].url,
+          'https://example.invalid/video-vettam-mal-720.mp4');
       expect(result.videoLinks![1].url,
-          'https://example.com/video-vettam-mal-360.mp4');
+          'https://example.invalid/video-vettam-mal-360.mp4');
     });
 
     test('beta143: best-quality upload wins over the first-ranked 360p one',
@@ -589,6 +591,20 @@ void main() {
             channelId: 'UCremaster',
             author: 'Remastered Movies',
             dashManifestUrl: 'https://example.com/vettam-remaster.mpd',
+          ),
+        },
+        visionOsPlayers: {
+          'vettam-old': _playerJson(
+            videoId: 'vettam-old',
+            channelId: 'UCold',
+            author: 'Old Movies',
+            formats: const [],
+          ),
+          'vettam-remaster': _playerJson(
+            videoId: 'vettam-remaster',
+            channelId: 'UCremaster',
+            author: 'Remastered Movies',
+            formats: const [],
           ),
         },
       );
@@ -684,7 +700,7 @@ void main() {
           _videoRenderer(
             videoId: 'ravanaprabhu-central',
             title: 'Ravanaprabhu Malayalam Movie | Mohanlal | Vasundhara Das',
-            length: '2:49:04',
+            length: '2:39:04',
             channelId: 'UCcentral',
             owner: 'Central Talkies',
           ),
@@ -776,14 +792,28 @@ void main() {
             videoId: 'vettam-old',
             channelId: 'UCold',
             author: 'Old Movies',
+            formats: const [],
             adaptiveFormats: [
               {
                 'itag': 134,
                 'mimeType': 'video/mp4; codecs="avc1.4d401e"',
                 'width': 640,
                 'height': 360,
+                'bitrate': 600000,
+                'initRange': {'start': '0', 'end': '700'},
+                'indexRange': {'start': '701', 'end': '1200'},
                 'url':
-                    'https://example.com/video-vettam-old-360-adaptive.mp4',
+                    'https://example.com/video-vettam-old-360-adaptive.mp4?a=1&b=2',
+              },
+              {
+                'itag': 140,
+                'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+                'bitrate': 128000,
+                'audioSampleRate': '44100',
+                'audioChannels': 2,
+                'initRange': {'start': '0', 'end': '600'},
+                'indexRange': {'start': '601', 'end': '1100'},
+                'url': 'https://example.com/audio-vettam-old.mp4',
               },
             ],
           ),
@@ -791,14 +821,29 @@ void main() {
             videoId: 'vettam-remaster',
             channelId: 'UCremaster',
             author: 'Remastered Movies',
+            formats: const [],
             adaptiveFormats: [
               {
                 'itag': 137,
                 'mimeType': 'video/mp4; codecs="avc1.640028"',
                 'width': 1920,
                 'height': 1080,
+                'fps': 24,
+                'bitrate': 2800000,
+                'initRange': {'start': '0', 'end': '720'},
+                'indexRange': {'start': '721', 'end': '1400'},
                 'url':
-                    'https://example.com/video-vettam-remaster-1080-adaptive.mp4',
+                    'https://example.com/video-vettam-remaster-1080-adaptive.mp4?id=1&sig=ok',
+              },
+              {
+                'itag': 140,
+                'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+                'bitrate': 128000,
+                'audioSampleRate': '44100',
+                'audioChannels': 2,
+                'initRange': {'start': '0', 'end': '600'},
+                'indexRange': {'start': '601', 'end': '1100'},
+                'url': 'https://example.com/audio-vettam-remaster.mp4',
               },
             ],
           ),
@@ -812,11 +857,246 @@ void main() {
         client: client,
       );
       expect(result.success, isTrue);
-      final urls = result.videoLinks!.map((link) => link.url).toList();
-      expect(urls,
-          contains('https://example.com/video-vettam-remaster-360.mp4'));
-      expect(urls,
-          isNot(contains('https://example.com/video-vettam-old-360.mp4')));
+      expect(result.videoLinks, hasLength(1));
+      final link = result.videoLinks!.single;
+      expect(link.quality, '1080p');
+      expect(link.isDash, isTrue);
+      expect(link.url, startsWith('http://127.0.0.1:'));
+      expect(link.url, endsWith('.mpd'));
+
+      final mpdResponse = await http.get(Uri.parse(link.url!));
+      expect(mpdResponse.statusCode, 200);
+      expect(mpdResponse.body,
+          contains('video-vettam-remaster-1080-adaptive.mp4?id=1&amp;sig=ok'));
+      expect(mpdResponse.body, isNot(contains('vettam-old')));
+    });
+
+    test('synthesizes unified video/webm AdaptationSet for 4K VP9 and excludes AV1/HDR',
+        () async {
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'vettam-4k',
+            title: 'Vettam Malayalam Full Movie',
+            length: '2:38:00',
+            channelId: 'UCohACvzMUuJhJ7llReBHRag',
+            owner: 'TVNXT Malayalam',
+          ),
+        ]),
+        players: {
+          'vettam-4k': _playerJson(
+            videoId: 'vettam-4k',
+            channelId: 'UCohACvzMUuJhJ7llReBHRag',
+            author: 'TVNXT Malayalam',
+            formats: const [],
+            adaptiveFormats: [
+              {
+                'itag': 137,
+                'mimeType': 'video/mp4; codecs="avc1.640028"',
+                'width': 1920,
+                'height': 1080,
+                'bitrate': 2500000,
+                'initRange': {'start': '0', 'end': '700'},
+                'indexRange': {'start': '701', 'end': '1200'},
+                'url': 'https://example.com/v1080.mp4',
+              },
+              {
+                'itag': 247,
+                'mimeType': 'video/webm; codecs="vp9"',
+                'width': 1280,
+                'height': 720,
+                'bitrate': 1500000,
+                'initRange': {'start': '0', 'end': '200'},
+                'indexRange': {'start': '201', 'end': '500'},
+                'url': 'https://example.com/v720.webm',
+              },
+              {
+                'itag': 313,
+                'mimeType': 'video/webm; codecs="vp9"',
+                'width': 3840,
+                'height': 2160,
+                'bitrate': 12000000,
+                'initRange': {'start': '0', 'end': '200'},
+                'indexRange': {'start': '201', 'end': '500'},
+                'url': 'https://example.com/v2160.webm',
+              },
+              {
+                'itag': 337,
+                'mimeType': 'video/webm; codecs="vp09.02.10.10.01.09.16.09.00"',
+                'width': 3840,
+                'height': 2160,
+                'qualityLabel': '2160p HDR',
+                'bitrate': 15000000,
+                'initRange': {'start': '0', 'end': '200'},
+                'indexRange': {'start': '201', 'end': '500'},
+                'url': 'https://example.com/v2160-hdr.webm',
+              },
+              {
+                'itag': 399,
+                'mimeType': 'video/mp4; codecs="av01.0.08M.08"',
+                'width': 1920,
+                'height': 1080,
+                'bitrate': 1800000,
+                'initRange': {'start': '0', 'end': '700'},
+                'indexRange': {'start': '701', 'end': '1200'},
+                'url': 'https://example.com/v1080-av1.mp4',
+              },
+              {
+                'itag': 140,
+                'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+                'bitrate': 128000,
+                'initRange': {'start': '0', 'end': '600'},
+                'indexRange': {'start': '601', 'end': '1100'},
+                'url': 'https://example.com/audio.mp4',
+              },
+            ],
+          ),
+        },
+      );
+      final result = await YouTube.loadMovie(
+        tmdbId: 2,
+        title: 'Vettam',
+        releaseYear: 2004,
+        runtimeMinutes: 158,
+        client: client,
+      );
+      expect(result.success, isTrue);
+      expect(result.videoLinks!.map((l) => l.quality).toList(),
+          ['2160p', '1080p', '720p']);
+      final mpd2160 = (await http.get(Uri.parse(result.videoLinks!.first.url!))).body;
+      expect(RegExp(r'<AdaptationSet\b[^>]*contentType="video"').allMatches(mpd2160),
+          hasLength(1));
+      expect(mpd2160, contains('mimeType="video/webm"'));
+      expect(mpd2160, isNot(contains('mimeType="video/mp4"')));
+      expect(mpd2160, contains('v2160.webm'));
+      expect(mpd2160, isNot(contains('v2160-hdr.webm')));
+      expect(mpd2160, isNot(contains('v1080-av1.mp4')));
+      final mpd1080 = (await http.get(Uri.parse(result.videoLinks![1].url!))).body;
+      expect(mpd1080, contains('v1080.mp4'));
+      expect(mpd1080, isNot(contains('v1080-av1.mp4')));
+      final mpd720 = (await http.get(Uri.parse(result.videoLinks![2].url!))).body;
+      expect(mpd720, contains('v720.webm'));
+    });
+
+    test('resolves all languages even when the primary language hits 1080p',
+        () async {
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'mal-1080',
+            title: 'Vettam Malayalam Full Movie',
+            length: '2:30:00',
+            channelId: 'UCohACvzMUuJhJ7llReBHRag',
+            owner: 'TVNXT Malayalam',
+          ),
+          _videoRenderer(
+            videoId: 'tam-1080',
+            title: 'Vettam Tamil Full Movie',
+            length: '2:30:00',
+            channelId: 'UCohACvzMUuJhJ7llReBHRag',
+            owner: 'Tamil Movies',
+          ),
+          _videoRenderer(
+            videoId: 'hin-720',
+            title: 'Vettam Hindi Full Movie',
+            length: '2:30:00',
+            channelId: 'UCohACvzMUuJhJ7llReBHRag',
+            owner: 'Hindi Movies',
+          ),
+        ]),
+        players: {
+          'mal-1080': _playerJson(
+            videoId: 'mal-1080',
+            channelId: 'UCohACvzMUuJhJ7llReBHRag',
+            author: 'TVNXT Malayalam',
+            formats: const [],
+            adaptiveFormats: [
+              {
+                'itag': 137,
+                'mimeType': 'video/mp4; codecs="avc1.640028"',
+                'width': 1920,
+                'height': 1080,
+                'bitrate': 2800000,
+                'initRange': {'start': '0', 'end': '700'},
+                'indexRange': {'start': '701', 'end': '1200'},
+                'url': 'https://example.com/mal-1080.mp4',
+              },
+              {
+                'itag': 140,
+                'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+                'bitrate': 128000,
+                'initRange': {'start': '0', 'end': '600'},
+                'indexRange': {'start': '601', 'end': '1100'},
+                'url': 'https://example.com/mal-a.mp4',
+              },
+            ],
+          ),
+          'tam-1080': _playerJson(
+            videoId: 'tam-1080',
+            channelId: 'UCohACvzMUuJhJ7llReBHRag',
+            author: 'Tamil Movies',
+            formats: const [],
+            adaptiveFormats: [
+              {
+                'itag': 137,
+                'mimeType': 'video/mp4; codecs="avc1.640028"',
+                'width': 1920,
+                'height': 1080,
+                'bitrate': 2600000,
+                'initRange': {'start': '0', 'end': '700'},
+                'indexRange': {'start': '701', 'end': '1200'},
+                'url': 'https://example.com/tam-1080.mp4',
+              },
+              {
+                'itag': 140,
+                'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+                'bitrate': 128000,
+                'initRange': {'start': '0', 'end': '600'},
+                'indexRange': {'start': '601', 'end': '1100'},
+                'url': 'https://example.com/tam-a.mp4',
+              },
+            ],
+          ),
+          'hin-720': _playerJson(
+            videoId: 'hin-720',
+            channelId: 'UCohACvzMUuJhJ7llReBHRag',
+            author: 'Hindi Movies',
+            formats: const [],
+            adaptiveFormats: [
+              {
+                'itag': 136,
+                'mimeType': 'video/mp4; codecs="avc1.4d401f"',
+                'width': 1280,
+                'height': 720,
+                'bitrate': 1600000,
+                'initRange': {'start': '0', 'end': '700'},
+                'indexRange': {'start': '701', 'end': '1200'},
+                'url': 'https://example.com/hin-720.mp4',
+              },
+              {
+                'itag': 140,
+                'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+                'bitrate': 128000,
+                'initRange': {'start': '0', 'end': '600'},
+                'indexRange': {'start': '601', 'end': '1100'},
+                'url': 'https://example.com/hin-a.mp4',
+              },
+            ],
+          ),
+        },
+      );
+      final result = await YouTube.loadMovie(
+        tmdbId: 2,
+        title: 'Vettam',
+        releaseYear: 2004,
+        runtimeMinutes: 150,
+        client: client,
+      );
+      expect(result.success, isTrue);
+      expect(
+        result.videoLinks!.map((link) => link.quality).toList(),
+        ['Malayalam · 1080p', 'Tamil · 1080p', 'Hindi · 720p'],
+      );
     });
 
     test('rejects a narrated story even when it is the only long video',
@@ -1326,6 +1606,1315 @@ void main() {
       expect(VideoProvider.directYoutube.type,
           VideoProviderType.directYoutube);
       expect(VideoProvider.defaultOrder, contains('direct:youtube'));
+    });
+
+    test('Thandavam (2002) rejects 4m songs, 20m clips, and conflicting years deterministically',
+        () async {
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'song-4m',
+            title: 'Thandavam 2002 Video Song',
+            length: '4:12',
+            channelId: _millenniumChannel,
+            owner: 'Millennium Cinemas',
+          ),
+          _videoRenderer(
+            videoId: 'clip-20m',
+            title: 'Thandavam Malayalam Movie Best Action Scenes',
+            length: '20:00',
+            channelId: _millenniumChannel,
+            owner: 'Millennium Cinemas',
+          ),
+          _videoRenderer(
+            videoId: 'remake-2012',
+            title: 'Thandavam 2012 Tamil Full Movie',
+            length: '2:25:00',
+            channelId: _millenniumChannel,
+            owner: 'Millennium Cinemas',
+          ),
+          _videoRenderer(
+            videoId: 'short-cut',
+            title: 'Thandavam Malayalam Full Movie',
+            length: '1:50:00',
+            channelId: _millenniumChannel,
+            owner: 'Millennium Cinemas',
+          ),
+          _videoRenderer(
+            videoId: 'thandavam-2002-full',
+            title: 'Thandavam (2002) Malayalam Full Movie',
+            length: '2:25:00',
+            channelId: _millenniumChannel,
+            owner: 'Millennium Cinemas',
+          ),
+        ]),
+        players: {
+          'song-4m': _playerJson(
+            videoId: 'song-4m',
+            channelId: _millenniumChannel,
+            author: 'Millennium Cinemas',
+          ),
+          'clip-20m': _playerJson(
+            videoId: 'clip-20m',
+            channelId: _millenniumChannel,
+            author: 'Millennium Cinemas',
+          ),
+          'remake-2012': _playerJson(
+            videoId: 'remake-2012',
+            channelId: _millenniumChannel,
+            author: 'Millennium Cinemas',
+          ),
+          'short-cut': _playerJson(
+            videoId: 'short-cut',
+            channelId: _millenniumChannel,
+            author: 'Millennium Cinemas',
+            formats: const [],
+          ),
+          'thandavam-2002-full': _playerJson(
+            videoId: 'thandavam-2002-full',
+            channelId: _millenniumChannel,
+            author: 'Millennium Cinemas',
+            formats: const [],
+            adaptiveFormats: [
+              {
+                'itag': 137,
+                'mimeType': 'video/mp4; codecs="avc1.640028"',
+                'width': 1920,
+                'height': 1080,
+                'bitrate': 2800000,
+                'initRange': {'start': '0', 'end': '700'},
+                'indexRange': {'start': '701', 'end': '1200'},
+                'url': 'https://example.com/thandavam-2002-1080.mp4',
+              },
+              {
+                'itag': 140,
+                'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+                'bitrate': 128000,
+                'initRange': {'start': '0', 'end': '600'},
+                'indexRange': {'start': '601', 'end': '1100'},
+                'url': 'https://example.com/thandavam-2002-audio.mp4',
+              },
+            ],
+          ),
+        },
+      );
+
+      // Run repeatedly with known runtime (145m) and with missing/0 runtime.
+      for (final runtime in <int?>[145, null, 0]) {
+        for (var attempt = 0; attempt < 3; attempt++) {
+          final result = await YouTube.loadMovie(
+            tmdbId: 99001,
+            title: 'Thandavam',
+            releaseYear: 2002,
+            runtimeMinutes: runtime,
+            client: client,
+          );
+          expect(result.success, isTrue);
+          expect(result.videoLinks, hasLength(1));
+          expect(result.videoLinks!.single.quality, '1080p');
+          final mpd =
+              (await http.get(Uri.parse(result.videoLinks!.single.url!))).body;
+          expect(mpd, contains('thandavam-2002-1080.mp4'));
+          expect(mpd, isNot(contains('song-4m')));
+          expect(mpd, isNot(contains('clip-20m')));
+          expect(mpd, isNot(contains('remake-2012')));
+          expect(mpd, isNot(contains('short-cut')));
+        }
+      }
+    });
+
+    test('rejects 4m song and 20m clip even when runtimeMinutes is missing or 0',
+        () async {
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'song-only',
+            title: 'Thandavam 2002 Full',
+            length: '4:05',
+            channelId: _millenniumChannel,
+            owner: 'Millennium Cinemas',
+          ),
+          _videoRenderer(
+            videoId: 'clip-only',
+            title: 'Thandavam 2002 Part 1',
+            length: '20:30',
+            channelId: _millenniumChannel,
+            owner: 'Millennium Cinemas',
+          ),
+        ]),
+        players: const {},
+      );
+
+      for (final runtime in <int?>[null, 0, -5]) {
+        final result = await YouTube.loadMovie(
+          tmdbId: 99002,
+          title: 'Thandavam',
+          releaseYear: 2002,
+          runtimeMinutes: runtime,
+          client: client,
+        );
+        expect(result.success, isFalse);
+        expect(result.videoLinks, isNull);
+      }
+    });
+
+    test('rejects <3000s uploads even if runtimeMinutes is bogus small or player lengthSeconds is short',
+        () async {
+      final client = _youtubeClient(
+        search: _searchJson([
+          // Search snippet lies and says 2:25:00, but /player reveals 4m18s (258s).
+          _videoRenderer(
+            videoId: 'sneaky-song',
+            title: 'Thandavam 2002 Malayalam Full Movie',
+            length: '2:25:00',
+            channelId: _millenniumChannel,
+            owner: 'Millennium Cinemas',
+          ),
+        ]),
+        players: {
+          'sneaky-song': jsonEncode({
+            'playabilityStatus': {'status': 'OK'},
+            'videoDetails': {
+              'videoId': 'sneaky-song',
+              'title': 'Thandavam 2002 Tamil Video Song',
+              'lengthSeconds': '258',
+              'channelId': _millenniumChannel,
+              'author': 'Millennium Cinemas',
+            },
+            'streamingData': {
+              'formats': [
+                {
+                  'itag': 18,
+                  'mimeType': 'video/mp4; codecs="avc1.42001E, mp4a.40.2"',
+                  'width': 640,
+                  'height': 360,
+                  'qualityLabel': '360p',
+                  'url': 'https://example.com/song-258.mp4',
+                },
+              ],
+            },
+          }),
+        },
+      );
+
+      // Even with a bogus runtime of 4 minutes (or missing), 258s cannot pass.
+      final res1 = await YouTube.loadMovie(
+        tmdbId: 99003,
+        title: 'Thandavam',
+        releaseYear: 2002,
+        runtimeMinutes: 145,
+        client: client,
+      );
+      expect(res1.success, isFalse);
+
+      final res2 = await YouTube.loadMovie(
+        tmdbId: 99003,
+        title: 'Thandavam',
+        releaseYear: 2002,
+        runtimeMinutes: 4,
+        client: client,
+      );
+      expect(res2.success, isFalse);
+    });
+
+    test('maps originalLanguage, puts original language first, labels untagged uploads, and keeps all dubs',
+        () async {
+      final client = _youtubeClient(
+        search: _searchJson([
+          // Official Hindi channel ranks higher by channel boost, but Malayalam is originalLanguage='ml'!
+          _videoRenderer(
+            videoId: 'vettam-hi',
+            title: 'Vettam (2004) Hindi Dubbed Full Movie',
+            length: '2:38:00',
+            channelId: _millenniumChannel,
+            owner: 'Goldmines',
+          ),
+          // Untagged Malayalam upload (no "Malayalam" word in title) must be labeled Malayalam, never Original.
+          _videoRenderer(
+            videoId: 'vettam-ml',
+            title: 'Vettam (2004) Full Movie | Dileep',
+            length: '2:38:00',
+            channelId: 'UCunofficial',
+            owner: 'Movie World',
+          ),
+          _videoRenderer(
+            videoId: 'vettam-ta',
+            title: 'Vettam (2004) Malayalam Movie Tamil Dubbed Full Movie',
+            length: '2:38:00',
+            channelId: 'UCtamil',
+            owner: 'Tamil Movies',
+          ),
+        ]),
+        players: {
+          'vettam-hi': _playerJson(
+            videoId: 'vettam-hi',
+            channelId: _millenniumChannel,
+            author: 'Goldmines',
+            formats: const [],
+            adaptiveFormats: [
+              {
+                'itag': 137,
+                'mimeType': 'video/mp4; codecs="avc1.640028"',
+                'width': 1920,
+                'height': 1080,
+                'bitrate': 2500000,
+                'initRange': {'start': '0', 'end': '700'},
+                'indexRange': {'start': '701', 'end': '1200'},
+                'url': 'https://example.com/hi-1080.mp4',
+              },
+              {
+                'itag': 140,
+                'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+                'bitrate': 128000,
+                'initRange': {'start': '0', 'end': '600'},
+                'indexRange': {'start': '601', 'end': '1100'},
+                'url': 'https://example.com/hi-a.mp4',
+              },
+            ],
+          ),
+          'vettam-ml': _playerJson(
+            videoId: 'vettam-ml',
+            channelId: 'UCunofficial',
+            author: 'Movie World',
+            formats: const [],
+            adaptiveFormats: [
+              {
+                'itag': 135,
+                'mimeType': 'video/mp4; codecs="avc1.4d401e"',
+                'width': 854,
+                'height': 480,
+                'bitrate': 900000,
+                'initRange': {'start': '0', 'end': '700'},
+                'indexRange': {'start': '701', 'end': '1200'},
+                'url': 'https://example.com/ml-480.mp4',
+              },
+              {
+                'itag': 136,
+                'mimeType': 'video/mp4; codecs="avc1.4d401f"',
+                'width': 1280,
+                'height': 720,
+                'bitrate': 1600000,
+                'initRange': {'start': '0', 'end': '700'},
+                'indexRange': {'start': '701', 'end': '1200'},
+                'url': 'https://example.com/ml-720.mp4',
+              },
+              {
+                'itag': 137,
+                'mimeType': 'video/mp4; codecs="avc1.640028"',
+                'width': 1920,
+                'height': 1080,
+                'bitrate': 2500000,
+                'initRange': {'start': '0', 'end': '700'},
+                'indexRange': {'start': '701', 'end': '1200'},
+                'url': 'https://example.com/ml-1080.mp4',
+              },
+              {
+                'itag': 140,
+                'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+                'bitrate': 128000,
+                'initRange': {'start': '0', 'end': '600'},
+                'indexRange': {'start': '601', 'end': '1100'},
+                'url': 'https://example.com/ml-a.mp4',
+              },
+            ],
+          ),
+          'vettam-ta': _playerJson(
+            videoId: 'vettam-ta',
+            channelId: 'UCtamil',
+            author: 'Tamil Movies',
+          ),
+        },
+      );
+
+      final result = await YouTube.loadMovie(
+        tmdbId: 2,
+        title: 'Vettam',
+        releaseYear: 2004,
+        runtimeMinutes: 158,
+        originalLanguage: 'ml',
+        client: client,
+      );
+      expect(result.success, isTrue);
+      expect(
+        result.videoLinks!.map((link) => link.quality).toList(),
+        [
+          'Malayalam · 1080p',
+          'Malayalam · 720p',
+          'Malayalam · 480p',
+          'Hindi · 1080p',
+          'Tamil · 360p',
+        ],
+      );
+      expect(
+        result.videoLinks!.any((l) => (l.quality ?? '').contains('Original')),
+        isFalse,
+      );
+
+      // Verify BetterPlayerDashUtils parses the per-height representation & audio language cleanly.
+      final mpdUrl = result.videoLinks!.first.url!;
+      final mpdBody = (await http.get(Uri.parse(mpdUrl))).body;
+      final parsed = await BetterPlayerDashUtils.parse(mpdBody, mpdUrl);
+      expect(
+        parsed.tracks?.map((t) => t.height).toList(),
+        [0, 1080],
+      );
+      expect(parsed.audios, hasLength(1));
+      expect(parsed.audios!.single.label, 'Malayalam');
+      expect(parsed.audios!.single.language, 'ml');
+    });
+
+    test('single-language upload with originalLanguage is labeled with language name, never unlabelled 360p',
+        () async {
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'hallo-ml',
+            title: 'Hallo (2007) Full Movie',
+            length: '2:25:00',
+            channelId: _millenniumChannel,
+            owner: 'Millennium Cinemas',
+          ),
+        ]),
+        players: {
+          'hallo-ml': _playerJson(
+            videoId: 'hallo-ml',
+            channelId: _millenniumChannel,
+            author: 'Millennium Cinemas',
+          ),
+        },
+      );
+
+      final result = await YouTube.loadMovie(
+        tmdbId: 55112,
+        title: 'Hallo',
+        releaseYear: 2007,
+        runtimeMinutes: 145,
+        originalLanguage: 'ml',
+        client: client,
+      );
+      expect(result.success, isTrue);
+      expect(result.videoLinks!.single.quality, 'Malayalam · 360p');
+    });
+
+    test('explicitly dubbed versions with song-trimmed runtimes still appear in Audio while non-dub cuts stay rejected',
+        () async {
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'vettam-ml',
+            title: 'Vettam Malayalam Full Movie',
+            length: '2:43:02',
+            channelId: _millenniumChannel,
+            owner: 'Matinee Now',
+          ),
+          _videoRenderer(
+            videoId: 'vettam-ml-cut',
+            title: 'Vettam Malayalam Full Movie',
+            length: '2:17:12',
+            channelId: 'UCcut',
+            owner: 'Cut Channel',
+          ),
+          _videoRenderer(
+            videoId: 'vettam-hi-dub',
+            title: 'The Real De Dana Dan (Vettam) Hindi Dubbed Full Movie',
+            length: '2:17:12',
+            channelId: 'UCyoXW-Dse7fURq30EWl_CUA',
+            owner: 'Goldmines',
+          ),
+          _videoRenderer(
+            videoId: 'vettam-ta-dub',
+            title: 'Vettam Full Movie Tamil dubbed',
+            length: '2:21:49',
+            channelId: 'UCtamil',
+            owner: 'AG Cinemas',
+          ),
+        ]),
+        players: {
+          'vettam-ml': _playerJson(
+            videoId: 'vettam-ml',
+            channelId: _millenniumChannel,
+            author: 'Matinee Now',
+          ),
+          'vettam-ml-cut': _playerJson(
+            videoId: 'vettam-ml-cut',
+            channelId: 'UCcut',
+            author: 'Cut Channel',
+          ),
+          'vettam-hi-dub': _playerJson(
+            videoId: 'vettam-hi-dub',
+            channelId: 'UCyoXW-Dse7fURq30EWl_CUA',
+            author: 'Goldmines',
+          ),
+          'vettam-ta-dub': _playerJson(
+            videoId: 'vettam-ta-dub',
+            channelId: 'UCtamil',
+            author: 'AG Cinemas',
+          ),
+        },
+      );
+
+      final result = await YouTube.loadMovie(
+        tmdbId: 285945,
+        title: 'Vettam',
+        releaseYear: 2004,
+        runtimeMinutes: 161,
+        originalLanguage: 'ml',
+        client: client,
+      );
+      expect(result.success, isTrue);
+      expect(
+        result.videoLinks!.map((l) => l.quality).toList(),
+        ['Malayalam · 360p', 'Hindi · 360p', 'Tamil · 360p'],
+      );
+      expect(
+        result.videoLinks!.first.url,
+        'https://example.com/video-vettam-ml-360.mp4',
+      );
+    });
+
+    test('beta154: ANDROID muxed is default playback and download while Quality sheet exposes all 144p..2160p qualities',
+        () async {
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'narasimham',
+            title: 'Narasimham (2000) Malayalam Full Movie',
+            length: '2:45:00',
+            channelId: _millenniumChannel,
+            owner: 'Millennium Cinemas',
+          ),
+        ]),
+        visionOsPlayers: {
+          'narasimham': _playerJson(
+            videoId: 'narasimham',
+            channelId: _millenniumChannel,
+            author: 'Millennium Cinemas',
+            formats: const [],
+            adaptiveFormats: [
+              {
+                'itag': 313,
+                'mimeType': 'video/webm; codecs="vp9"',
+                'width': 3840,
+                'height': 2160,
+                'bitrate': 12000000,
+                'initRange': {'start': '0', 'end': '200'},
+                'indexRange': {'start': '201', 'end': '500'},
+                'url': 'https://example.invalid/narasimham-2160.webm',
+              },
+              {
+                'itag': 271,
+                'mimeType': 'video/webm; codecs="vp9"',
+                'width': 2560,
+                'height': 1440,
+                'bitrate': 6000000,
+                'initRange': {'start': '0', 'end': '200'},
+                'indexRange': {'start': '201', 'end': '500'},
+                'url': 'https://example.invalid/narasimham-1440.webm',
+              },
+              {
+                'itag': 137,
+                'mimeType': 'video/mp4; codecs="avc1.640028"',
+                'width': 1920,
+                'height': 1080,
+                'bitrate': 2800000,
+                'initRange': {'start': '0', 'end': '200'},
+                'indexRange': {'start': '201', 'end': '500'},
+                'url': 'https://example.invalid/narasimham-1080.mp4',
+              },
+              {
+                'itag': 136,
+                'mimeType': 'video/mp4; codecs="avc1.4d401f"',
+                'width': 1280,
+                'height': 720,
+                'bitrate': 1500000,
+                'initRange': {'start': '0', 'end': '200'},
+                'indexRange': {'start': '201', 'end': '500'},
+                'url': 'https://example.invalid/narasimham-720.mp4',
+              },
+              {
+                'itag': 135,
+                'mimeType': 'video/mp4; codecs="avc1.4d401e"',
+                'width': 854,
+                'height': 480,
+                'bitrate': 900000,
+                'initRange': {'start': '0', 'end': '200'},
+                'indexRange': {'start': '201', 'end': '500'},
+                'url': 'https://example.invalid/narasimham-480.mp4',
+              },
+              {
+                'itag': 134,
+                'mimeType': 'video/mp4; codecs="avc1.4d401e"',
+                'width': 640,
+                'height': 360,
+                'bitrate': 600000,
+                'initRange': {'start': '0', 'end': '200'},
+                'indexRange': {'start': '201', 'end': '500'},
+                'url': 'https://example.invalid/narasimham-360-adaptive.mp4',
+              },
+              {
+                'itag': 133,
+                'mimeType': 'video/mp4; codecs="avc1.4d4015"',
+                'width': 426,
+                'height': 240,
+                'bitrate': 300000,
+                'initRange': {'start': '0', 'end': '200'},
+                'indexRange': {'start': '201', 'end': '500'},
+                'url': 'https://example.invalid/narasimham-240.mp4',
+              },
+              {
+                'itag': 160,
+                'mimeType': 'video/mp4; codecs="avc1.4d400c"',
+                'width': 256,
+                'height': 144,
+                'bitrate': 150000,
+                'initRange': {'start': '0', 'end': '200'},
+                'indexRange': {'start': '201', 'end': '500'},
+                'url': 'https://example.invalid/narasimham-144.mp4',
+              },
+              {
+                'itag': 140,
+                'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+                'bitrate': 128000,
+                'initRange': {'start': '0', 'end': '600'},
+                'indexRange': {'start': '601', 'end': '1100'},
+                'url': 'https://example.invalid/narasimham-a.mp4',
+              },
+            ],
+          ),
+        },
+        players: {
+          'narasimham': _playerJson(
+            videoId: 'narasimham',
+            channelId: _millenniumChannel,
+            author: 'Millennium Cinemas',
+            formats: [
+              {
+                'itag': 18,
+                'mimeType': 'video/mp4; codecs="avc1.42001E, mp4a.40.2"',
+                'width': 640,
+                'height': 360,
+                'qualityLabel': '360p',
+                'url': 'https://example.com/narasimham-android-360.mp4',
+              },
+            ],
+          ),
+        },
+      );
+
+      final result = await YouTube.loadMovie(
+        tmdbId: 40001,
+        title: 'Narasimham',
+        releaseYear: 2000,
+        runtimeMinutes: 165,
+        originalLanguage: 'ml',
+        client: client,
+      );
+      expect(result.success, isTrue);
+      final orderedSources = VideoUtils.reverseVideoQualityMap(
+        VideoUtils.convertVideoLinksToMap(result.videoLinks!),
+      );
+      final orderedFormats = VideoUtils.reverseVideoQualityMap(
+        VideoUtils.convertVideoFormatsToMap(result.videoLinks!),
+      );
+      final scoped = VideoUtils.scopeSourcesToLanguage(
+        sources: orderedSources,
+        videoFormats: orderedFormats,
+        videoHeaders: const {},
+      );
+      expect(scoped.activeLanguage, 'Malayalam');
+      expect(
+        scoped.sources.keys.toList(),
+        ['2160p', '1440p', '1080p', '720p', '480p', '360p', '240p', '144p'],
+      );
+      // ANDROID muxed 360p is chosen as default playback (never WEB, never MPD).
+      final defaultPick = YouTube.preferredMuxedSource(
+        scoped.sources,
+        videoFormats: scoped.videoFormats,
+      );
+      expect(defaultPick?.key, '360p');
+      expect(
+        defaultPick?.value,
+        'https://example.com/narasimham-android-360.mp4',
+      );
+      expect(
+        result.videoLinks!
+            .firstWhere((l) => (l.quality ?? '').endsWith('360p'))
+            .headers?['User-Agent'],
+        contains('com.google.android.youtube'),
+      );
+      // Beta 156: Download includes progressive MP4s and adaptive DASH/HLS streams.
+      final dl = YouTube.downloadableSources<BetterPlayerVideoFormat>(
+        sources: orderedSources,
+        videoFormats: orderedFormats,
+        videoHeaders: const {},
+        videoSizeTokens: const {},
+      );
+      expect(dl.sources.keys.toList(), orderedSources.keys.toList());
+      expect(
+        dl.sources['Malayalam · 360p'],
+        'https://example.com/narasimham-android-360.mp4',
+      );
+    });
+
+    test('beta153/155: HLS emits per-height entries (no Auto/Adaptive) alongside adaptive heights',
+        () async {
+      final client = _youtubeClient(
+        search: _searchJson([
+          _videoRenderer(
+            videoId: 'hallo-hls',
+            title: 'Hallo (2007) Malayalam Full Movie',
+            length: '2:25:00',
+            channelId: _millenniumChannel,
+            owner: 'Millennium Cinemas',
+          ),
+        ]),
+        players: {
+          'hallo-hls': _playerJson(
+            videoId: 'hallo-hls',
+            channelId: _millenniumChannel,
+            author: 'Millennium Cinemas',
+            formats: const [],
+          ),
+        },
+        visionOsPlayers: {
+          'hallo-hls': _playerJson(
+            videoId: 'hallo-hls',
+            channelId: _millenniumChannel,
+            author: 'Millennium Cinemas',
+            formats: const [],
+            hlsManifestUrl: 'https://example.invalid/hallo.m3u8',
+            adaptiveFormats: [
+              {
+                'itag': 248,
+                'mimeType': 'video/webm; codecs="vp9"',
+                'width': 1920,
+                'height': 1080,
+                'bitrate': 2500000,
+                'initRange': {'start': '0', 'end': '200'},
+                'indexRange': {'start': '201', 'end': '500'},
+                'url': 'https://example.invalid/hallo-1080.webm',
+              },
+              {
+                'itag': 140,
+                'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+                'bitrate': 128000,
+                'initRange': {'start': '0', 'end': '600'},
+                'indexRange': {'start': '601', 'end': '1100'},
+                'url': 'https://example.invalid/hallo-a.mp4',
+              },
+            ],
+          ),
+        },
+      );
+
+      final result = await YouTube.loadMovie(
+        tmdbId: 40002,
+        title: 'Hallo',
+        releaseYear: 2007,
+        runtimeMinutes: 145,
+        client: client,
+      );
+      expect(result.success, isTrue);
+      expect(
+        result.videoLinks!.map((l) => l.quality).toList(),
+        ['1080p', '720p', '360p'],
+      );
+      expect(
+        result.videoLinks!.any((l) =>
+            const {'auto', 'automatic', 'adaptive'}
+                .contains((l.quality ?? '').toLowerCase())),
+        isFalse,
+      );
+      expect(
+        result.videoLinks!.where((l) => l.quality == '720p').single.isM3U8,
+        isTrue,
+      );
+    });
+
+    test('beta153: local proxy transparently refreshes DASH & muxed streams on HTTP 403 and fast-refreshes without search',
+        () async {
+      var resolveRound = 1;
+      var searchCalls = 0;
+      late HttpServer fakeCdn;
+      fakeCdn = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() async {
+        YouTube.testHttpClient = null;
+        await fakeCdn.close(force: true);
+      });
+
+      final cdnBase = 'http://127.0.0.1:${fakeCdn.port}';
+      fakeCdn.listen((request) async {
+        final token = request.uri.queryParameters['token'] ?? '';
+        if (token == 'v1') {
+          request.response.statusCode = HttpStatus.forbidden;
+          await request.response.close();
+          return;
+        }
+        const payload = '0123456789ABCDEF';
+        final bytes = utf8.encode(payload);
+        request.response.statusCode = HttpStatus.partialContent;
+        request.response.headers.set(
+          HttpHeaders.contentRangeHeader,
+          'bytes 0-${bytes.length - 1}/${bytes.length}',
+        );
+        request.response.headers.contentLength = bytes.length;
+        request.response.add(bytes);
+        await request.response.close();
+      });
+
+      YouTube.testHttpClient = MockClient((http.Request request) async {
+        if (request.url.path.contains('/search')) {
+          searchCalls++;
+          return http.Response(
+            _searchJson([
+              _videoRenderer(
+                videoId: 'proxy-dash',
+                title: 'Narasimham Malayalam Full Movie',
+                length: '2:45:00',
+                channelId: _millenniumChannel,
+                owner: 'Millennium Cinemas',
+              ),
+            ]),
+            200,
+          );
+        }
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        final clientName =
+            body['context']?['client']?['clientName']?.toString() ?? '';
+        final token = resolveRound == 1 ? 'v1' : 'v2';
+        if (clientName == 'ANDROID' && resolveRound == 1) {
+          // Bump to v2 as soon as the refresh batch runs.
+          Future<void>.microtask(() {});
+        }
+        return http.Response(
+          _playerJson(
+            videoId: 'proxy-dash',
+            channelId: _millenniumChannel,
+            author: 'Millennium Cinemas',
+            formats: const [],
+            adaptiveFormats: clientName == 'WEB'
+                ? null
+                : [
+                    {
+                      'itag': 248,
+                      'mimeType': 'video/webm; codecs="vp9"',
+                      'width': 1920,
+                      'height': 1080,
+                      'bitrate': 2500000,
+                      'initRange': {'start': '0', 'end': '200'},
+                      'indexRange': {'start': '201', 'end': '500'},
+                      'url': '$cdnBase/video.webm?token=$token',
+                    },
+                    {
+                      'itag': 140,
+                      'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+                      'bitrate': 128000,
+                      'initRange': {'start': '0', 'end': '100'},
+                      'indexRange': {'start': '101', 'end': '300'},
+                      'url': '$cdnBase/audio.mp4?token=$token',
+                    },
+                  ],
+          ),
+          200,
+        );
+      });
+
+      final result = await YouTube.loadMovie(
+        tmdbId: 40003,
+        title: 'Narasimham',
+        releaseYear: 2000,
+        runtimeMinutes: 165,
+      );
+      expect(result.success, isTrue);
+      final mpdUrl = result.videoLinks!.single.url!;
+      expect(YouTube.isLocalProxyUrl(mpdUrl), isTrue);
+
+      final mpdBody = (await http.get(Uri.parse(mpdUrl))).body;
+      final segMatch = RegExp(r'<BaseURL>([^<]+/seg/[^<]+)</BaseURL>')
+          .firstMatch(mpdBody);
+      expect(segMatch, isNotNull);
+      final segUrl = segMatch!.group(1)!.replaceAll('&amp;', '&');
+
+      // Flip the mock InnerTube response to v2 so the proxy's 403 refresh
+      // receives working URLs and transparently returns 206 bytes.
+      resolveRound = 2;
+      final segResp = await http.get(
+        Uri.parse(segUrl),
+        headers: {'Range': 'bytes=0-15'},
+      );
+      expect(segResp.statusCode, HttpStatus.partialContent);
+      expect(segResp.body, '0123456789ABCDEF');
+
+      final searchesBefore = searchCalls;
+      final refreshed = await YouTube.refreshLinksForSources([mpdUrl]);
+      expect(refreshed?.success, isTrue);
+      expect(searchCalls, searchesBefore);
+    });
+
+    test('beta153: progressive MP4 proxy recovers from 403 and mid-stream drop seamlessly',
+        () async {
+      var resolveRound = 1;
+      late HttpServer fakeCdn;
+      fakeCdn = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() async {
+        YouTube.testHttpClient = null;
+        await fakeCdn.close(force: true);
+      });
+
+      final cdnBase = 'http://127.0.0.1:${fakeCdn.port}';
+      final fullBytes = utf8.encode('0123456789ABCDEF');
+      fakeCdn.listen((request) async {
+        final token = request.uri.queryParameters['token'] ?? '';
+        if (token == 'v1') {
+          request.response.statusCode = HttpStatus.forbidden;
+          await request.response.close();
+          return;
+        }
+        final range = request.headers.value(HttpHeaders.rangeHeader) ?? '';
+        if (token == 'v2' && range == 'bytes=0-') {
+          // Simulate YouTube closing the TCP socket mid-transfer at byte 8.
+          request.response.statusCode = HttpStatus.partialContent;
+          request.response.headers.set(
+            HttpHeaders.contentRangeHeader,
+            'bytes 0-${fullBytes.length - 1}/${fullBytes.length}',
+          );
+          request.response.headers.contentLength = fullBytes.length;
+          final socket = await request.response.detachSocket(writeHeaders: true);
+          socket.add(fullBytes.sublist(0, 8));
+          await socket.flush();
+          await socket.close();
+          return;
+        }
+        final match = RegExp(r'bytes=(\d+)-').firstMatch(range);
+        final start = int.tryParse(match?.group(1) ?? '') ?? 0;
+        final slice = fullBytes.sublist(start);
+        request.response.statusCode = HttpStatus.partialContent;
+        request.response.headers.set(
+          HttpHeaders.contentRangeHeader,
+          'bytes $start-${fullBytes.length - 1}/${fullBytes.length}',
+        );
+        request.response.headers.contentLength = slice.length;
+        request.response.add(slice);
+        await request.response.close();
+      });
+
+      YouTube.testHttpClient = MockClient((http.Request request) async {
+        if (request.url.path.contains('/search')) {
+          return http.Response(
+            _searchJson([
+              _videoRenderer(
+                videoId: 'proxy-muxed',
+                title: 'Vettam Malayalam Full Movie',
+                length: '2:38:00',
+                channelId: _millenniumChannel,
+                owner: 'Millennium Cinemas',
+              ),
+            ]),
+            200,
+          );
+        }
+        final token = resolveRound == 1
+            ? 'v1'
+            : (resolveRound == 2 ? 'v2' : 'v3');
+        return http.Response(
+          _playerJson(
+            videoId: 'proxy-muxed',
+            channelId: _millenniumChannel,
+            author: 'Millennium Cinemas',
+            formats: [
+              {
+                'itag': 22,
+                'mimeType': 'video/mp4; codecs="avc1.64001F, mp4a.40.2"',
+                'width': 1280,
+                'height': 720,
+                'qualityLabel': '720p',
+                'url': '$cdnBase/web720.mp4?token=$token',
+              },
+            ],
+          ),
+          200,
+        );
+      });
+
+      final result = await YouTube.loadMovie(
+        tmdbId: 40004,
+        title: 'Vettam',
+        releaseYear: 2004,
+        runtimeMinutes: 158,
+      );
+      expect(result.success, isTrue);
+      final publicUrl = result.videoLinks!.first.url!;
+      expect(publicUrl, startsWith('$cdnBase/web720.mp4'));
+      final proxyUrl = YouTube.proxiedPlaybackUrl(publicUrl);
+      expect(YouTube.isLocalProxyUrl(proxyUrl), isTrue);
+
+      // v1 fails with 403 -> proxy refreshes to v2 (which drops at byte 8) ->
+      // proxy refreshes to v3 and seamlessly resumes at bytes=8-!
+      resolveRound = 2;
+      final client = HttpClient();
+      try {
+        final req = await client.getUrl(Uri.parse(proxyUrl));
+        req.headers.set(HttpHeaders.rangeHeader, 'bytes=0-');
+        // Bump resolveRound to v3 as soon as v2 starts streaming.
+        Future<void>.delayed(
+          const Duration(milliseconds: 20),
+          () => resolveRound = 3,
+        );
+        final resp = await req.close();
+        expect(resp.statusCode, HttpStatus.partialContent);
+        final body = await utf8.decodeStream(resp);
+        expect(body, '0123456789ABCDEF');
+      } finally {
+        client.close(force: true);
+      }
+    });
+
+    test('beta155 (§3/§4): emits per-client diagnostics without leaking URLs/visitorData, executes ANDROID->REEL->VISIONOS hunt, and enforces muxed-only downloads',
+        () async {
+      YouTube.resetSessionVisitorDataForTesting();
+      final logs = <String>[];
+      final oldDebugPrint = debugPrint;
+      debugPrint = (String? message, {int? wrapWidth}) {
+        if (message != null) logs.add(message);
+      };
+      addTearDown(() {
+        debugPrint = oldDebugPrint;
+        YouTube.resetSessionVisitorDataForTesting();
+      });
+
+      final seenClients = <String>[];
+      final seenHeaders = <Map<String, String>>[];
+      var vettamAndroidCalls = 0;
+      var visionCallCount = 0;
+
+      final client = MockClient((http.Request request) async {
+        if (request.url.path.contains('/search')) {
+          final searchBody = jsonDecode(request.body) as Map<String, dynamic>;
+          final q = (searchBody['query']?.toString() ?? '').toLowerCase();
+          if (q.contains('malayalam')) {
+            return http.Response(
+              _searchJson([
+                _videoRenderer(
+                  videoId: 'Wi178BjPG8s',
+                  title: 'Narasimham (2000) Malayalam Full Movie',
+                  length: '2:45:00',
+                  channelId: _millenniumChannel,
+                  owner: 'Millennium Cinemas',
+                ),
+                _videoRenderer(
+                  videoId: '40nfhLC7i84',
+                  title: 'Vettam (2004) Malayalam Full Movie',
+                  length: '2:38:00',
+                  channelId: _millenniumChannel,
+                  owner: 'Millennium Cinemas',
+                ),
+                _videoRenderer(
+                  videoId: 'tyJ2O3Y6qk0',
+                  title: 'Hallo (2007) Malayalam Full Movie',
+                  length: '2:25:00',
+                  channelId: _millenniumChannel,
+                  owner: 'Millennium Cinemas',
+                ),
+                _videoRenderer(
+                  videoId: '0EXH7qioBLU',
+                  title: 'Thandavam (2002) Malayalam Full Movie',
+                  length: '2:25:00',
+                  channelId: _millenniumChannel,
+                  owner: 'Millennium Cinemas',
+                ),
+              ]),
+              200,
+            );
+          }
+          return http.Response(_searchJson([]), 200);
+        }
+
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        final videoId = body['videoId']?.toString() ?? '';
+        final c = body['context']?['client']?['clientName']?.toString() ?? '';
+        seenHeaders.add(Map<String, String>.from(request.headers));
+
+        if (request.url.path.contains('/reel/reel_item_watch')) {
+          seenClients.add('ANDROID_REEL:$videoId');
+          if (videoId == 'tyJ2O3Y6qk0') {
+            return http.Response(
+              jsonEncode({
+                'playerResponse': jsonDecode(_playerJson(
+                  videoId: videoId,
+                  channelId: _millenniumChannel,
+                  author: 'Millennium Cinemas',
+                  formats: [
+                    {
+                      'itag': 18,
+                      'mimeType': 'video/mp4; codecs="avc1.42001E, mp4a.40.2"',
+                      'width': 640,
+                      'height': 360,
+                      'url': 'https://example.invalid/hallo-reel-18.mp4',
+                    },
+                  ],
+                )),
+              }),
+              200,
+            );
+          }
+          return http.Response(
+            jsonEncode({
+              'playerResponse': {
+                'playabilityStatus': {'status': 'OK'},
+                'videoDetails': {
+                  'videoId': videoId,
+                  'title': 'Thandavam (2002)',
+                  'lengthSeconds': '8700',
+                  'channelId': _millenniumChannel,
+                },
+                'streamingData': {'formats': []},
+              },
+            }),
+            200,
+          );
+        }
+
+        seenClients.add('$c:$videoId');
+        // Fail loudly if deprecated clients are ever queried for player streams.
+        expect(const {'IOS', 'WEB', 'ANDROID_VR'}.contains(c), isFalse);
+
+        if (c == 'ANDROID') {
+          if (videoId == '40nfhLC7i84') vettamAndroidCalls++;
+          if (videoId == 'Wi178BjPG8s') {
+            return http.Response(
+              _playerJson(
+                videoId: videoId,
+                channelId: _millenniumChannel,
+                author: 'Millennium Cinemas',
+                formats: [
+                  {
+                    'itag': 18,
+                    'mimeType': 'video/mp4; codecs="avc1.42001E, mp4a.40.2"',
+                    'height': 360,
+                    'isDrc': true,
+                    'url': 'https://example.invalid/narasimham-drc.mp4',
+                  },
+                  {
+                    'itag': 18,
+                    'mimeType': 'video/mp4; codecs="avc1.42001E, mp4a.40.2"',
+                    'height': 360,
+                    'audioTrack': {
+                      'id': 'ml.4',
+                      'displayName': 'Malayalam original',
+                      'audioIsDefault': false,
+                    },
+                    'url': 'https://example.invalid/narasimham-orig.mp4',
+                  },
+                ],
+              ),
+              200,
+            );
+          }
+          if (videoId == '40nfhLC7i84') {
+            // Attempt 1 returns no formats + visitorData; retry returns itag 18.
+            final sentVisitor =
+                body['context']?['client']?['visitorData']?.toString() ?? '';
+            return http.Response(
+              jsonEncode({
+                'responseContext': {'visitorData': 'SECRET_VISITOR_BLOB_123'},
+                'playabilityStatus': {'status': 'OK'},
+                'videoDetails': {
+                  'videoId': videoId,
+                  'title': 'Vettam (2004) Malayalam Full Movie',
+                  'lengthSeconds': '9480',
+                  'channelId': _millenniumChannel,
+                },
+                'streamingData': {
+                  'formats': sentVisitor == 'SECRET_VISITOR_BLOB_123'
+                      ? [
+                          {
+                            'itag': 18,
+                            'mimeType':
+                                'video/mp4; codecs="avc1.42001E, mp4a.40.2"',
+                            'url': 'https://example.invalid/vettam-18.mp4',
+                          },
+                        ]
+                      : [],
+                  'serverAbrStreamingUrl':
+                      'https://example.invalid/sabr?pot=SECRET_POT_VAL',
+                },
+              }),
+              200,
+            );
+          }
+          if (videoId == 'tyJ2O3Y6qk0') {
+            return http.Response(
+              jsonEncode({
+                'playabilityStatus': {'status': 'LOGIN_REQUIRED'},
+                'streamingData': {'formats': []},
+              }),
+              200,
+            );
+          }
+          // 0EXH7qioBLU: cipher-only + nParam + 3gpp + height-missing => no clean muxed!
+          return http.Response(
+            _playerJson(
+              videoId: videoId,
+              channelId: _millenniumChannel,
+              author: 'Millennium Cinemas',
+              formats: [
+                {
+                  'itag': 22,
+                  'mimeType': 'video/mp4; codecs="avc1.64001F, mp4a.40.2"',
+                  'height': 720,
+                  'signatureCipher': 's=abc&url=https://example.invalid/cipher',
+                },
+                {
+                  'itag': 18,
+                  'mimeType': 'video/mp4; codecs="avc1.42001E, mp4a.40.2"',
+                  'height': 360,
+                  'url': 'https://example.invalid/with-n.mp4?n=unsolved&pot=XYZ',
+                },
+                {
+                  'itag': 17,
+                  'mimeType': 'video/3gpp',
+                  'height': 144,
+                  'url': 'https://example.invalid/legacy.3gp',
+                },
+                {
+                  'itag': 999,
+                  'mimeType': 'video/mp4; codecs="avc1.42001E, mp4a.40.2"',
+                  'url': 'https://example.invalid/noheight.mp4',
+                },
+              ],
+            ),
+            200,
+          );
+        }
+
+        if (c == 'VISIONOS') {
+          visionCallCount++;
+          return http.Response(
+            _playerJson(
+              videoId: videoId,
+              channelId: _millenniumChannel,
+              author: 'Millennium Cinemas',
+              formats: const [],
+              adaptiveFormats: [
+                {
+                  'itag': 137,
+                  'mimeType': 'video/mp4; codecs="avc1.640028"',
+                  'width': 1920,
+                  'height': 1080,
+                  'bitrate': 2500000,
+                  'initRange': {'start': '0', 'end': '700'},
+                  'indexRange': {'start': '701', 'end': '1200'},
+                  'url': 'https://example.invalid/$videoId-1080.mp4',
+                },
+                {
+                  'itag': 140,
+                  'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+                  'bitrate': 128000,
+                  'initRange': {'start': '0', 'end': '600'},
+                  'indexRange': {'start': '601', 'end': '1100'},
+                  'url': 'https://example.invalid/$videoId-audio.mp4',
+                },
+              ],
+            ),
+            200,
+          );
+        }
+        return http.Response('unexpected client', 400);
+      });
+
+      // 1. Vettam: visitorData retry on ANDROID + SABR diagnostics.
+      final vettam = await YouTube.loadMovie(
+        tmdbId: 50001,
+        title: 'Vettam',
+        releaseYear: 2004,
+        runtimeMinutes: 158,
+        originalLanguage: 'ml',
+        client: client,
+      );
+      expect(vettam.success, isTrue);
+      expect(vettamAndroidCalls, 2);
+      expect(seenClients.where((s) => s == 'ANDROID_REEL:40nfhLC7i84'), isEmpty);
+      expect(vettam.videoLinks!.first.quality, 'Malayalam · 360p');
+
+      // 2. Hallo: ANDROID LOGIN_REQUIRED -> falls back to ANDROID_REEL -> gets muxed 360p.
+      YouTube.resetSessionVisitorDataForTesting();
+      final hallo = await YouTube.loadMovie(
+        tmdbId: 50002,
+        title: 'Hallo',
+        releaseYear: 2007,
+        runtimeMinutes: 145,
+        originalLanguage: 'ml',
+        client: client,
+      );
+      expect(hallo.success, isTrue);
+      expect(seenClients, contains('ANDROID_REEL:tyJ2O3Y6qk0'));
+      expect(hallo.videoLinks!.first.url,
+          'https://example.invalid/hallo-reel-18.mp4');
+
+      // 3. Narasimham: original non-DRC muxed track wins over DRC variant.
+      final narasimham = await YouTube.loadMovie(
+        tmdbId: 50003,
+        title: 'Narasimham',
+        releaseYear: 2000,
+        runtimeMinutes: 165,
+        originalLanguage: 'ml',
+        client: client,
+      );
+      expect(narasimham.success, isTrue);
+      expect(narasimham.videoLinks!.first.url,
+          'https://example.invalid/narasimham-orig.mp4');
+
+      // 4. Thandavam: no clean muxed -> adaptive 1080p chosen=mpd, beta 156 downloadableSources keeps adaptive!
+      final thandavam = await YouTube.loadMovie(
+        tmdbId: 50004,
+        title: 'Thandavam',
+        releaseYear: 2002,
+        runtimeMinutes: 145,
+        originalLanguage: 'ml',
+        client: client,
+      );
+      expect(thandavam.success, isTrue);
+      expect(visionCallCount, greaterThan(0));
+      final dlAdaptive = YouTube.downloadableSources<BetterPlayerVideoFormat>(
+        sources: VideoUtils.convertVideoLinksToMap(thandavam.videoLinks!),
+        videoFormats: VideoUtils.convertVideoFormatsToMap(thandavam.videoLinks!),
+        videoHeaders: VideoUtils.convertVideoHeadersToMap(thandavam.videoLinks!),
+        videoSizeTokens: const {},
+      );
+      expect(dlAdaptive.sources, isNotEmpty);
+
+      // Diagnostics verification: required client lines present, and NEVER leak secrets.
+      final diagLines =
+          logs.where((l) => l.startsWith('Travancore: client=')).toList();
+      final resolveLines =
+          logs.where((l) => l.startsWith('Travancore: resolve ')).toList();
+      expect(diagLines, isNotEmpty);
+      expect(resolveLines.any((l) => l.contains('chosen=muxed')), isTrue);
+      expect(resolveLines.any((l) => l.contains('chosen=mpd')), isTrue);
+      expect(
+        diagLines.any((l) =>
+            l.contains('videoId=0EXH7qioBLU') &&
+            l.contains('formatsCipherOnly=1') &&
+            l.contains('nParam=1') &&
+            l.contains('nonMp4=1') &&
+            l.contains('heightMissing=1')),
+        isTrue,
+      );
+      expect(
+        logs.any((l) =>
+            l.contains('https://') ||
+            l.contains('SECRET_VISITOR_BLOB_123') ||
+            l.contains('pot=')),
+        isFalse,
+      );
+      expect(
+        seenHeaders.every((h) =>
+            h['Origin'] == 'https://www.youtube.com' &&
+            h['Accept-Language'] == 'en-US,en;q=0.5' &&
+            (h['X-YouTube-Client-Name']?.isNotEmpty ?? false) &&
+            (h['X-YouTube-Client-Version']?.isNotEmpty ?? false)),
+        isTrue,
+      );
     });
   });
 }

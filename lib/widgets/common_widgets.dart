@@ -1,7 +1,9 @@
 import 'package:better_player_plus/better_player.dart';
 import 'package:clipboard/clipboard.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -9,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../constants/app_constants.dart';
 import '../design/app_palette.dart';
 import '../design/app_tokens.dart';
+import '../functions/video_utils.dart';
 import '../mobile/widgets/page_kit.dart';
 import '../screens/common/player/player_sheet_ui.dart';
 import '../services/globle_method.dart';
@@ -169,11 +172,37 @@ class ReportErrorWidget extends StatelessWidget {
 }
 
 class ExternalPlay extends StatelessWidget {
-  const ExternalPlay(
-      {super.key, required this.videoSources, required this.subtitleSources});
+  const ExternalPlay({
+    super.key,
+    required this.videoSources,
+    required this.subtitleSources,
+    this.videoHeaders = const {},
+    this.title,
+  });
+
+  static const MethodChannel _deviceChannel =
+      MethodChannel('dev.beamlak.flixquest/device_presentation');
 
   final Map<String, String> videoSources;
   final List<BetterPlayerSubtitlesSource> subtitleSources;
+  final Map<String, Map<String, String>> videoHeaders;
+  final String? title;
+
+  /// Infers a player-friendly MIME type for stream URLs so Android matches
+  /// external video players (VLC, MX Player, etc.) instead of throwing
+  /// ACTIVITY_NOT_FOUND on typeless HTTPS URLs.
+  @visibleForTesting
+  static String inferExternalMimeType(String url) {
+    final path = (Uri.tryParse(url)?.path ?? url).toLowerCase();
+    if (path.endsWith('.m3u8') || path.contains('/playlist/')) {
+      return 'application/x-mpegURL';
+    }
+    if (path.endsWith('.mpd')) return 'application/dash+xml';
+    if (path.endsWith('.mp4') || path.endsWith('.m4v')) return 'video/mp4';
+    if (path.endsWith('.mkv')) return 'video/x-matroska';
+    if (path.endsWith('.webm')) return 'video/webm';
+    return 'video/*';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -216,21 +245,102 @@ class ExternalPlay extends StatelessWidget {
                 height: 44,
                 child: Icon(PhosphorIcons.arrowSquareOut()),
               ),
-              onTap: () => _openExternally(context, entry.value),
+              onTap: () => _openExternally(
+                context,
+                sourceKey: entry.key,
+                url: entry.value,
+              ),
             ),
         ],
       ),
     );
   }
 
-  Future<void> _openExternally(BuildContext context, String url) async {
-    final uri = Uri.parse(url);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalNonBrowserApplication);
+  Future<void> _openExternally(
+    BuildContext context, {
+    required String sourceKey,
+    required String url,
+  }) async {
+    final suppliedHeaders = videoHeaders[sourceKey];
+    final headers = suppliedHeaders?.isNotEmpty == true
+        ? suppliedHeaders!
+        : VideoUtils.inferVideoHeaders(url) ?? const <String, String>{};
+    final mimeType = inferExternalMimeType(url);
+
+    try {
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        final opened = await _deviceChannel.invokeMethod<bool>(
+          'openExternalStream',
+          <String, Object?>{
+            'url': url,
+            'mimeType': mimeType,
+            if (title?.trim().isNotEmpty == true) 'title': title!.trim(),
+            if (headers.isNotEmpty) 'headers': headers,
+          },
+        );
+        if (opened == true) return;
+      } else {
+        final uri = Uri.parse(url);
+        if (await canLaunchUrl(uri) &&
+            await launchUrl(
+              uri,
+              mode: LaunchMode.externalNonBrowserApplication,
+            )) {
+          return;
+        }
+      }
+      if (!context.mounted) return;
+      _showFailureWithCopyFallback(
+        context,
+        url: url,
+        message: 'No video player found for this stream',
+      );
+    } on PlatformException catch (error) {
+      if (!context.mounted) return;
+      final message = error.code == 'NO_EXTERNAL_PLAYER'
+          ? 'No video player found for this stream'
+          : (error.message?.trim().isNotEmpty == true
+              ? error.message!.trim()
+              : 'Could not open external player');
+      _showFailureWithCopyFallback(context, url: url, message: message);
+    } catch (_) {
+      if (!context.mounted) return;
+      _showFailureWithCopyFallback(
+        context,
+        url: url,
+        message: 'No video player found for this stream',
+      );
+    }
+  }
+
+  void _showFailureWithCopyFallback(
+    BuildContext context, {
+    required String url,
+    required String message,
+  }) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) {
+      GlobalMethods.showScaffoldMessage(message, context);
       return;
     }
-    await FlutterClipboard.copy(url);
-    if (!context.mounted) return;
-    GlobalMethods.showScaffoldMessage(tr('video_link_copied'), context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(message),
+        action: SnackBarAction(
+          label: 'Copy link',
+          onPressed: () {
+            FlutterClipboard.copy(url).then((_) {
+              if (context.mounted) {
+                GlobalMethods.showScaffoldMessage(
+                  tr('video_link_copied'),
+                  context,
+                );
+              }
+            });
+          },
+        ),
+      ),
+    );
   }
 }
