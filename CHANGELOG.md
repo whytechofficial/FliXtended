@@ -1,6 +1,6 @@
 # FliXtended Changelog
 
-## v4.4.4 (2026-12-07)
+## v4.5.0 (2026-12-07)
 
 - TMDB, supercharged: posters and details now load direct from TMDB first — direct api.themoviedb.org, then direct api.tmdb.org with a second key — and only fall back to the jiofix and jiofix2 workers when direct is blocked, so Jio users stop hitting the daily worker outage.
 - Deno is gone: the Deno proxy layer is removed from the chain entirely, cleaner and faster under the hood.
