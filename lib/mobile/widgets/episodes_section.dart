@@ -180,6 +180,7 @@ class _EpisodesSectionState extends State<EpisodesSection> {
                     onPlay: () => widget.onPlay(episode, episodes),
                     onDownload: () => widget.onDownload(episode),
                     onOpen: () => widget.onOpen(episode, episodes),
+                    now: now,
                   ),
               ],
             );

@@ -47,8 +47,14 @@ final _series = MediaItem.fromSeries(TV(
   backdropPath: '/dark.jpg',
 ));
 
-MediaItem _related(int id) =>
-    MediaItem.fromMovie(Movie(id: id, title: 'Related $id'));
+MediaItem _related(int id) => MediaItem.fromMovie(
+      Movie(
+        id: id,
+        title: 'Related $id',
+        releaseDate: '2020-01-01',
+        posterPath: '/poster_$id.jpg',
+      ),
+    );
 
 class _Source implements TitleDetailsSource {
   bool failSeries = false;
@@ -120,6 +126,23 @@ class _Source implements TitleDetailsSource {
   @override
   Future<List<MediaItem>> similar(MediaItem item, int page) async =>
       page == 1 ? <MediaItem>[_related(103)] : <MediaItem>[];
+
+  @override
+  Future<List<MediaItem>> languageGenreRelated(
+    MediaItem item, {
+    required String originalLanguage,
+    required List<int> genreIds,
+    int page = 1,
+  }) async =>
+      const <MediaItem>[];
+
+  @override
+  Future<List<MediaItem>> castRelated(
+    MediaItem item,
+    List<int> castIds, {
+    int page = 1,
+  }) async =>
+      const <MediaItem>[];
 
   @override
   Future<List<EpisodeList>> season(int seriesId, int seasonNumber) async {

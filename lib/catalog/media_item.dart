@@ -207,6 +207,13 @@ class MediaItem {
   List<int> get genreIds =>
       movie?.genreIds ?? series?.genreIds ?? const <int>[];
 
+  /// TMDB original language code (e.g. `ml`, `hi`, `en`), when present.
+  String? get originalLanguage =>
+      movie?.originalLanguage ?? series?.originalLanguage;
+
+  /// TMDB vote count, when the list this came from carried it.
+  int? get voteCount => movie?.voteCount ?? series?.voteCount;
+
   String? get year {
     final value = releaseDate;
     return value != null && value.length >= 4 ? value.substring(0, 4) : null;

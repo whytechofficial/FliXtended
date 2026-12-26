@@ -107,6 +107,7 @@ abstract final class ProviderLoader {
           } catch (error) {
             result = ProviderLoadResult(errorMessage: error.toString());
           }
+          result = seedProviderResultDiagnostic(provider, result);
           onResult?.call(index, provider, result);
           return result;
         }();
@@ -194,6 +195,7 @@ abstract final class ProviderLoader {
           tmdbId: movieId,
           title: title,
           releaseYear: releaseYear,
+          runtimeMinutes: runtimeMinutes,
           client: client,
         );
       case VideoProviderType.directSomnath:
@@ -208,6 +210,7 @@ abstract final class ProviderLoader {
           tmdbId: movieId,
           title: title,
           releaseYear: releaseYear,
+          runtimeMinutes: runtimeMinutes,
           client: client,
         );
       case VideoProviderType.directMxPlayer:
@@ -252,6 +255,7 @@ abstract final class ProviderLoader {
     required String scraperApiUrl,
     bool full = false,
     String? title,
+    String? originalLanguage,
   }) {
     switch (provider.type) {
       case VideoProviderType.directVixSrc:
@@ -266,6 +270,7 @@ abstract final class ProviderLoader {
           seasonNumber: seasonNumber,
           episodeNumber: episodeNumber,
           title: title,
+          originalLanguage: originalLanguage,
         );
       case VideoProviderType.directNetMirror:
         return NetMirror.loadEpisode(
@@ -325,4 +330,26 @@ abstract final class ProviderLoader {
         );
     }
   }
+}
+
+/// Ensures every provider (success or failure) seeds a non-empty safe diagnostic.
+ProviderLoadResult seedProviderResultDiagnostic(
+  VideoProvider provider,
+  ProviderLoadResult result,
+) {
+  final existing = result.diagnostic?.trim() ?? '';
+  if (existing.isNotEmpty) return result;
+  final links = result.videoLinks;
+  final hasLinks = result.success && links != null && links.isNotEmpty;
+  final diag = hasLinks
+      ? 'status=ok links=${links.length} host=${ProviderDiag.hostOnly(links.first.url)} '
+          'fmt=${links.first.isM3U8 == true ? 'hls' : (links.first.isDash == true ? 'dash' : 'mp4')}'
+      : 'status=fail err=${ProviderDiag.classifyError(result.errorMessage ?? 'empty')}';
+  return ProviderLoadResult(
+    videoLinks: result.videoLinks,
+    subtitleLinks: result.subtitleLinks,
+    success: result.success,
+    errorMessage: result.errorMessage,
+    diagnostic: diag,
+  );
 }

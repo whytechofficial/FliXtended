@@ -251,5 +251,66 @@ void main() {
       });
       expect(YouTube.stripLanguageFromSourceKey('Malayalam · 1080p'), '1080p');
     });
+
+    test('language servers (Kanchipuram/Castle/Somnath) emit language-first keys across all maps', () {
+      final links = [
+        RegularVideoLinks(
+          url: 'https://cdn.example/orig-480.mp4',
+          quality: '480p',
+          server: 'Original',
+          headers: const {'Referer': 'https://mzfi.me/'},
+          sizeToken: 'tok-orig',
+        ),
+        RegularVideoLinks(
+          url: 'https://cdn.example/hi-480.mp4',
+          quality: '480p',
+          server: 'Hindi',
+          headers: const {'Referer': 'https://mzfi.me/'},
+          sizeToken: 'tok-hi',
+        ),
+        RegularVideoLinks(
+          url: 'https://cdn.example/ta-720.mp4',
+          quality: '720p',
+          server: 'Tamil',
+          headers: const {'Referer': 'https://mzfi.me/'},
+        ),
+      ];
+
+      final urls = VideoUtils.convertVideoLinksToMap(links);
+      final formats = VideoUtils.convertVideoFormatsToMap(links);
+      final headers = VideoUtils.convertVideoHeadersToMap(links);
+      final tokens = VideoUtils.convertVideoSizeTokensToMap(links);
+
+      expect(urls.keys.toList(), [
+        'Original · 480p',
+        'Hindi · 480p',
+        'Tamil · 720p',
+      ]);
+      expect(formats.keys.toList(), urls.keys.toList());
+      expect(headers.keys.toList(), urls.keys.toList());
+      expect(tokens.keys.toList(), ['Original · 480p', 'Hindi · 480p']);
+
+      final scoped = VideoUtils.scopeSourcesToLanguage(
+        sources: urls,
+        videoFormats: formats,
+        videoHeaders: headers,
+        preferredLanguage: 'Tamil',
+      );
+      expect(scoped.activeLanguage, 'Tamil');
+      expect(scoped.sources, {'720p': 'https://cdn.example/ta-720.mp4'});
+    });
+
+    test('already language-prefixed keys are not double-prefixed', () {
+      final links = [
+        RegularVideoLinks(
+          url: 'https://cdn.example/ml-360.mp4',
+          quality: 'Malayalam · 360p',
+          server: 'Malayalam',
+        ),
+      ];
+      expect(VideoUtils.convertVideoLinksToMap(links).keys.toList(), [
+        'Malayalam · 360p',
+      ]);
+    });
   });
 }

@@ -19,6 +19,7 @@ import '../../provider/settings_provider.dart';
 import '../../services/analytics_service.dart';
 import '../../services/offline_download_service.dart';
 import '../../ui_components/app_ui_components.dart';
+import '../../video_providers/common.dart';
 import '../../widgets/liquid_glass.dart';
 import 'offline_player_screen.dart';
 import '../../widgets/hosted_ads_banner.dart';
@@ -342,7 +343,9 @@ class _DownloadCard extends StatelessWidget {
                             const SizedBox(width: 4),
                             Text(
                               download.networkRateBytesPerSecond > 0
-                                  ? '${_formatBytes(download.networkRateBytesPerSecond.round())}/s'
+                                  ? formatDownloadSpeed(
+                                      download.networkRateBytesPerSecond,
+                                    )
                                   : 'Starting…',
                               style: Theme.of(context)
                                   .textTheme
@@ -1165,6 +1168,40 @@ class _DownloadActionsSheet extends StatelessWidget {
                 subtitle: 'Try downloading this video again',
                 onTap: () => Navigator.pop(context, _DownloadAction.retry),
               ),
+            _DownloadActionTile(
+              icon: PhosphorIcons.copy(),
+              title: 'Copy diagnostic',
+              subtitle: download.error?.trim().isNotEmpty == true
+                  ? download.error!.trim()
+                  : 'Copy download diagnostic to clipboard',
+              onTap: () async {
+                unawaited(ProviderDiag.refreshNetworkLabel());
+                final errText = download.error?.trim() ?? '';
+                final diag = 'state=${download.state.name} '
+                    'progress=${(download.progress * 100).round()}%'
+                    '${errText.isNotEmpty ? ' err=$errText' : ''}';
+                final payload = buildProviderDiagCopy(
+                  providerName: 'Download',
+                  providerCode: 'download:${download.id}',
+                  status: download.state == OfflineDownloadState.failed
+                      ? 'error'
+                      : download.state.name,
+                  stage: 'download',
+                  title: download.title,
+                  diagnostic: diag,
+                );
+                await Clipboard.setData(ClipboardData(text: payload));
+                if (context.mounted) {
+                  Navigator.pop(context);
+                  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                    const SnackBar(
+                      duration: Duration(seconds: 2),
+                      content: Text('Diagnostic copied'),
+                    ),
+                  );
+                }
+              },
+            ),
             if (download.isActive ||
                 download.state == OfflineDownloadState.stopped ||
                 download.state == OfflineDownloadState.failed)

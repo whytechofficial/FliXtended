@@ -1,4 +1,5 @@
 import 'package:flixquest/mobile/widgets/filter_chips.dart';
+import 'package:flixquest/widgets/liquid_glass.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
@@ -42,11 +43,14 @@ void main() {
       ),
       FilterChipSpec(
         label: 'Surprise',
-        icon: PhosphorIcons.shuffle(),
+        icon: PhosphorIcons.diceFive(),
         onTap: onSurprise,
       ),
     ];
     return MaterialApp(
+      theme: ThemeData.dark().copyWith(
+        colorScheme: const ColorScheme.dark(primary: LiquidGlass.gold),
+      ),
       home: Scaffold(
         body: Center(
           child: SizedBox(
@@ -59,7 +63,7 @@ void main() {
   }
 
   for (final width in [360.0, 412.0]) {
-    testWidgets('six pills visible without horizontal scroll at ${width}dp', (tester) async {
+    testWidgets('grouped pill bar + separate Surprise dice fit without scroll at ${width}dp', (tester) async {
       var selected = 'All';
       var surpriseTapped = 0;
 
@@ -79,21 +83,47 @@ void main() {
       expect(find.byType(ListView), findsNothing);
       expect(find.byType(SingleChildScrollView), findsNothing);
 
+      // Exactly ONE grouped LiquidGlass pill container holding the 5 nav/filter chips.
+      final containerFinder = find.byType(LiquidGlass);
+      expect(containerFinder, findsOneWidget);
+      final containerSize = tester.getSize(containerFinder);
+      final surpriseSize = tester.getSize(find.bySemanticsLabel('Surprise'));
+
       // Selected pill shows its label text; unselected pills are icon-only.
       expect(find.text('All'), findsOneWidget);
       expect(find.text('Movies'), findsNothing);
       expect(find.text('Surprise'), findsNothing);
 
-      // Measure row width (no overflow exceptions allowed).
+      // Surprise is separate from the grouped container and uses the dice icon.
+      expect(
+        find.descendant(of: containerFinder, matching: find.bySemanticsLabel('Surprise')),
+        findsNothing,
+      );
+      expect(find.byIcon(PhosphorIcons.diceFive()), findsOneWidget);
+      expect(surpriseSize.width, greaterThanOrEqualTo(48.0));
+      expect(surpriseSize.height, greaterThanOrEqualTo(48.0));
+
+      // Container hugs content (strictly narrower than the full row minus Surprise).
+      final usableWidth = width - 32.0; // 16dp gutters each side
+      expect(containerSize.width, lessThanOrEqualTo(usableWidth - 10.0 - 48.0));
+      // ignore: avoid_print
+      print(
+        '[PillMeasure] viewport=${width}dp All container=${containerSize.width.toStringAsFixed(1)}dp '
+        'surprise=${surpriseSize.width.toStringAsFixed(1)}dp',
+      );
       expect(tester.takeException(), isNull);
-      final rowBox = tester.getSize(find.byType(Row).first);
-      expect(rowBox.width, lessThanOrEqualTo(width));
 
       // Tapping Movies expands Movies and collapses All.
       await tester.tap(find.bySemanticsLabel('Movies'));
       await tester.pumpAndSettle();
       expect(find.text('Movies'), findsOneWidget);
       expect(find.text('All'), findsNothing);
+      final moviesContainerSize = tester.getSize(containerFinder);
+      // ignore: avoid_print
+      print(
+        '[PillMeasure] viewport=${width}dp Movies container=${moviesContainerSize.width.toStringAsFixed(1)}dp',
+      );
+      expect(tester.takeException(), isNull);
 
       // Tapping Surprise fires action and does NOT change selected pill.
       await tester.tap(find.bySemanticsLabel('Surprise'));

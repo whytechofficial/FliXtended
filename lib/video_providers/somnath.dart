@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -23,6 +24,12 @@ class Somnath {
   static const _userAgent =
       'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36';
   static const _genericError = 'Not available on Somnath';
+
+  static final Random _rng = Random.secure();
+
+  /// Optional test hook overriding the jittered backoff delay on 429/reset.
+  @visibleForTesting
+  static Duration Function(int seed)? retryDelayOverride;
 
   static const _priorityLanOrder = <String>[
     'hi',
@@ -178,17 +185,43 @@ class Somnath {
   }
 
   /// Extracts the `orion` source entry from MoonFlix `/api/stream` JSON.
-  /// Returns `null` if only `vega`/`quantum`/other sources exist.
+  ///
+  /// Supports BOTH shapes:
+  /// - (a) Live shape (Dec 23, 2026 probe): top-level `server: "orion"` +
+  ///   `sources: [{url, quality}]` (without per-source name).
+  /// - (b) Per-source name shape: `sources: [{source|server|name|id: "orion", url}]`.
+  /// - Also accepts single-source envelope `{"server":"orion","url":"..."}`.
+  ///
+  /// Returns `null` if `available == false` or if only `vega`/`quantum`/other
+  /// sources exist.
   static Map<String, dynamic>? extractOrionSource(Object? decoded) {
     if (decoded is! Map<String, dynamic>) return null;
+    if (decoded['available'] == false) return null;
+
+    final topLevelServer = (decoded['server'] ?? decoded['source'] ?? '')
+        .toString()
+        .trim()
+        .toLowerCase();
+    final dataMap = decoded['data'] is Map<String, dynamic>
+        ? decoded['data'] as Map<String, dynamic>
+        : null;
+    final dataServer = (dataMap?['server'] ?? dataMap?['source'] ?? '')
+        .toString()
+        .trim()
+        .toLowerCase();
+    final envelopeServer =
+        topLevelServer.isNotEmpty ? topLevelServer : dataServer;
+
     final candidates = <dynamic>[
       decoded['sources'],
-      decoded['data'] is Map ? (decoded['data'] as Map)['sources'] : null,
+      dataMap?['sources'],
       decoded['streams'],
       decoded['results'],
     ];
+
     for (final list in candidates) {
       if (list is List) {
+        // First pass: explicit per-source name match (`orion`).
         for (final entry in list.whereType<Map<String, dynamic>>()) {
           final id = (entry['source'] ??
                   entry['server'] ??
@@ -205,29 +238,102 @@ class Somnath {
             if (url.isNotEmpty) return entry;
           }
         }
+        // Second pass (live shape): top-level `server: "orion"` with unnamed
+        // entries `{url, quality}` inside `sources[]`.
+        if (envelopeServer == 'orion') {
+          for (final entry in list.whereType<Map<String, dynamic>>()) {
+            final entryId = (entry['source'] ??
+                    entry['server'] ??
+                    entry['name'] ??
+                    entry['id'] ??
+                    '')
+                .toString()
+                .trim()
+                .toLowerCase();
+            if (entryId.isNotEmpty && entryId != 'orion') continue;
+            final url = (entry['url'] ?? entry['file'] ?? entry['src'] ?? '')
+                .toString()
+                .trim();
+            if (url.isNotEmpty) {
+              return <String, dynamic>{...entry, 'server': 'orion'};
+            }
+          }
+        }
       } else if (list is Map<String, dynamic>) {
         for (final entry in list.entries) {
           if (entry.key.trim().toLowerCase() == 'orion') {
             if (entry.value is Map<String, dynamic>) {
               return entry.value as Map<String, dynamic>;
             }
-            if (entry.value is String && (entry.value as String).trim().isNotEmpty) {
+            if (entry.value is String &&
+                (entry.value as String).trim().isNotEmpty) {
               return <String, dynamic>{'source': 'orion', 'url': entry.value};
             }
           }
         }
       }
     }
+
     // Single-source envelope shape: {"source":"orion","url":"..."}
-    final direct = (decoded['source'] ?? decoded['server'] ?? '')
-        .toString()
-        .trim()
-        .toLowerCase();
-    if (direct == 'orion') {
-      final url = (decoded['url'] ?? decoded['file'] ?? '').toString().trim();
+    if (envelopeServer == 'orion') {
+      final url = (decoded['url'] ??
+              decoded['file'] ??
+              dataMap?['url'] ??
+              dataMap?['file'] ??
+              '')
+          .toString()
+          .trim();
       if (url.isNotEmpty) return decoded;
     }
     return null;
+  }
+
+  /// Counts total entries inside `sources`/`data.sources`/`streams`/`results`.
+  static int _countSources(Map<String, dynamic> decoded) {
+    final dataMap = decoded['data'] is Map<String, dynamic>
+        ? decoded['data'] as Map<String, dynamic>
+        : null;
+    for (final candidate in <dynamic>[
+      decoded['sources'],
+      dataMap?['sources'],
+      decoded['streams'],
+      decoded['results'],
+    ]) {
+      if (candidate is List) return candidate.length;
+      if (candidate is Map) return candidate.length;
+    }
+    return 0;
+  }
+
+  /// Extracts safe top-level server label for diagnostics (never URLs).
+  static String _topLevelServerLabel(Map<String, dynamic> decoded) {
+    final dataMap = decoded['data'] is Map<String, dynamic>
+        ? decoded['data'] as Map<String, dynamic>
+        : null;
+    final raw = (decoded['server'] ??
+            decoded['source'] ??
+            dataMap?['server'] ??
+            dataMap?['source'] ??
+            '')
+        .toString()
+        .trim()
+        .toLowerCase();
+    if (raw.isEmpty) {
+      final sources = decoded['sources'] ?? dataMap?['sources'];
+      if (sources is List) {
+        final names = sources
+            .whereType<Map<String, dynamic>>()
+            .map((e) => (e['source'] ?? e['server'] ?? e['name'] ?? '')
+                .toString()
+                .trim()
+                .toLowerCase())
+            .where((n) => n.isNotEmpty)
+            .toSet();
+        if (names.isNotEmpty) return names.join(',');
+      }
+      return 'none';
+    }
+    return raw;
   }
 
   /// Parses an HLS master playlist for max variant quality label (e.g. `1080p`)
@@ -365,6 +471,76 @@ class Somnath {
     return Uri.parse('$base/api/stream').replace(queryParameters: params);
   }
 
+  static Future<http.Response?> _getWithRetry(
+    Uri uri, {
+    required String step,
+    required Duration timeout,
+    http.Client? client,
+  }) async {
+    final host = ProviderDiag.hostOnly(uri.toString());
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final sw = Stopwatch()..start();
+      try {
+        final res = await (client != null
+                ? client.get(uri, headers: streamHeaders)
+                : http.get(uri, headers: streamHeaders))
+            .timeout(timeout);
+        sw.stop();
+        if (ProviderDiag.isRetryableStatus(res.statusCode) && attempt == 0) {
+          ProviderDiag.log(
+            provider: 'Somnath',
+            step: step,
+            host: host,
+            status: res.statusCode,
+            errorClass: '429',
+            elapsedMs: sw.elapsedMilliseconds,
+            detail: 'retry=1',
+          );
+          final delay = retryDelayOverride != null
+              ? retryDelayOverride!(0)
+              : Duration(milliseconds: 350 + _rng.nextInt(450));
+          if (delay > Duration.zero) await Future<void>.delayed(delay);
+          continue;
+        }
+        ProviderDiag.log(
+          provider: 'Somnath',
+          step: step,
+          host: host,
+          status: res.statusCode,
+          elapsedMs: sw.elapsedMilliseconds,
+        );
+        return res;
+      } catch (e) {
+        sw.stop();
+        final errClass = ProviderDiag.classifyError(e);
+        if (ProviderDiag.isRetryableError(e) && attempt == 0) {
+          ProviderDiag.log(
+            provider: 'Somnath',
+            step: step,
+            host: host,
+            errorClass: errClass,
+            elapsedMs: sw.elapsedMilliseconds,
+            detail: 'retry=1',
+          );
+          final delay = retryDelayOverride != null
+              ? retryDelayOverride!(1)
+              : Duration(milliseconds: 300 + _rng.nextInt(400));
+          if (delay > Duration.zero) await Future<void>.delayed(delay);
+          continue;
+        }
+        ProviderDiag.log(
+          provider: 'Somnath',
+          step: step,
+          host: host,
+          errorClass: errClass,
+          elapsedMs: sw.elapsedMilliseconds,
+        );
+        return null;
+      }
+    }
+    return null;
+  }
+
   static Future<ProviderLoadResult> _load({
     required int tmdbId,
     required bool isTv,
@@ -377,12 +553,14 @@ class Somnath {
     if (!_enabled) {
       return const ProviderLoadResult(
         errorMessage: 'Somnath is temporarily disabled',
+        diagnostic: 'Somnath: disabled',
       );
     }
 
     var currentBase = apiBase;
     http.Response? res;
-    for (var attempt = 0; attempt < 2; attempt++) {
+    String lastApiDiag = 'api network-error';
+    for (var discoveryAttempt = 0; discoveryAttempt < 2; discoveryAttempt++) {
       final uri = buildStreamUri(
         base: currentBase,
         tmdbId: tmdbId,
@@ -390,22 +568,24 @@ class Somnath {
         seasonNumber: seasonNumber,
         episodeNumber: episodeNumber,
       );
-      try {
-        res = await (client != null
-                ? client.get(uri, headers: streamHeaders)
-                : http.get(uri, headers: streamHeaders))
-            .timeout(_timeout);
-      } catch (e) {
-        debugPrint('[Somnath] api error=${e.runtimeType} attempt=$attempt');
-        res = null;
-      }
-
+      res = await _getWithRetry(
+        uri,
+        step: 'api_get',
+        timeout: _timeout,
+        client: client,
+      );
       if (res != null && res.statusCode == 200) break;
+      final apiHost = ProviderDiag.hostOnly(currentBase);
       if (res != null && res.statusCode == 404) {
-        debugPrint('[Somnath] api 404 tmdb=$tmdbId');
-        return const ProviderLoadResult(errorMessage: _genericError);
+        return ProviderLoadResult(
+          errorMessage: _genericError,
+          diagnostic: 'Somnath: $apiHost HTTP 404',
+        );
       }
-      if (attempt == 0) {
+      lastApiDiag = res == null
+          ? 'api $apiHost network-error'
+          : 'api $apiHost ${ProviderDiag.classifyStatus(res.statusCode)}';
+      if (discoveryAttempt == 0) {
         final discovered = await discoverApiBase(client: client);
         if (discovered != null && discovered != currentBase) {
           currentBase = discovered;
@@ -416,41 +596,126 @@ class Somnath {
     }
 
     if (res == null || res.statusCode != 200) {
-      debugPrint('[Somnath] api failed status=${res?.statusCode ?? 'err'}');
-      return const ProviderLoadResult(errorMessage: _genericError);
+      return ProviderLoadResult(
+        errorMessage: _genericError,
+        diagnostic: 'Somnath: $lastApiDiag',
+      );
     }
 
+    final parseSw = Stopwatch()..start();
     Map<String, dynamic>? decoded;
     try {
       final obj = jsonDecode(utf8.decode(res.bodyBytes));
       if (obj is Map<String, dynamic>) decoded = obj;
     } catch (e) {
-      debugPrint('[Somnath] api parse error: $e');
-      return const ProviderLoadResult(errorMessage: _genericError);
+      parseSw.stop();
+      ProviderDiag.log(
+        provider: 'Somnath',
+        step: 'parse',
+        host: currentBase,
+        status: 200,
+        errorClass: 'parse-reject',
+        elapsedMs: parseSw.elapsedMilliseconds,
+      );
+      return const ProviderLoadResult(
+        errorMessage: _genericError,
+        diagnostic: 'Somnath: HTTP 200 parse-reject',
+      );
     }
+    parseSw.stop();
     if (decoded == null) {
-      return const ProviderLoadResult(errorMessage: _genericError);
+      ProviderDiag.log(
+        provider: 'Somnath',
+        step: 'parse',
+        host: currentBase,
+        status: 200,
+        errorClass: 'parse-reject',
+        elapsedMs: parseSw.elapsedMilliseconds,
+      );
+      return const ProviderLoadResult(
+        errorMessage: _genericError,
+        diagnostic: 'Somnath: HTTP 200 parse-reject',
+      );
     }
+
+    final serverLabel = _topLevelServerLabel(decoded);
+    final sourceCount = _countSources(decoded);
+    final available = decoded['available'];
+    ProviderDiag.log(
+      provider: 'Somnath',
+      step: 'parse',
+      host: currentBase,
+      status: 200,
+      elapsedMs: parseSw.elapsedMilliseconds,
+      detail: 'server=$serverLabel sources=$sourceCount available=${available ?? '-'}',
+    );
 
     if (_isGrossMismatch(
       payload: decoded,
       expectedTitle: title,
       expectedYear: releaseYear,
     )) {
-      return const ProviderLoadResult(errorMessage: _genericError);
+      ProviderDiag.log(
+        provider: 'Somnath',
+        step: 'orion_check',
+        host: currentBase,
+        status: 200,
+        errorClass: 'parse-reject',
+        detail: 'reason=mismatch',
+      );
+      return ProviderLoadResult(
+        errorMessage: _genericError,
+        diagnostic:
+            'Somnath: HTTP 200 server=$serverLabel sources=$sourceCount mismatch',
+      );
     }
 
+    final orionSw = Stopwatch()..start();
     final orion = extractOrionSource(decoded);
+    orionSw.stop();
     if (orion == null) {
-      debugPrint('[Somnath] no orion source for tmdb=$tmdbId (falling through)');
-      return const ProviderLoadResult(errorMessage: _genericError);
+      final errClass = available == false
+          ? 'noSource'
+          : (sourceCount == 0 ? 'empty-streams' : 'parse-reject');
+      ProviderDiag.log(
+        provider: 'Somnath',
+        step: 'orion_check',
+        host: currentBase,
+        status: 200,
+        errorClass: errClass,
+        elapsedMs: orionSw.elapsedMilliseconds,
+        detail: 'server=$serverLabel sources=$sourceCount',
+      );
+      return ProviderLoadResult(
+        errorMessage: _genericError,
+        diagnostic:
+            'Somnath: HTTP 200 server=$serverLabel sources=$sourceCount $errClass',
+      );
     }
+    ProviderDiag.log(
+      provider: 'Somnath',
+      step: 'orion_check',
+      host: currentBase,
+      status: 200,
+      elapsedMs: orionSw.elapsedMilliseconds,
+      detail: 'server=orion sources=$sourceCount',
+    );
 
     final streamUrl =
         (orion['url'] ?? orion['file'] ?? orion['src'] ?? '').toString().trim();
     if (streamUrl.isEmpty) {
-      debugPrint('[Somnath] orion empty url tmdb=$tmdbId');
-      return const ProviderLoadResult(errorMessage: _genericError);
+      ProviderDiag.log(
+        provider: 'Somnath',
+        step: 'stream_headers',
+        host: currentBase,
+        status: 200,
+        errorClass: 'empty-streams',
+      );
+      return ProviderLoadResult(
+        errorMessage: _genericError,
+        diagnostic:
+            'Somnath: HTTP 200 server=$serverLabel sources=$sourceCount empty-streams',
+      );
     }
 
     var qualityLabel = (orion['quality'] ?? '').toString().trim();
@@ -458,22 +723,28 @@ class Somnath {
     var audioDubs = const <({String label, String lanCode, bool isOriginal})>[];
 
     // Fetch master playlist to extract EXT-X-MEDIA audio renditions + variant height.
-    try {
-      final m3u8Res = await (client != null
-              ? client.get(Uri.parse(streamUrl), headers: streamHeaders)
-              : http.get(Uri.parse(streamUrl), headers: streamHeaders))
-          .timeout(const Duration(seconds: 12));
-      if (m3u8Res.statusCode == 403) {
-        debugPrint('[Somnath] stream 403 tmdb=$tmdbId');
-        return const ProviderLoadResult(errorMessage: _genericError);
+    final streamUri = Uri.tryParse(streamUrl);
+    if (streamUri != null) {
+      final m3u8Res = await _getWithRetry(
+        streamUri,
+        step: 'stream_headers',
+        timeout: const Duration(seconds: 12),
+        client: client,
+      );
+      if (m3u8Res != null && m3u8Res.statusCode == 403) {
+        return ProviderLoadResult(
+          errorMessage: _genericError,
+          diagnostic:
+              'Somnath: stream ${ProviderDiag.hostOnly(streamUrl)} HTTP 403',
+        );
       }
-      if (m3u8Res.statusCode == 200 && m3u8Res.body.contains('#EXTM3U')) {
+      if (m3u8Res != null &&
+          m3u8Res.statusCode == 200 &&
+          m3u8Res.body.contains('#EXTM3U')) {
         final parsed = parseHlsMaster(m3u8Res.body);
         qualityLabel = parsed.qualityLabel;
         audioDubs = parsed.audioDubs;
       }
-    } catch (e) {
-      debugPrint('[Somnath] master playlist fetch failed: ${e.runtimeType}');
     }
 
     final links = <RegularVideoLinks>[];

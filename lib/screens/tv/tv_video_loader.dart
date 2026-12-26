@@ -81,6 +81,7 @@ class _TVVideoLoaderState extends State<TVVideoLoader> {
   /// watched it on one before: the race prefers it, but only inside a
   /// short window — a slow sticky provider must not gate a fast answer.
   String? _stickyProviderCodeName;
+  final List<String> _failureDiagnostics = <String>[];
   String _scraperApiUrl = '';
   final Map<String, int?> _streamSizeCacheByToken = {};
   PlaybackAdPreload? _adPreload;
@@ -371,6 +372,7 @@ class _TVVideoLoaderState extends State<TVVideoLoader> {
               videoHeaders: videoHeaders,
               videoSizeTokens: videoSizeTokens,
               initialVideoLinks: tvVideoLinks ?? const [],
+              initialDiagnostic: selection?.result.diagnostic,
               prefetchedProviderResults: selection?.batchResults ?? const {},
               subtitleStyle:
                   Provider.of<SettingsProvider>(context).subtitleTextStyle,
@@ -460,6 +462,7 @@ class _TVVideoLoaderState extends State<TVVideoLoader> {
           episodeNumber: widget.metadata.episodeNumber!,
           scraperApiUrl: _scraperApiUrl,
           title: widget.metadata.seriesName,
+          originalLanguage: widget.metadata.originalLanguage,
         );
       },
       onResult: (index, provider, result) {
@@ -469,6 +472,12 @@ class _TVVideoLoaderState extends State<TVVideoLoader> {
             0;
         final providerSucceeded =
             result.success && result.videoLinks?.isNotEmpty == true;
+        final diagText = result.diagnostic?.trim();
+        if (!providerSucceeded && diagText != null && diagText.isNotEmpty) {
+          if (!_failureDiagnostics.contains(diagText)) {
+            _failureDiagnostics.add(diagText);
+          }
+        }
         settings.analytics.trackProviderAttempt(
           mediaType: 'tv',
           contentId: widget.metadata.tvId,
@@ -514,10 +523,13 @@ class _TVVideoLoaderState extends State<TVVideoLoader> {
     final useTvPlayer = widget.useTvPlayer;
     final onTvPlayerExit = widget.onTvPlayerExit;
     final adStage = widget.adStage;
+    final diag =
+        _failureDiagnostics.isNotEmpty ? _failureDiagnostics.join('\n') : null;
     navigator.pop();
     ReportErrorWidget.show(
       navigator.context,
       error: message,
+      diagnostic: diag,
       onRetry: () => navigator.push(
         MaterialPageRoute<void>(
           builder: (_) => TVVideoLoader(
@@ -579,6 +591,26 @@ class _TVVideoLoaderState extends State<TVVideoLoader> {
       return;
     }
     final url = sources[quality]!;
+    final tvList = tvVideoLinks ?? const <RegularVideoLinks>[];
+    final selectedMuxedAudioLanguage = tvList.isEmpty
+        ? null
+        : (tvList.where((l) {
+              final key = (l.server?.trim().isNotEmpty == true)
+                  ? '${l.server!.trim()} • ${l.quality}'
+                  : l.quality;
+              return key == quality && l.url == url;
+            }).firstOrNull ??
+                tvList.where((l) {
+                  final key = (l.server?.trim().isNotEmpty == true)
+                      ? '${l.server!.trim()} • ${l.quality}'
+                      : l.quality;
+                  return key == quality;
+                }).firstOrNull ??
+                tvList.firstWhere(
+                  (l) => l.quality == quality,
+                  orElse: () => tvList.first,
+                ))
+            .effectiveMuxedAudioSpec;
     final declaredFormat = videoFormats[quality];
     final format = VideoUtils.inferDownloadFormat(
       declaredFormat: declaredFormat,
@@ -628,6 +660,7 @@ class _TVVideoLoaderState extends State<TVVideoLoader> {
               maxVideoHeight: _qualityHeight(quality),
               headers: downloadHeaders,
               audioTrack: audioSelection.track,
+              muxedAudioLanguage: selectedMuxedAudioLanguage,
               contentId: widget.metadata.tvId,
               seasonNumber: season,
               episodeNumber: episode,

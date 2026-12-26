@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -27,6 +28,7 @@ import '../../services/adsterra_playback_ads_service.dart';
 import '../../services/analytics_service.dart';
 import '../../services/firebase_analytics_service.dart';
 import '../../mobile/widgets/filter_chips.dart';
+import '../../video_providers/common.dart';
 import '../../widgets/dlhd_browser_view.dart';
 import '../../widgets/liquid_glass.dart';
 import '../../mobile/widgets/page_kit.dart';
@@ -94,10 +96,37 @@ class _ChannelListState extends State<ChannelList> {
   Set<String> _preferredSports = <String>{};
   // Schedule events start collapsed; keys come from [_eventKey].
   final Set<String> _expandedEvents = <String>{};
+  final Map<String, String> _channelDiagnostics = <String, String>{};
+  final Map<String, String> _channelErrors = <String, String>{};
+
+  Future<void> _copyChannelDiag(Channel channel) async {
+    unawaited(ProviderDiag.refreshNetworkLabel());
+    final err = _channelErrors[channel.id];
+    final diag = _channelDiagnostics[channel.id];
+    final src = LiveTvSource.forChannel(channel.id);
+    final payload = buildLiveTvDiagCopy(
+      channelName: channel.name,
+      channelId: channel.id,
+      sourceName: src.label,
+      status: err != null ? 'error' : (diag != null ? 'ok' : 'idle'),
+      stage: err != null ? 'resolve' : (diag != null ? 'resolved' : 'list'),
+      diagnostic: err ?? diag,
+    );
+    await Clipboard.setData(ClipboardData(text: payload));
+    if (mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          duration: Duration(seconds: 2),
+          content: Text('Diagnostic copied'),
+        ),
+      );
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    unawaited(ProviderDiag.refreshNetworkLabel());
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final provider = context.read<AppDependencyProvider>();
       // A link opens the source its channel belongs to.
@@ -512,6 +541,10 @@ class _ChannelListState extends State<ChannelList> {
     final stopwatch = Stopwatch()..start();
     try {
       final stream = await service.getStream(channel.id);
+      _channelErrors.remove(channel.id);
+      final host = ProviderDiag.hostOnly(stream.url);
+      _channelDiagnostics[channel.id] =
+          'status=ok host=$host fmt=${stream.mediaType} elapsed=${stopwatch.elapsedMilliseconds}ms';
       await database.addRecent(channel.id);
       if (!mounted) return;
       _analytics.trackLiveTVChannelView(
@@ -567,6 +600,10 @@ class _ChannelListState extends State<ChannelList> {
       final recent = await database.getRecentIds();
       if (mounted && source == _source) setState(() => _recentIds = recent);
     } catch (error) {
+      final errDiag =
+          'status=fail err=${ProviderDiag.classifyError(error)} elapsed=${stopwatch.elapsedMilliseconds}ms';
+      _channelErrors[channel.id] = errDiag;
+      _channelDiagnostics[channel.id] = errDiag;
       _analytics.trackLiveTVStreamResolution(
         surface: _analyticsSurface,
         provider: source.analyticsName,
@@ -962,6 +999,7 @@ class _ChannelListState extends State<ChannelList> {
                     onShare: MediaLink.liveChannelUrl(channel.id) == null
                         ? null
                         : () => _shareChannel(channel),
+                    onCopyDiag: () => _copyChannelDiag(channel),
                     onPlay: () => _play(channel),
                   );
                 },
@@ -1299,6 +1337,7 @@ class _ChannelRow extends StatelessWidget {
     required this.resolving,
     required this.onFavorite,
     required this.onShare,
+    this.onCopyDiag,
     required this.onPlay,
     super.key,
   });
@@ -1317,6 +1356,7 @@ class _ChannelRow extends StatelessWidget {
   final bool resolving;
   final VoidCallback onFavorite;
   final VoidCallback? onShare;
+  final VoidCallback? onCopyDiag;
   final VoidCallback onPlay;
 
   @override
@@ -1412,6 +1452,13 @@ class _ChannelRow extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (onCopyDiag != null)
+                  IconButton(
+                    tooltip: 'Copy diagnostic',
+                    onPressed: onCopyDiag,
+                    color: palette.mutedText,
+                    icon: Icon(PhosphorIcons.copy(), size: 18),
+                  ),
                 if (onShare != null)
                   IconButton(
                     tooltip: tr('share_channel'),

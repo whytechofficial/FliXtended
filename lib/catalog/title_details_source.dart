@@ -26,6 +26,24 @@ abstract class TitleDetailsSource {
   Future<BelongsToCollection?> collection(int movieId);
   Future<List<MediaItem>> recommendations(MediaItem item, int page);
   Future<List<MediaItem>> similar(MediaItem item, int page);
+
+  /// Discover pool P3: movies sharing [originalLanguage] and any of [genreIds].
+  /// Returns an empty list for series items.
+  Future<List<MediaItem>> languageGenreRelated(
+    MediaItem item, {
+    required String originalLanguage,
+    required List<int> genreIds,
+    int page = 1,
+  });
+
+  /// Discover pool P4: movies featuring any of the top-billed [castIds].
+  /// Returns an empty list for series items.
+  Future<List<MediaItem>> castRelated(
+    MediaItem item,
+    List<int> castIds, {
+    int page = 1,
+  });
+
   Future<List<EpisodeList>> season(int seriesId, int seasonNumber);
   Future<WatchProviders> watchProviders(MediaItem item);
 }
@@ -129,6 +147,45 @@ class TmdbTitleDetailsSource implements TitleDetailsSource {
             ? Endpoints.getSimilarMovies(item.id, page, _language)
             : Endpoints.getSimilarTV(item.id, page, _language),
       );
+
+  @override
+  Future<List<MediaItem>> languageGenreRelated(
+    MediaItem item, {
+    required String originalLanguage,
+    required List<int> genreIds,
+    int page = 1,
+  }) async {
+    if (!_isMovie(item)) return const <MediaItem>[];
+    if (originalLanguage.trim().isEmpty || genreIds.isEmpty) {
+      return const <MediaItem>[];
+    }
+    final url = Endpoints.discoverRelatedMoviesUrl(
+      _language,
+      page: page,
+      includeAdult: settings.isAdult,
+      originalLanguage: originalLanguage,
+      genreIds: genreIds,
+    );
+    final movies = await fetchMovies(url, _proxied, _proxy);
+    return movies.map(MediaItem.fromMovie).toList(growable: false);
+  }
+
+  @override
+  Future<List<MediaItem>> castRelated(
+    MediaItem item,
+    List<int> castIds, {
+    int page = 1,
+  }) async {
+    if (!_isMovie(item) || castIds.isEmpty) return const <MediaItem>[];
+    final url = Endpoints.discoverRelatedMoviesUrl(
+      _language,
+      page: page,
+      includeAdult: settings.isAdult,
+      castIds: castIds,
+    );
+    final movies = await fetchMovies(url, _proxied, _proxy);
+    return movies.map(MediaItem.fromMovie).toList(growable: false);
+  }
 
   Future<List<MediaItem>> _related(MediaItem item, String url) async {
     final request = '$url&include_adult=${settings.isAdult}';

@@ -17,6 +17,7 @@ import '../../models/provider_video_source.dart';
 import '../../video_providers/names.dart';
 import '../../services/decoder_capabilities.dart';
 import '../../video_providers/youtube.dart';
+import '../../services/aoneroom_playback_proxy.dart';
 import '../../video_providers/provider_loader.dart';
 import '../../video_providers/common.dart';
 import '../../functions/video_utils.dart';
@@ -76,6 +77,119 @@ import 'player/player_watch_page.dart';
 import 'player/player_strings.dart';
 import 'download_selection_sheets.dart';
 
+/// Orders [activeSources] for [targetLanguage] with [currentResolutionKey]'s
+/// quality first (preserving the viewer's chosen resolution), followed by the
+/// remaining qualities in descending resolution order for the setup ladder.
+@visibleForTesting
+Map<String, String> orderLanguageSwitchSources({
+  required Map<String, String> activeSources,
+  required String targetLanguage,
+  String? currentResolutionKey,
+}) {
+  final targetEntries = <MapEntry<String, String>>[
+    for (final entry in activeSources.entries)
+      if (YouTube.languageOfSourceKey(entry.key) == targetLanguage) entry,
+  ];
+  if (targetEntries.isEmpty) return const <String, String>{};
+  final currentQualityLabel = currentResolutionKey != null
+      ? YouTube.stripLanguageFromSourceKey(currentResolutionKey).toLowerCase()
+      : null;
+  final pickIdx = currentQualityLabel == null
+      ? 0
+      : targetEntries.indexWhere(
+          (e) =>
+              YouTube.stripLanguageFromSourceKey(e.key).toLowerCase() ==
+              currentQualityLabel,
+        );
+  final resolvedPickIdx = pickIdx >= 0 ? pickIdx : 0;
+  final ordered = <String, String>{
+    targetEntries[resolvedPickIdx].key: targetEntries[resolvedPickIdx].value,
+  };
+  final rest = <MapEntry<String, String>>[
+    for (var i = 0; i < targetEntries.length; i++)
+      if (i != resolvedPickIdx) targetEntries[i],
+  ]..sort((a, b) {
+      final ah = VideoUtils.videoQualityHeight(a.key) ?? 0;
+      final bh = VideoUtils.videoQualityHeight(b.key) ?? 0;
+      return bh.compareTo(ah);
+    });
+  for (final e in rest) {
+    ordered[e.key] = e.value;
+  }
+  return ordered;
+}
+
+/// Proxies eligible Aoneroom/Hakunaymatata MP4 sources per-entry while leaving
+/// mixed HLS or non-Aoneroom sources direct with their original headers.
+@visibleForTesting
+Future<
+    ({
+      Map<String, String> sources,
+      Map<String, Map<String, String>> headers,
+      bool anyProxied,
+      bool bindFailed,
+    })> proxyAoneroomPlaybackSources({
+  required String? providerCode,
+  required Map<String, String> sources,
+  Map<String, Map<String, String>> headers = const {},
+  AoneroomPlaybackProxy? proxyOverride,
+}) async {
+  final proxy = proxyOverride ?? AoneroomPlaybackProxy.instance;
+  final proxied = <String, String>{};
+  final outHeaders = <String, Map<String, String>>{};
+  var anyProxied = false;
+  var bindFailed = false;
+  for (final entry in sources.entries) {
+    final url = entry.value.trim();
+    final entryHeaders = headers[entry.key];
+    final ua = entryHeaders?['User-Agent'] ??
+        entryHeaders?['user-agent'] ??
+        (headers.values.isNotEmpty
+            ? (headers.values.first['User-Agent'] ??
+                headers.values.first['user-agent'])
+            : null);
+    if (shouldProxyAoneroomSource(providerCode: providerCode, url: url)) {
+      try {
+        proxied[entry.key] = await proxy.registerUrl(url, userAgent: ua);
+        anyProxied = true;
+        // Per-entry header clearing: proxied entries do not send direct Cookie/Referer.
+        continue;
+      } catch (_) {
+        bindFailed = true;
+      }
+    }
+    proxied[entry.key] = entry.value;
+    if (entryHeaders != null) {
+      outHeaders[entry.key] = entryHeaders;
+    }
+  }
+  return (
+    sources: proxied,
+    headers: outHeaders,
+    anyProxied: anyProxied,
+    bindFailed: bindFailed,
+  );
+}
+
+/// Formats safe audio-switch diagnostics (`switch=<lang>:ok|fail ...`).
+@visibleForTesting
+String buildLanguageSwitchDiag({
+  required String language,
+  required bool ok,
+  required bool proxied,
+  String? proxyDiag,
+  String? errorDiag,
+}) {
+  final parts = <String>[
+    'switch=$language:${ok ? 'ok' : 'fail'}',
+    'proxy=${proxied ? 'on' : 'off'}',
+    'url_class=${proxied ? 'proxy' : 'direct'}',
+    if (proxyDiag != null && proxyDiag.trim().isNotEmpty) proxyDiag.trim(),
+    if (errorDiag != null && errorDiag.trim().isNotEmpty) errorDiag.trim(),
+  ];
+  return parts.join(' ');
+}
+
 class PlayerOne extends StatefulWidget {
   const PlayerOne(
       {required this.sources,
@@ -95,6 +209,7 @@ class PlayerOne extends StatefulWidget {
       this.videoHeaders = const {},
       this.videoSizeTokens = const {},
       this.initialVideoLinks = const [],
+      this.initialDiagnostic,
       this.prefetchedProviderResults = const {},
       this.useTvControls = false,
       this.onTvPlayerExit,
@@ -118,6 +233,7 @@ class PlayerOne extends StatefulWidget {
   final Map<String, Map<String, String>> videoHeaders;
   final Map<String, String> videoSizeTokens;
   final List<RegularVideoLinks> initialVideoLinks;
+  final String? initialDiagnostic;
   final Map<String, Future<ProviderLoaderResult>> prefetchedProviderResults;
   final bool useTvControls;
   final VoidCallback? onTvPlayerExit;
@@ -154,6 +270,7 @@ OfflineDownloadRequest buildPlayerDownloadRequest({
   required String? subtitleTrackName,
   required Map<String, String> subtitleTrackHeaders,
   required String? providerName,
+  String? muxedAudioLanguage,
 }) {
   return OfflineDownloadRequest(
     id: isMovie
@@ -177,6 +294,7 @@ OfflineDownloadRequest buildPlayerDownloadRequest({
     maxVideoHeight: maxVideoHeight,
     headers: headers,
     audioTrack: audioTrack,
+    muxedAudioLanguage: muxedAudioLanguage,
     contentId: isMovie ? movie?.movieId : episode?.tvId,
     seasonNumber: isMovie ? null : season,
     episodeNumber: isMovie ? null : episodeNumber,
@@ -307,6 +425,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
   /// The language version (Malayalam, Hindi, ...) the viewer picked in the
   /// Sound menu; null until they pick one.
   String? _activeLanguage;
+  int _languageSwitchGeneration = 0;
   final List<BetterPlayerOverflowMenuItem> _quickActions =
       <BetterPlayerOverflowMenuItem>[];
   late List<BetterPlayerSubtitlesSource> _activeSubtitles;
@@ -317,6 +436,54 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
   final Set<String> _loadingProviders =
       {}; // Track which providers are being loaded
   final Map<String, String> _providerErrors = {};
+  final Map<String, String> _providerDiagnostics = {};
+  final Map<String, ProviderDiagMeta> _providerDiagMeta = {};
+
+  String? _effectiveProviderDiagnostic(String providerCode) {
+    final base = _providerDiagnostics[providerCode];
+    final pidMap = _betterPlayerControllerInitialized
+        ? _betterPlayerController.lastPidMapMode
+        : null;
+    if (providerCode == _currentProviderCode &&
+        pidMap != null &&
+        pidMap.isNotEmpty) {
+      if (base == null || base.isEmpty) return 'pidmap=$pidMap';
+      if (!base.contains('pidmap=')) return '$base pidmap=$pidMap';
+    }
+    return base;
+  }
+
+  String _copyPayloadForProvider(String providerCode) {
+    final meta = _providerDiagMeta[providerCode];
+    final hasError = _providerErrors.containsKey(providerCode);
+    final status = meta?.status ??
+        (hasError
+            ? 'error'
+            : (providerCode == _currentProviderCode ? 'playing' : 'ready'));
+    final stage = meta?.stage ??
+        (providerCode == _currentProviderCode ? 'initial' : 'unknown');
+    final title = widget.mediaType == MediaType.movie
+        ? widget.movieMetadata?.movieName
+        : widget.tvMetadata?.seriesName;
+    final year = widget.mediaType == MediaType.movie
+        ? widget.movieMetadata?.releaseYear
+        : null;
+    final tmdbId = widget.mediaType == MediaType.movie
+        ? widget.movieMetadata?.movieId
+        : widget.tvMetadata?.tvId;
+    return buildProviderDiagCopy(
+      providerName: _providerDisplayName(providerCode),
+      providerCode: providerCode,
+      status: status,
+      stage: stage,
+      elapsedMs: meta?.elapsedMs,
+      title: title,
+      year: year,
+      tmdbId: tmdbId,
+      diagnostic: _effectiveProviderDiagnostic(providerCode),
+      exceptionClass: meta?.exceptionClass,
+    );
+  }
   late final DateTime _analyticsSessionStartedAt;
   late final String _analyticsSessionId;
   late final WellnessPlaybackTracker _wellnessTracker;
@@ -337,6 +504,8 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
   String? _youtubeAdaptiveQualityLabel;
   bool _fallingBackToYoutubeMuxed = false;
   bool _fallingBackYoutubeDecoder = false;
+  bool _attemptedTravancoreFallthrough = false;
+  String? _lastPlaybackDiagnostic;
   final Set<String> _youtubeDecoderFailedKeys = <String>{};
   DecoderCapabilities _decoderCapabilities = DecoderCapabilities.conservative;
   Duration _lastYoutubeMuxedPosition = Duration.zero;
@@ -379,23 +548,85 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
   /// pick with "now" (which would let it beat a newer pick from
   /// another device) nor push it back to the cloud.
   bool _restoringSavedAudio = false;
+  bool _appliedOriginalAudioDefault = false;
+  bool _savedOrManualAudioApplied = false;
   bool _isContentMenuOpen = false;
 
   @override
   void initState() {
+    unawaited(ProviderDiag.refreshNetworkLabel());
     _feedbackConnection.start();
     settings = Provider.of<SettingsProvider>(context, listen: false);
     _streamingDnd =
         StreamingDndSession(settings, television: widget.useTvControls);
     _currentProviderCode = widget.currentProviderCode; // Initialize from widget
+    final initialProviderCode = widget.currentProviderCode;
+    final initialDiag = widget.initialDiagnostic?.trim();
+    if (initialProviderCode != null) {
+      if (initialDiag != null && initialDiag.isNotEmpty) {
+        _providerDiagnostics[initialProviderCode] = initialDiag;
+      }
+      _providerDiagMeta[initialProviderCode] = const ProviderDiagMeta(
+        status: 'ok',
+        stage: 'initial',
+      );
+    }
+    ProviderDiag.log(
+      provider: initialProviderCode ?? '-',
+      step: 'player_init',
+      detail: 'gate=${ProviderDiag.showBetaProviderDiagnostics} '
+          'hasInitialDiag=${initialDiag != null && initialDiag.isNotEmpty}',
+    );
     _providerResults = Map.of(widget.prefetchedProviderResults);
+    for (final entry in _providerResults.entries) {
+      final sw = Stopwatch()..start();
+      unawaited(
+        entry.value.then((res) {
+          sw.stop();
+          final diag = res.diagnostic?.trim();
+          final ok = res.success && (res.videoLinks?.isNotEmpty ?? false);
+          if (!mounted) return;
+          setState(() {
+            if (diag != null && diag.isNotEmpty) {
+              _providerDiagnostics[entry.key] = diag;
+            }
+            _providerDiagMeta[entry.key] = ProviderDiagMeta(
+              status: ok ? 'prefetch_ok' : 'prefetch_fail',
+              stage: 'prefetch',
+              elapsedMs: sw.elapsedMilliseconds,
+            );
+            if (!ok) {
+              _providerErrors[entry.key] ??=
+                  (ProviderDiag.showBetaProviderDiagnostics &&
+                          diag != null &&
+                          diag.isNotEmpty)
+                      ? diag
+                      : (res.errorMessage ?? tr('movie_vid_404'));
+            }
+          });
+        }).catchError((Object e) {
+          sw.stop();
+          final errClass = ProviderDiag.classifyError(e);
+          if (!mounted) return;
+          setState(() {
+            _providerDiagMeta[entry.key] = ProviderDiagMeta(
+              status: 'prefetch_err',
+              stage: 'prefetch',
+              elapsedMs: sw.elapsedMilliseconds,
+              exceptionClass: errClass,
+            );
+            _providerDiagnostics[entry.key] ??=
+                'stage=prefetch exception=$errClass';
+          });
+        }),
+      );
+    }
     _activeSources = Map.of(widget.sources);
     _activeSubtitles = List.of(widget.subs);
     _activeVideoFormats =
         widget.videoFormats == null ? null : Map.of(widget.videoFormats!);
     _activeVideoHeaders = Map.of(widget.videoHeaders);
     _activeVideoSizeTokens = Map.of(widget.videoSizeTokens);
-    final initialProviderCode = widget.currentProviderCode;
     if (initialProviderCode != null && widget.initialVideoLinks.isNotEmpty) {
       _rawVideoLinksByProvider[initialProviderCode] =
           List.of(widget.initialVideoLinks);
@@ -726,6 +957,169 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
     );
   }
 
+  Future<({Map<String, String> sources, Map<String, Map<String, String>> headers})>
+      _proxyAoneroomSourcesIfNeeded({
+    required String? providerCode,
+    required Map<String, String> sources,
+    Map<String, Map<String, String>> headers = const {},
+  }) async {
+    final res = await proxyAoneroomPlaybackSources(
+      providerCode: providerCode,
+      sources: sources,
+      headers: headers,
+    );
+    if (res.bindFailed) {
+      _appendProviderDiagNote(providerCode, 'proxy=off');
+    }
+    return (
+      sources: res.sources,
+      headers: res.headers,
+    );
+  }
+
+  void _appendProviderDiagNote(String? providerCode, String note) {
+    if (providerCode == null || note.trim().isEmpty) return;
+    final prev = _providerDiagnostics[providerCode];
+    if (prev == null || prev.trim().isEmpty) {
+      _providerDiagnostics[providerCode] = note;
+    } else if (!prev.contains(note)) {
+      _providerDiagnostics[providerCode] = '$prev | $note';
+    }
+  }
+
+  String _describePlaybackSetupError(
+    Object error, {
+    required Map<String, String> sources,
+    Map<String, String>? originalSources,
+    Map<String, Map<String, String>>? headers,
+    int? rungMs,
+  }) {
+    final effectiveOrig = originalSources ?? sources;
+    final primaryKey =
+        effectiveOrig.keys.isNotEmpty ? effectiveOrig.keys.first : null;
+    final primaryUrl =
+        effectiveOrig.values.isNotEmpty ? effectiveOrig.values.first : '';
+    final proxyUrl = sources.values.firstWhere(
+      (u) => AoneroomPlaybackProxy.instance.isProxyUrl(u),
+      orElse: () => '',
+    );
+    final proxyDiag = proxyUrl.isNotEmpty
+        ? AoneroomPlaybackProxy.instance.diagForProxyUrl(proxyUrl)
+        : (shouldProxyAoneroomSource(url: primaryUrl) ? 'proxy=off' : null);
+    final formatted = formatPlaybackSetupError(
+      errorText: error.toString(),
+      peCode: error is PlatformException ? error.code : null,
+      peMessage: error is PlatformException ? error.message : null,
+      peDetails: error is PlatformException ? error.details : null,
+      url: primaryUrl,
+      headers:
+          (primaryKey != null && headers != null) ? headers[primaryKey] : null,
+      proxyDiag: proxyDiag,
+    );
+    return rungMs != null ? '$formatted rung_ms=$rungMs' : formatted;
+  }
+
+  Future<void> _setupDataSourceWithLadder({
+    required String? providerCode,
+    required Map<String, String> sources,
+    required Map<String, String>? originalSources,
+    required List<BetterPlayerSubtitlesSource> subtitles,
+    required Map<String, BetterPlayerVideoFormat?>? videoFormats,
+    required Map<String, Map<String, String>> videoHeaders,
+    required Duration? initialPosition,
+    String? preferredSourceKey,
+    Duration? perRungTimeout,
+    bool Function()? isCancelled,
+  }) async {
+    Future<void> runSetup(BetterPlayerDataSource ds) {
+      final fut = _betterPlayerController.setupDataSource(
+        ds,
+        initialPosition: initialPosition,
+      );
+      return perRungTimeout != null ? fut.timeout(perRungTimeout) : fut;
+    }
+
+    final primarySw = Stopwatch()..start();
+    final primaryDs = _buildDataSource(
+      sources: sources,
+      subtitles: subtitles,
+      videoFormats: videoFormats,
+      videoHeaders: videoHeaders,
+      preferredSourceKey: preferredSourceKey,
+    );
+    try {
+      await runSetup(primaryDs);
+      return;
+    } catch (firstError) {
+      primarySw.stop();
+      if (isCancelled?.call() == true) rethrow;
+      final diag = _describePlaybackSetupError(
+        firstError,
+        sources: sources,
+        originalSources: originalSources,
+        headers: videoHeaders,
+        rungMs: primarySw.elapsedMilliseconds,
+      );
+      _appendProviderDiagNote(providerCode, diag);
+      final hit429 = diag.contains('pe_http=429') ||
+          diag.contains('cdn_status=429') ||
+          diag.contains('->429');
+      if (hit429 || sources.length <= 1) {
+        rethrow;
+      }
+      Object lastError = firstError;
+      final entries = sources.entries.toList();
+      for (var i = 1; i < entries.length; i++) {
+        if (isCancelled?.call() == true) break;
+        final key = entries[i].key;
+        final single = <String, String>{key: entries[i].value};
+        final origSingle =
+            originalSources != null && originalSources.containsKey(key)
+                ? <String, String>{key: originalSources[key]!}
+                : single;
+        final singleHeaders = videoHeaders.containsKey(key)
+            ? <String, Map<String, String>>{key: videoHeaders[key]!}
+            : const <String, Map<String, String>>{};
+        final singleFormats =
+            videoFormats != null && videoFormats.containsKey(key)
+                ? <String, BetterPlayerVideoFormat?>{key: videoFormats[key]}
+                : null;
+        final ds = _buildDataSource(
+          sources: single,
+          subtitles: subtitles,
+          videoFormats: singleFormats,
+          videoHeaders: singleHeaders,
+          preferredSourceKey: key,
+        );
+        final rungSw = Stopwatch()..start();
+        try {
+          await runSetup(ds);
+          rungSw.stop();
+          _appendProviderDiagNote(
+              providerCode, 'ladder=$key rung_ms=${rungSw.elapsedMilliseconds}');
+          return;
+        } catch (e) {
+          rungSw.stop();
+          lastError = e;
+          final stepDiag = _describePlaybackSetupError(
+            e,
+            sources: single,
+            originalSources: origSingle,
+            headers: singleHeaders,
+            rungMs: rungSw.elapsedMilliseconds,
+          );
+          _appendProviderDiagNote(providerCode, 'ladder($key)=$stepDiag');
+          if (stepDiag.contains('pe_http=429') ||
+              stepDiag.contains('cdn_status=429') ||
+              stepDiag.contains('->429')) {
+            break;
+          }
+        }
+      }
+      Error.throwWithStackTrace(lastError, StackTrace.current);
+    }
+  }
+
   Future<void> _setupInitialDataSource(
       BetterPlayerDataSource dataSource) async {
     final metadataElapsed = widget.mediaType == MediaType.movie
@@ -749,29 +1143,62 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
       final prerollAd = await adFuture;
       if (!mounted) return;
 
-      if (prerollAd != null) {
-        // The ad replaces the branded intro for this session: one pre-roll
-        // keeps the wait before the content short.
-        _preRollActive = true;
-        _prerollAd.start(prerollAd, _betterPlayerController);
-        await _betterPlayerController.setupDataSourceWithPreRoll(
-          preRollDataSource: PlayerPrerollAd.dataSource(prerollAd.media),
-          betterPlayerDataSource: dataSource,
-          contentStartPosition: initialPosition,
+      final proxiedInitial = await _proxyAoneroomSourcesIfNeeded(
+        providerCode: _currentProviderCode,
+        sources: _activeSources,
+        headers: _activeVideoHeaders,
+      );
+      final effectiveDataSource =
+          identical(proxiedInitial.sources, _activeSources)
+              ? dataSource
+              : _buildDataSource(
+                  sources: proxiedInitial.sources,
+                  subtitles: dataSource.subtitles ?? const [],
+                  videoFormats: _activeVideoFormats,
+                  videoHeaders: proxiedInitial.headers,
+                );
+      try {
+        if (prerollAd != null) {
+          // The ad replaces the branded intro for this session: one pre-roll
+          // keeps the wait before the content short.
+          _preRollActive = true;
+          _prerollAd.start(prerollAd, _betterPlayerController);
+          await _betterPlayerController.setupDataSourceWithPreRoll(
+            preRollDataSource: PlayerPrerollAd.dataSource(prerollAd.media),
+            betterPlayerDataSource: effectiveDataSource,
+            contentStartPosition: initialPosition,
+          );
+        } else if (intro.enabled && intro.url != null) {
+          _preRollActive = true;
+          await _betterPlayerController.setupDataSourceWithPreRoll(
+            preRollDataSource: _buildIntroDataSource(intro.url!),
+            betterPlayerDataSource: effectiveDataSource,
+            contentStartPosition: initialPosition,
+          );
+        } else {
+          _preRollActive = false;
+          await _setupDataSourceWithLadder(
+            providerCode: _currentProviderCode,
+            sources: proxiedInitial.sources,
+            originalSources: _activeSources,
+            subtitles: dataSource.subtitles ?? const [],
+            videoFormats: _activeVideoFormats,
+            videoHeaders: proxiedInitial.headers,
+            initialPosition: initialPosition,
+          );
+        }
+      } catch (e) {
+        final diag = _describePlaybackSetupError(
+          e,
+          sources: proxiedInitial.sources,
+          originalSources: _activeSources,
+          headers: _activeVideoHeaders,
         );
-      } else if (intro.enabled && intro.url != null) {
-        _preRollActive = true;
-        await _betterPlayerController.setupDataSourceWithPreRoll(
-          preRollDataSource: _buildIntroDataSource(intro.url!),
-          betterPlayerDataSource: dataSource,
-          contentStartPosition: initialPosition,
-        );
-      } else {
-        _preRollActive = false;
-        await _betterPlayerController.setupDataSource(
-          dataSource,
-          initialPosition: initialPosition,
-        );
+        _appendProviderDiagNote(_currentProviderCode, diag);
+        if (_currentProviderCode != null) {
+          _providerErrors[_currentProviderCode!] = diag;
+        }
+        rethrow;
       }
       if (!mounted) return;
       // The initial source is established: remember the provider that
@@ -879,6 +1306,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
           break;
         }
         _analyticsInitializationCount++;
+        _syncQuickActions();
         _trackPlaybackEvent(
           _analyticsInitializationCount == 1 ? 'initialized' : 'reinitialized',
           startupMs:
@@ -961,6 +1389,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
       case BetterPlayerEventType.exception:
         final error = event.parameters?['exception']?.toString() ??
             'Unknown player error';
+        String? travancoreDiag;
         if (_currentProviderCode == VideoProvider.directYoutube.codeName) {
           final activeHost = Uri.tryParse(
                 _betterPlayerController.betterPlayerDataSource?.url ?? '',
@@ -969,9 +1398,13 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
           final httpMatch = RegExp(r'\b(4\d{2}|5\d{2})\b').firstMatch(error);
           final statusClass =
               httpMatch != null ? 'HTTP_${httpMatch.group(1)}' : 'non-http';
+          final errType = event.parameters?['exception']?.runtimeType;
+          travancoreDiag =
+              'Travancore: playback host=$activeHost status=$statusClass errType=$errType';
+          _lastPlaybackDiagnostic = travancoreDiag;
           debugPrint(
             '[TravancoreDiag] player exception host=$activeHost '
-            'status=$statusClass errType=${event.parameters?['exception']?.runtimeType}',
+            'status=$statusClass errType=$errType',
           );
         }
         if (_currentProviderCode == VideoProvider.directYoutube.codeName &&
@@ -999,6 +1432,34 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
               unawaited(_fallbackToYoutubeMuxed());
             }
           });
+        } else if (_currentProviderCode == VideoProvider.directYoutube.codeName &&
+            !_attemptedTravancoreFallthrough &&
+            !_isSwitchingProvider) {
+          final nextProvider = _pickTravancoreFallthroughProvider();
+          if (nextProvider != null) {
+            _attemptedTravancoreFallthrough = true;
+            final diagWithFallback =
+                '${travancoreDiag ?? 'Travancore: playback failed'} → auto-switched to ${nextProvider.displayName}';
+            _lastPlaybackDiagnostic = diagWithFallback;
+            _providerErrors[VideoProvider.directYoutube.codeName] =
+                diagWithFallback;
+            debugPrint('[TravancoreDiag] $diagWithFallback');
+            Future<void>.delayed(const Duration(milliseconds: 300), () {
+              if (mounted &&
+                  _currentProviderCode == VideoProvider.directYoutube.codeName &&
+                  !_isSwitchingProvider) {
+                unawaited(
+                  _switchToProvider(
+                    nextProvider.codeName,
+                    refreshMenu: () {
+                      if (mounted) setState(() {});
+                    },
+                    closeMenu: () {},
+                  ),
+                );
+              }
+            });
+          }
         }
         final now = DateTime.now();
         if (error != _lastAnalyticsError ||
@@ -1015,12 +1476,17 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
         break;
       case BetterPlayerEventType.setupDataSource:
         _lastYouTubeSourceReadyAt = DateTime.now();
+        if (_currentProviderCode == VideoProvider.directYoutube.codeName) {
+          _lastPlaybackDiagnostic = null;
+        }
         // A provider switch replaces the sequence while the ad is showing.
         if (!_betterPlayerController.isPreRollActive) {
           _prerollAd.finish('closed');
         }
         _completionDetector.reset();
         _playbackCompletionHandled = false;
+        _appliedOriginalAudioDefault = false;
+        _savedOrManualAudioApplied = false;
         _lastRecentSaveAt = null;
         _lastRecentSavePositionMs = null;
         _introDbRequestId++;
@@ -1039,7 +1505,9 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
             : YouTube.languageOfSourceKey(name) ??
                 (YouTube.languageNames.contains(name) ? name : null);
         final changedUrl = event.parameters?['url']?.toString();
-        if (changedLanguage == null && changedUrl != null) {
+        if (changedLanguage == null &&
+            changedUrl != null &&
+            !_hasMuxedAudioLanguageEntries) {
           for (final entry in _activeSources.entries) {
             if (entry.value == changedUrl) {
               changedLanguage = YouTube.languageOfSourceKey(entry.key);
@@ -1108,18 +1576,40 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
           }
         }
         break;
+      case BetterPlayerEventType.audioTracksChanged:
+        _syncQuickActions();
+        if (!_appliedOriginalAudioDefault && !_savedOrManualAudioApplied) {
+          final preferred =
+              widget.movieMetadata?.originalLanguage?.trim() ?? '';
+          final tracks = _betterPlayerController.betterPlayerAsmsAudioTracks ??
+              const <BetterPlayerAsmsAudioTrack>[];
+          if (preferred.isNotEmpty && tracks.length > 1) {
+            final match = tracks
+                .where(
+                  (t) =>
+                      languageCodesMatch(t.language, preferred) ||
+                      languageCodesMatch(t.label, preferred),
+                )
+                .firstOrNull;
+            if (match != null) {
+              _appliedOriginalAudioDefault = true;
+              if (_betterPlayerController.betterPlayerAsmsAudioTrack?.id !=
+                  match.id) {
+                _restoringSavedAudio = true;
+                try {
+                  _betterPlayerController.setAudioTrack(match);
+                } finally {
+                  _restoringSavedAudio = false;
+                }
+              }
+            }
+          }
+        }
+        break;
       case BetterPlayerEventType.changedAudioTrack:
-        // The player's own controls (the TV audio menu included) switch
-        // tracks by calling setAudioTrack directly, with no app callback:
-        // this event is the only hook that sees a TV pick. Saving here
-        // is what makes a TV pick remembered per title, exactly like the
-        // mobile sheet's explicit save. A restore is skipped outright
-        // (the local store already holds that pick, and re-stamping it
-        // would let it beat a newer pick from another device); a
-        // mobile-sheet pick saves twice with the same value, harmless;
-        // the stream default never calls setAudioTrack, so it can never
-        // overwrite a saved pick.
+        _syncQuickActions();
         if (_restoringSavedAudio) break;
+        _savedOrManualAudioApplied = true;
         final audioTrack = _betterPlayerController.betterPlayerAsmsAudioTrack;
         if (audioTrack != null) {
           unawaited(_saveAudioPreference(audioTrack));
@@ -1807,6 +2297,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
     required List<BetterPlayerSubtitlesSource> subtitles,
     required Map<String, BetterPlayerVideoFormat?>? videoFormats,
     required Map<String, Map<String, String>> videoHeaders,
+    String? preferredSourceKey,
   }) {
     final scoped = VideoUtils.scopeSourcesToLanguage(
       sources: sources,
@@ -1836,17 +2327,20 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
     final playbackFormats = scoped.videoFormats;
     final playbackHeaders = scoped.videoHeaders;
 
-    final selectedRaw = useYoutubeProxy
-        ? (YouTube.preferredDefaultSource(
-              scoped.sources,
-              videoFormats: scoped.videoFormats,
-              capabilities: _decoderCapabilities,
-            ) ??
-            playbackSources.entries.first)
-        : VideoUtils.preferredVideoSource(
-            playbackSources,
-            widget.settings.defaultVideoResolution,
-          )!;
+    final selectedRaw = (preferredSourceKey != null &&
+            playbackSources.containsKey(preferredSourceKey))
+        ? MapEntry(preferredSourceKey, playbackSources[preferredSourceKey]!)
+        : (useYoutubeProxy
+            ? (YouTube.preferredDefaultSource(
+                  scoped.sources,
+                  videoFormats: scoped.videoFormats,
+                  capabilities: _decoderCapabilities,
+                ) ??
+                playbackSources.entries.first)
+            : VideoUtils.preferredVideoSource(
+                playbackSources,
+                widget.settings.defaultVideoResolution,
+              )!);
     final muxedDefault = useYoutubeProxy
         ? YouTube.preferredMuxedSource(
             scoped.sources,
@@ -1919,11 +2413,28 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
       ..._externalSubtitles.appliedSubtitles,
     ];
 
+    if (_activeLanguage == null &&
+        _hasMuxedAudioLanguageEntries &&
+        _languageVersions.isNotEmpty) {
+      _activeLanguage = _languageVersions.first;
+    }
+    final resolutionMuxedAudioLanguages = _hasMuxedAudioLanguageEntries
+        ? <String, String?>{
+            for (final source in playbackSources.entries)
+              source.key: _muxedAudioLanguageFor(
+                YouTube.languageOfSourceKey(source.key) ?? _currentLanguage,
+              ),
+          }
+        : null;
+
     return BetterPlayerDataSource(
       BetterPlayerDataSourceType.network,
       link,
       resolutions: includeResolutions ? playbackSources : null,
       selectedResolution: includeResolutions ? selectedSource.key : null,
+      muxedAudioLanguage: _muxedAudioLanguageFor(_currentLanguage),
+      resolutionMuxedAudioLanguages:
+          includeResolutions ? resolutionMuxedAudioLanguages : null,
       resolutionVideoFormats:
           includeResolutions ? resolutionVideoFormats : null,
       resolutionHeaders: includeResolutions ? resolutionHeaders : null,
@@ -1939,6 +2450,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
       castConfiguration: widget.useTvControls
           ? null
           : BetterPlayerCastConfiguration(
+              enableChromecast: !AoneroomPlaybackProxy.instance.isProxyUrl(link),
               title: widget.mediaType == MediaType.movie
                   ? widget.movieMetadata?.movieName
                   : widget.tvMetadata?.seriesName,
@@ -1953,6 +2465,9 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
               ),
               requestHeaders: resolvedHeaders,
               customData: <String, Object?>{
+                if (AoneroomPlaybackProxy.instance.isProxyUrl(link))
+                  'originalUrl':
+                      AoneroomPlaybackProxy.instance.originalUrlForProxyUrl(link),
                 'mediaType':
                     widget.mediaType == MediaType.movie ? 'movie' : 'tv',
                 'mediaId': widget.mediaType == MediaType.movie
@@ -2080,6 +2595,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
       if (match != null && controller.betterPlayerAsmsAudioTrack != match) {
         // The event this fires is synchronous, so the handler runs
         // while the flag is up and knows this is a restore, not a pick.
+        _savedOrManualAudioApplied = true;
         _restoringSavedAudio = true;
         try {
           controller.setAudioTrack(match);
@@ -2911,47 +3427,101 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
   void _showTvProviderMenu() {
     final providers = widget.availableProviders;
     if (providers == null || providers.isEmpty) return;
-    _openTvMenu(
-      tr('select_provider'),
-      providers.map(
-        (provider) {
-          final selected = provider.codeName == _currentProviderCode;
-          final loading = _loadingProviders.contains(provider.codeName);
-          final error = _providerErrors[provider.codeName];
-          final content = provider.content?.trim();
-          return BetterPlayerTvMenuItem(
-            label: provider.displayName,
-            subtitle: loading
-                ? tr('loading_video_sources')
-                : error ??
-                    [
-                      if (selected) tr('currently_playing'),
-                      if (content?.isNotEmpty == true) content!,
-                      if (!selected && content?.isNotEmpty != true)
-                        tr('video_source'),
-                    ].join('  •  '),
-            icon: error != null
-                ? PhosphorIcons.warningCircle()
-                : selected
-                    ? PhosphorIcons.playCircle(PhosphorIconsStyle.fill)
-                    : PhosphorIcons.hardDrives(),
-            selected: selected,
-            enabled: !loading && !_isSwitchingProvider,
-            onSelected: selected
-                ? _closeTvMenu
-                : () => _switchToProvider(
-                      provider.codeName,
-                      refreshMenu: () {
-                        if (_tvMenu != null) {
-                          _showTvProviderMenu();
-                        }
-                      },
-                      closeMenu: _closeTvMenu,
-                    ),
-          );
-        },
-      ).toList(growable: false),
-    );
+    final items = providers.map(
+      (provider) {
+        final selected = provider.codeName == _currentProviderCode;
+        final loading = _loadingProviders.contains(provider.codeName);
+        final error = _providerErrors[provider.codeName];
+        final rawDiag = _effectiveProviderDiagnostic(provider.codeName);
+        final showCopy = ProviderDiag.showBetaProviderDiagnostics &&
+            (error != null ||
+                (rawDiag != null && rawDiag.isNotEmpty) ||
+                _providerDiagMeta.containsKey(provider.codeName) ||
+                selected);
+        final successDiag =
+            ProviderDiag.showBetaProviderDiagnostics && error == null
+                ? rawDiag
+                : null;
+        final content = provider.content?.trim();
+        return BetterPlayerTvMenuItem(
+          label: provider.displayName,
+          subtitle: loading
+              ? tr('loading_video_sources')
+              : error ??
+                  [
+                    if (selected) tr('currently_playing'),
+                    if (content?.isNotEmpty == true) content!,
+                    if (successDiag != null && successDiag.isNotEmpty)
+                      successDiag,
+                    if (!selected &&
+                        content?.isNotEmpty != true &&
+                        (successDiag == null || successDiag.isEmpty))
+                      tr('video_source'),
+                  ].join('  •  '),
+          icon: error != null
+              ? PhosphorIcons.warningCircle()
+              : selected
+                  ? PhosphorIcons.playCircle(PhosphorIconsStyle.fill)
+                  : PhosphorIcons.hardDrives(),
+          selected: selected,
+          enabled: !loading && !_isSwitchingProvider,
+          secondaryIcon: showCopy ? PhosphorIcons.copy() : null,
+          secondaryTooltip: showCopy ? 'Copy diagnostic' : null,
+          onSecondaryAction: showCopy
+              ? () async {
+                  final payload = _copyPayloadForProvider(provider.codeName);
+                  await Clipboard.setData(ClipboardData(text: payload));
+                  if (mounted) {
+                    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                      const SnackBar(
+                        duration: Duration(seconds: 2),
+                        content: Text('Copied diagnostic'),
+                      ),
+                    );
+                  }
+                }
+              : null,
+          onSelected: selected
+              ? _closeTvMenu
+              : () => _switchToProvider(
+                    provider.codeName,
+                    refreshMenu: () {
+                      if (_tvMenu != null) {
+                        _showTvProviderMenu();
+                      }
+                    },
+                    closeMenu: _closeTvMenu,
+                  ),
+        );
+      },
+    ).toList(growable: true);
+    if (ProviderDiag.showBetaProviderDiagnostics) {
+      items.add(
+        BetterPlayerTvMenuItem(
+          label: 'Copy diagnostics',
+          subtitle: 'Copy provider diagnostics to clipboard',
+          icon: PhosphorIcons.copy(),
+          onSelected: () async {
+            final payloads = providers
+                .map((p) => _copyPayloadForProvider(p.codeName))
+                .join('\n---\n');
+            final text = payloads.isNotEmpty
+                ? payloads
+                : _copyPayloadForProvider(_currentProviderCode ?? '');
+            await Clipboard.setData(ClipboardData(text: text));
+            if (mounted) {
+              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                const SnackBar(
+                  duration: Duration(seconds: 2),
+                  content: Text('Copied diagnostic'),
+                ),
+              );
+            }
+          },
+        ),
+      );
+    }
+    _openTvMenu(tr('select_provider'), items);
   }
 
   EpisodeMetadata? get _nextTvEpisode {
@@ -3193,6 +3763,15 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
                   final selected = provider.codeName == _currentProviderCode;
                   final loading = _loadingProviders.contains(provider.codeName);
                   final error = _providerErrors[provider.codeName];
+                  final rawDiag = _effectiveProviderDiagnostic(provider.codeName);
+                  final successDiag =
+                      ProviderDiag.showBetaProviderDiagnostics && error == null
+                          ? rawDiag
+                          : null;
+                  final showCopy = ProviderDiag.showBetaProviderDiagnostics;
+                  final copyDiag = showCopy
+                      ? _copyPayloadForProvider(provider.codeName)
+                      : null;
                   final content = provider.content?.trim();
                   return PlayerChoiceCard(
                     kicker: selected ? tr('player_now_playing') : null,
@@ -3201,19 +3780,52 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
                     subtitle: loading
                         ? tr('loading_video_sources')
                         : error ??
-                            (content?.isNotEmpty == true
-                                ? content
-                                : tr('video_source')),
+                            (successDiag != null && successDiag.isNotEmpty
+                                ? [
+                                    if (content?.isNotEmpty == true) content!,
+                                    successDiag,
+                                  ].join(' • ')
+                                : (content?.isNotEmpty == true
+                                    ? content
+                                    : tr('video_source'))),
                     trailing: loading
                         ? const SizedBox.square(
                             dimension: 20,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : error == null
+                        : copyDiag == null || copyDiag.isEmpty
                             ? null
-                            : Icon(
-                                PhosphorIcons.warningCircle(),
-                                color: Theme.of(context).colorScheme.error,
+                            : Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    visualDensity: VisualDensity.compact,
+                                    tooltip: 'Copy diagnostic',
+                                    icon: Icon(
+                                      PhosphorIcons.copy(),
+                                      size: 18,
+                                    ),
+                                    onPressed: () async {
+                                      await Clipboard.setData(
+                                        ClipboardData(text: copyDiag),
+                                      );
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.maybeOf(context)
+                                            ?.showSnackBar(
+                                          const SnackBar(
+                                            duration: Duration(seconds: 2),
+                                            content: Text('Diagnostic copied'),
+                                          ),
+                                        );
+                                      }
+                                    },
+                                  ),
+                                  if (error != null)
+                                    Icon(
+                                      PhosphorIcons.warningCircle(),
+                                      color: Theme.of(context).colorScheme.error,
+                                    ),
+                                ],
                               ),
                     onTap: selected || loading || _isSwitchingProvider
                         ? null
@@ -3531,6 +4143,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
     final previousLanguage = _activeLanguage;
     var replacementStarted = false;
     var switched = false;
+    var currentStage = 'load';
     try {
       await _betterPlayerController.pause();
       _activeLanguage = null;
@@ -3553,7 +4166,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
                             movieId: widget.movieMetadata!.movieId!,
                             scraperApiUrl: _resolveScraperApiUrl(),
                             title: widget.movieMetadata?.movieName,
-                            releaseYear: widget.movieMetadata?.releaseYear,
+                            releaseYear: widget.movieMetadata?.effectiveReleaseYear,
                             runtimeMinutes: widget.movieMetadata?.runtime,
                             originalLanguage:
                                 widget.movieMetadata?.originalLanguage,
@@ -3565,6 +4178,8 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
                             episodeNumber: widget.tvMetadata!.episodeNumber!,
                             scraperApiUrl: _resolveScraperApiUrl(),
                             title: widget.tvMetadata?.seriesName,
+                            originalLanguage:
+                                widget.tvMetadata?.originalLanguage,
                           )),
               )
             : (widget.mediaType == MediaType.movie
@@ -3573,7 +4188,7 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
                     movieId: widget.movieMetadata!.movieId!,
                     scraperApiUrl: _resolveScraperApiUrl(),
                     title: widget.movieMetadata?.movieName,
-                    releaseYear: widget.movieMetadata?.releaseYear,
+                    releaseYear: widget.movieMetadata?.effectiveReleaseYear,
                     runtimeMinutes: widget.movieMetadata?.runtime,
                     originalLanguage: widget.movieMetadata?.originalLanguage,
                   )
@@ -3584,12 +4199,25 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
                     episodeNumber: widget.tvMetadata!.episodeNumber!,
                     scraperApiUrl: _resolveScraperApiUrl(),
                     title: widget.tvMetadata?.seriesName,
+                    originalLanguage: widget.tvMetadata?.originalLanguage,
                   ));
         final result = await resultFuture;
+        final resDiag = result.diagnostic?.trim();
+        if (resDiag != null && resDiag.isNotEmpty) {
+          _providerDiagnostics[providerCode] = resDiag;
+        }
         if (!result.success || result.videoLinks?.isEmpty != false) {
           // Failed futures are not cached, allowing a later explicit retry.
           _providerResults.remove(providerCode);
-          throw Exception(result.errorMessage ?? tr('movie_vid_404'));
+          _providerDiagMeta[providerCode] = ProviderDiagMeta(
+            status: 'load_fail',
+            stage: 'load',
+            elapsedMs: analyticsStopwatch.elapsedMilliseconds,
+          );
+          throw _ProviderLoadFailure(
+            message: result.errorMessage ?? tr('movie_vid_404'),
+            diagnostic: resDiag != null && resDiag.isNotEmpty ? resDiag : null,
+          );
         }
 
         final subtitles = <BetterPlayerSubtitlesSource>[
@@ -3622,36 +4250,61 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
           ),
           subtitles: subtitles,
           rawVideoLinks: result.videoLinks!,
+          diagnostic: resDiag != null && resDiag.isNotEmpty ? resDiag : null,
         );
         _loadedProviders[providerCode] = source;
         _rawVideoLinksByProvider[providerCode] = List.of(result.videoLinks!);
+      } else if (source.diagnostic != null &&
+          source.diagnostic!.trim().isNotEmpty) {
+        _providerDiagnostics[providerCode] = source.diagnostic!.trim();
       }
 
       if (!mounted) return false;
-      _activeLanguage = previousLanguage;
+      currentStage = 'setupDataSource';
+      _activeLanguage = reload ? previousLanguage : null;
       final nextSource = source;
+      final proxiedNext = await _proxyAoneroomSourcesIfNeeded(
+        providerCode: providerCode,
+        sources: nextSource.videoSources,
+        headers: nextSource.videoHeaders,
+      );
       replacementStarted = true;
       _preRollActive = false;
-      await _betterPlayerController.setupDataSource(
-        _buildDataSource(
-          sources: nextSource.videoSources,
+      try {
+        await _setupDataSourceWithLadder(
+          providerCode: providerCode,
+          sources: proxiedNext.sources,
+          originalSources: nextSource.videoSources,
           subtitles: nextSource.subtitles,
           videoFormats: nextSource.videoFormats,
-          videoHeaders: nextSource.videoHeaders,
-        ),
-        initialPosition: position,
-      );
+          videoHeaders: proxiedNext.headers,
+          initialPosition: position,
+        );
+      } catch (setupError) {
+        final diag = _describePlaybackSetupError(
+          setupError,
+          sources: proxiedNext.sources,
+          originalSources: nextSource.videoSources,
+          headers: nextSource.videoHeaders,
+        );
+        _appendProviderDiagNote(providerCode, diag);
+        rethrow;
+      }
+      currentStage = 'done';
       _applyPreferredAdaptiveQuality();
       unawaited(_applySavedPlaybackPreferences());
       if (!wasPlaying) await _betterPlayerController.pause();
       unawaited(_loadIntroDbTimings());
 
       if (!mounted) return false;
-      _activeLanguage = previousLanguage;
       setState(() {
         _currentProviderCode = providerCode;
         _activeSources = Map.of(nextSource.videoSources);
-        if (!reload) _activeLanguage = null;
+        _providerDiagMeta[providerCode] = ProviderDiagMeta(
+          status: 'ok',
+          stage: reload ? 'refresh' : 'switch',
+          elapsedMs: analyticsStopwatch.elapsedMilliseconds,
+        );
         _syncQuickActions();
         _activeSubtitles = List.of(nextSource.subtitles);
         _activeVideoFormats = Map.of(nextSource.videoFormats);
@@ -3700,6 +4353,19 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
       );
       switched = true;
     } catch (error) {
+      final errClass = error is _ProviderLoadFailure
+          ? 'ProviderLoadFailure'
+          : ProviderDiag.classifyError(error);
+      final gate = ProviderDiag.showBetaProviderDiagnostics;
+      final existingDiag = _providerDiagnostics[providerCode]?.trim();
+      final hasDiag = existingDiag != null && existingDiag.isNotEmpty;
+      ProviderDiag.log(
+        provider: providerCode,
+        step: 'switch_catch',
+        errorClass: errClass,
+        elapsedMs: analyticsStopwatch.elapsedMilliseconds,
+        detail: 'stage=$currentStage hasDiag=$hasDiag gate=$gate',
+      );
       settings.analytics.trackProviderAttempt(
         mediaType: _analyticsMediaType,
         contentId: _analyticsContentId,
@@ -3743,12 +4409,39 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
               'Unable to resume playback after provider failure: $playError');
         }
       }
-      // Provider errors are intentionally kept in debug logs only. Scraper and
-      // platform exceptions can contain URLs, native class names, and complete
-      // stack traces that should never be rendered in either player UI.
-      setState(
-        () => _providerErrors[providerCode] = tr('switch_provider_error'),
+      if (error is _ProviderLoadFailure &&
+          error.diagnostic != null &&
+          error.diagnostic!.isNotEmpty) {
+        _providerDiagnostics[providerCode] = error.diagnostic!;
+      } else if (hasDiag) {
+        _providerDiagnostics[providerCode] =
+            '$existingDiag | stage=$currentStage exception=$errClass';
+      } else {
+        _providerDiagnostics[providerCode] =
+            'stage=$currentStage exception=$errClass hasDiag=false gate=$gate';
+      }
+      _providerDiagMeta[providerCode] = ProviderDiagMeta(
+        status: currentStage == 'setupDataSource' ? 'setup_fail' : 'catch',
+        stage: currentStage,
+        elapsedMs: analyticsStopwatch.elapsedMilliseconds,
+        exceptionClass: errClass,
       );
+      final storedDiag = _providerDiagnostics[providerCode];
+      final betaDiag = gate ? storedDiag : null;
+      setState(
+        () => _providerErrors[providerCode] =
+            betaDiag ?? tr('switch_provider_error'),
+      );
+      if (!reload && mounted && betaDiag != null && betaDiag.isNotEmpty) {
+        unawaited(
+          ReportErrorWidget.show(
+            context,
+            title: '$providerCode unavailable',
+            error: tr('switch_provider_error'),
+            diagnostic: _copyPayloadForProvider(providerCode),
+          ),
+        );
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -4613,6 +5306,27 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
                 subtitleTrackName: subtitleTrack?.name,
                 subtitleTrackHeaders: subtitleTrack?.headers ?? const {},
                 providerName: providerName,
+                muxedAudioLanguage: () {
+                  final raw = _rawVideoLinksByProvider[_currentProviderCode];
+                  if (raw != null && raw.isNotEmpty) {
+                    final exact = raw.where((l) {
+                      final key = (l.server?.trim().isNotEmpty == true)
+                          ? '${l.server!.trim()} • ${l.quality}'
+                          : l.quality;
+                      return key == resolution && l.url == url;
+                    }).firstOrNull ??
+                        raw.where((l) {
+                          final key = (l.server?.trim().isNotEmpty == true)
+                              ? '${l.server!.trim()} • ${l.quality}'
+                              : l.quality;
+                          return key == resolution;
+                        }).firstOrNull;
+                    if (exact != null) return exact.effectiveMuxedAudioSpec;
+                  }
+                  return _muxedAudioLanguageFor(
+                    YouTube.languageOfSourceKey(resolution) ?? _currentLanguage,
+                  );
+                }(),
               ),
             );
         return true;
@@ -4643,9 +5357,14 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
         quality: resolution,
       );
       if (!mounted) return;
+      final muxedLang = _muxedAudioLanguageFor(_currentLanguage);
+      final langNote = muxedLang != null && _currentLanguage != null
+          ? ' ($_currentLanguage audio)'
+          : '';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('$resolution download added from $providerName'),
+          content:
+              Text('$resolution$langNote download added from $providerName'),
         ),
       );
     } catch (error) {
@@ -4794,27 +5513,301 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
   void _selectLanguage(String language) {
     if (!_languageVersions.contains(language)) return;
     if (language == _currentLanguage) return;
+    final previousLanguage = _currentLanguage;
+    final previousMuxedLang = _muxedAudioLanguageFor(previousLanguage);
+    final nextMuxedLang = _muxedAudioLanguageFor(language);
+    final currentKey =
+        _betterPlayerController.betterPlayerDataSource?.selectedResolution;
+    final currentQualityLabel = currentKey != null
+        ? YouTube.stripLanguageFromSourceKey(currentKey).toLowerCase()
+        : null;
+    final orderedTargetSources = orderLanguageSwitchSources(
+      activeSources: _activeSources,
+      targetLanguage: language,
+      currentResolutionKey: currentKey,
+    );
+    if (orderedTargetSources.isEmpty) return;
+
+    final pick = orderedTargetSources.entries.first;
+    final currentUrl = _betterPlayerController.betterPlayerDataSource?.url;
+    if (pick.value == currentUrl && nextMuxedLang == previousMuxedLang) {
+      return;
+    }
+
+    final generation = ++_languageSwitchGeneration;
     final position =
         _betterPlayerController.videoPlayerController?.value.position ??
             Duration.zero;
     final wasPlaying =
         _betterPlayerController.videoPlayerController?.value.isPlaying ?? true;
+    final previousDataSource = _betterPlayerController.betterPlayerDataSource;
     _activeLanguage = language;
-    final nextDataSource = _buildDataSource(
-      sources: _activeSources,
-      subtitles: _activeSubtitles,
-      videoFormats: _activeVideoFormats,
-      videoHeaders: _activeVideoHeaders,
-    );
-    unawaited(
-      _betterPlayerController
-          .setupDataSource(nextDataSource, initialPosition: position)
-          .then((_) async {
-        if (!mounted) return;
-        _applyPreferredAdaptiveQuality();
+
+    if (_hasMuxedAudioLanguageEntries &&
+        _betterPlayerController.videoPlayerController != null) {
+      final previousUrl = currentUrl;
+      _betterPlayerController.lastPidMapMode = null;
+      debugPrint(
+        'Hampi: switch start from=$previousLanguage ($previousMuxedLang) '
+        'to=$language ($nextMuxedLang) key=${pick.key}',
+      );
+      unawaited(() async {
+        final proxiedPick = await _proxyAoneroomSourcesIfNeeded(
+          providerCode: _currentProviderCode,
+          sources: <String, String>{pick.key: pick.value},
+          headers: _activeVideoHeaders,
+        );
+        if (!mounted || generation != _languageSwitchGeneration) return;
+        final resolvedPickUrl = proxiedPick.sources[pick.key] ?? pick.value;
+        final isProxied = AoneroomPlaybackProxy.instance.isProxyUrl(resolvedPickUrl);
+        try {
+          await _betterPlayerController
+              .setResolution(
+                resolvedPickUrl,
+                name: pick.key,
+                muxedAudioLanguage: nextMuxedLang,
+                clearMuxedAudioLanguage: nextMuxedLang == null,
+              )
+              .timeout(const Duration(seconds: 15));
+          if (!mounted || generation != _languageSwitchGeneration) return;
+          debugPrint('Hampi: switch ready lang=$language muxed=$nextMuxedLang');
+          if (currentQualityLabel == null) _applyPreferredAdaptiveQuality();
+          if (!wasPlaying) await _betterPlayerController.pause();
+          final pidMap = _betterPlayerController.lastPidMapMode ?? 'pending';
+          _appendProviderDiagNote(
+            _currentProviderCode,
+            buildLanguageSwitchDiag(
+              language: language,
+              ok: true,
+              proxied: isProxied,
+              proxyDiag: isProxied
+                  ? AoneroomPlaybackProxy.instance.diagForProxyUrl(resolvedPickUrl)
+                  : null,
+              errorDiag: 'filter=${nextMuxedLang ?? 'none'} pid=$pidMap',
+            ),
+          );
+          if (mounted) {
+            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+              SnackBar(
+                duration: const Duration(seconds: 3),
+                content: Text(
+                  'Audio switched to $language (filter=${nextMuxedLang ?? 'none'} $pidMap)',
+                ),
+              ),
+            );
+          }
+        } catch (e) {
+          if (!mounted || generation != _languageSwitchGeneration) return;
+          final reason = e is TimeoutException ? 'timeout(15s)' : 'error($e)';
+          final pidMap = _betterPlayerController.lastPidMapMode ?? 'none';
+          debugPrint(
+            'Hampi: switch reverted from=$language to=$previousLanguage reason=$reason $pidMap',
+          );
+          _activeLanguage = previousLanguage;
+          _appendProviderDiagNote(
+            _currentProviderCode,
+            buildLanguageSwitchDiag(
+              language: language,
+              ok: false,
+              proxied: isProxied,
+              proxyDiag: isProxied
+                  ? AoneroomPlaybackProxy.instance.diagForProxyUrl(resolvedPickUrl)
+                  : null,
+              errorDiag: _describePlaybackSetupError(
+                e,
+                sources: proxiedPick.sources,
+                originalSources: <String, String>{pick.key: pick.value},
+                headers: _activeVideoHeaders,
+              ),
+            ),
+          );
+          if (previousUrl != null) {
+            try {
+              await _betterPlayerController.setResolution(
+                previousUrl,
+                name: currentKey,
+                muxedAudioLanguage: previousMuxedLang,
+                clearMuxedAudioLanguage: previousMuxedLang == null,
+              );
+              await _betterPlayerController.seekTo(position);
+              if (!wasPlaying) await _betterPlayerController.pause();
+            } catch (_) {}
+          }
+          if (mounted) {
+            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+              SnackBar(
+                duration: const Duration(seconds: 5),
+                content: Text(
+                  'Audio switch to $language failed [$reason] '
+                  '(lang=${nextMuxedLang ?? 'none'} $pidMap -> reverted to ${previousLanguage ?? 'previous'}/${previousMuxedLang ?? 'none'})',
+                ),
+              ),
+            );
+          }
+        }
+      }());
+      return;
+    }
+
+    unawaited(() async {
+      final proxied = await _proxyAoneroomSourcesIfNeeded(
+        providerCode: _currentProviderCode,
+        sources: orderedTargetSources,
+        headers: _activeVideoHeaders,
+      );
+      if (!mounted || generation != _languageSwitchGeneration) return;
+      final anyProxied = proxied.sources.values
+          .any(AoneroomPlaybackProxy.instance.isProxyUrl);
+      String? activeProxyDiag() {
+        final pUrl = proxied.sources.values.firstWhere(
+          AoneroomPlaybackProxy.instance.isProxyUrl,
+          orElse: () => '',
+        );
+        return pUrl.isNotEmpty
+            ? AoneroomPlaybackProxy.instance.diagForProxyUrl(pUrl)
+            : null;
+      }
+
+      try {
+        await _setupDataSourceWithLadder(
+          providerCode: _currentProviderCode,
+          sources: proxied.sources,
+          originalSources: orderedTargetSources,
+          subtitles: _activeSubtitles,
+          videoFormats: _activeVideoFormats,
+          videoHeaders: proxied.headers,
+          initialPosition: position,
+          preferredSourceKey: pick.key,
+          perRungTimeout: const Duration(seconds: 15),
+          isCancelled: () => !mounted || generation != _languageSwitchGeneration,
+        );
+        if (!mounted || generation != _languageSwitchGeneration) return;
+        if (currentQualityLabel == null) _applyPreferredAdaptiveQuality();
         if (!wasPlaying) await _betterPlayerController.pause();
-      }),
-    );
+        _appendProviderDiagNote(
+          _currentProviderCode,
+          buildLanguageSwitchDiag(
+            language: language,
+            ok: true,
+            proxied: anyProxied,
+            proxyDiag: activeProxyDiag(),
+          ),
+        );
+        if (mounted) {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            SnackBar(
+              duration: const Duration(seconds: 2),
+              content: Text('Audio switched to $language'),
+            ),
+          );
+        }
+      } catch (e) {
+        debugPrint('Player: language switch failed ($language): $e');
+        if (!mounted || generation != _languageSwitchGeneration) return;
+        _activeLanguage = previousLanguage;
+        final errDiag = _describePlaybackSetupError(
+          e,
+          sources: proxied.sources,
+          originalSources: orderedTargetSources,
+          headers: _activeVideoHeaders,
+        );
+        _appendProviderDiagNote(
+          _currentProviderCode,
+          buildLanguageSwitchDiag(
+            language: language,
+            ok: false,
+            proxied: anyProxied,
+            proxyDiag: activeProxyDiag(),
+            errorDiag: errDiag,
+          ),
+        );
+        if (previousDataSource != null) {
+          try {
+            await _betterPlayerController.setupDataSource(
+              previousDataSource,
+              initialPosition: position,
+            );
+            if (!wasPlaying) await _betterPlayerController.pause();
+          } catch (_) {}
+        }
+        if (mounted) {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            SnackBar(
+              duration: const Duration(seconds: 4),
+              content: Text(
+                'Audio switch to $language failed — restored ${previousLanguage ?? 'previous'}',
+              ),
+            ),
+          );
+        }
+      }
+    }());
+  }
+
+  bool get _hasMuxedAudioLanguageEntries {
+    final raw = _rawVideoLinksByProvider[_currentProviderCode];
+    if (raw == null || raw.isEmpty) return false;
+    return raw.any((l) => (l.muxedAudioLanguage?.trim().isNotEmpty ?? false));
+  }
+
+  String? _muxedAudioLanguageFor(String? language) {
+    final raw = _rawVideoLinksByProvider[_currentProviderCode];
+    if (raw == null || raw.isEmpty) return null;
+    final target = language?.trim().toLowerCase();
+    if (target == null || target.isEmpty) return null;
+    for (final link in raw) {
+      final spec = link.effectiveMuxedAudioSpec;
+      if (spec == null || spec.isEmpty) continue;
+      if ((link.server?.trim().toLowerCase() ?? '') == target) return spec;
+    }
+    if (raw.any((l) => (l.muxedAudioLanguage?.trim().isNotEmpty ?? false))) {
+      debugPrint('Hampi: muxedAudioLanguage mismatch for "$language" -> null');
+    }
+    return null;
+  }
+
+  /// True when every language-prefixed source points to the exact same URL
+  /// (e.g. Somnath's shared HLS master with embedded `#EXT-X-MEDIA` audio).
+  /// In that case, switching language versions must use `setAudioTrack` on the
+  /// embedded ASMS tracks rather than reloading the same URL.
+  ///
+  /// Shared-mux PID-filtered sources (Castle/Hampi, Beta 166 Fix 2) carry
+  /// distinct `muxedAudioLanguage` filters on the same URL, so they MUST
+  /// return false here and reload via `_selectLanguage`.
+  bool get _languageVersionsShareSingleUrl {
+    if (_hasMuxedAudioLanguageEntries) return false;
+    if (_languageVersions.length <= 1) return false;
+    final urls = <String>{};
+    for (final entry in _activeSources.entries) {
+      if (YouTube.languageOfSourceKey(entry.key) != null) {
+        urls.add(entry.value);
+      }
+    }
+    return urls.length == 1;
+  }
+
+  /// Picks the next Indian provider to auto fall-through to after a fatal
+  /// Travancore playback error: Nalanda → Somnath → next available non-error provider.
+  VideoProvider? _pickTravancoreFallthroughProvider() {
+    final providers = widget.availableProviders;
+    if (providers == null || providers.isEmpty) return null;
+    for (final code in <String>[
+      VideoProvider.directNetMirror.codeName,
+      VideoProvider.directSomnath.codeName,
+    ]) {
+      for (final p in providers) {
+        if (p.codeName == code && !_providerErrors.containsKey(p.codeName)) {
+          return p;
+        }
+      }
+    }
+    for (final p in providers) {
+      if (p.codeName != VideoProvider.directYoutube.codeName &&
+          !_providerErrors.containsKey(p.codeName)) {
+        return p;
+      }
+    }
+    return null;
   }
 
   void _syncQuickActions() {
@@ -4832,8 +5825,10 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
         // Multi-language sources (such as Travancore) expose each language as
         // a separate stream with <= 1 embedded audio track, so BetterPlayer's
         // built-in audio button (which requires > 1 ASMS track) stays hidden.
-        // Surface the Audio switcher here whenever >= 2 language versions exist.
-        if (_languageVersions.length > 1)
+        // Surface the Audio switcher here whenever >= 2 distinct-URL language
+        // versions exist. Shared-URL HLS masters (Somnath) use embedded ASMS
+        // tracks directly so Audio switches audibly with zero duplication.
+        if (_languageVersions.length > 1 && !_languageVersionsShareSingleUrl)
           BetterPlayerOverflowMenuItem(
             PhosphorIcons.waveform(),
             tr('player_audio'),
@@ -4843,6 +5838,32 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
   }
 
   void _showTvLanguageMenu() {
+    final tracks = _betterPlayerController.betterPlayerAsmsAudioTracks ??
+        const <BetterPlayerAsmsAudioTrack>[];
+    if (_languageVersionsShareSingleUrl && tracks.length > 1) {
+      final selected = _betterPlayerController.betterPlayerAsmsAudioTrack;
+      _openTvMenu(
+        tr('player_audio'),
+        tracks.indexed.map((entry) {
+          final (index, track) = entry;
+          final rawLabel = track.label?.trim().isNotEmpty == true
+              ? track.label
+              : track.language;
+          final label = languageDisplayName(rawLabel);
+          return BetterPlayerTvMenuItem(
+            label: label.isEmpty ? '${tr('player_audio')} ${index + 1}' : label,
+            icon: PhosphorIcons.waveform(),
+            selected: audioTrackIsTicked(tracks, selected, index),
+            onSelected: () {
+              _betterPlayerController.setAudioTrack(track);
+              unawaited(_saveAudioPreference(track));
+              _closeTvMenu();
+            },
+          );
+        }).toList(growable: false),
+      );
+      return;
+    }
     final languages = _languageVersions;
     if (languages.isEmpty) return;
     final selected = _currentLanguage;
@@ -4865,11 +5886,14 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
   }
 
   void _showAudioSwitcher() {
+    final tracks = _betterPlayerController.betterPlayerAsmsAudioTracks ??
+        const <BetterPlayerAsmsAudioTrack>[];
+    final useAsmsOnly = _languageVersionsShareSingleUrl && tracks.length > 1;
     showPlayerSheet<void>(
       context: context,
       builder: (sheetContext) => _AudioSwitcherSheet(
         controller: _betterPlayerController,
-        languages: _languageVersions,
+        languages: useAsmsOnly ? const <String>[] : _languageVersions,
         selectedLanguage: _currentLanguage,
         onLanguageSelected: (language) {
           _selectLanguage(language);
@@ -4897,11 +5921,17 @@ class _PlayerOneState extends State<PlayerOne> with WidgetsBindingObserver {
 
   Widget _buildCustomPlayerErrorWidget(BuildContext context) {
     final hasProviders = widget.availableProviders?.isNotEmpty == true;
+    final code = _currentProviderCode;
+    final diag = ProviderDiag.showBetaProviderDiagnostics
+        ? (_lastPlaybackDiagnostic ??
+            (code != null ? _copyPayloadForProvider(code) : null))
+        : null;
     return PlayerErrorView(
       title: tr('player_playback_failed'),
       message: tr(hasProviders
           ? 'player_playback_failed_hint'
           : 'player_playback_retry_hint'),
+      diagnostic: diag,
       icon: PhosphorIcons.warningCircle(),
       onClose: _exitPlayer,
       closeLabel: tr('close'),
@@ -5471,6 +6501,125 @@ bool audioTrackIsTicked(
   return !tracks.any((candidate) => candidate.isDefault) && index == 0;
 }
 
+/// One row in [_AudioSwitcherSheet] — either a separate language-version source
+/// or an embedded ASMS audio track.
+@visibleForTesting
+class AudioSwitcherEntry {
+  const AudioSwitcherEntry({
+    required this.title,
+    required this.selected,
+    this.subtitle,
+    this.versionLanguage,
+    this.track,
+  });
+
+  final String title;
+  final String? subtitle;
+  final bool selected;
+  final String? versionLanguage;
+  final BetterPlayerAsmsAudioTrack? track;
+}
+
+/// Pure Fix 3 merger for [_AudioSwitcherSheet].
+/// - Lists language-version rows first.
+/// - Normalizes each embedded track's language (label else language code →
+///   display name, case-insensitive).
+/// - Suppresses embedded rows matching any version row (version wins).
+/// - Suppresses unknown/empty/`und` embedded rows when versions exist.
+/// - When `Original` is in versions, also suppresses embedded rows labelled
+///   `Original`/`und` or marked `isDefault`.
+/// - Guarantees mutually exclusive ticking: when a version is selected, NO
+///   embedded row is ticked (and vice versa).
+@visibleForTesting
+List<AudioSwitcherEntry> mergeAudioSwitcherEntries({
+  required List<String> languages,
+  required String? selectedLanguage,
+  required List<BetterPlayerAsmsAudioTrack> tracks,
+  required BetterPlayerAsmsAudioTrack? selectedTrack,
+  String fallbackAudioLabel = 'Audio',
+}) {
+  final out = <AudioSwitcherEntry>[];
+  final hasVersions = languages.isNotEmpty;
+  final versionSet = languages.map((l) => l.trim().toLowerCase()).toSet();
+  final hasOriginal = versionSet.contains('original');
+  final versionSelected = hasVersions &&
+      selectedLanguage != null &&
+      languages.contains(selectedLanguage);
+
+  for (final language in languages) {
+    out.add(
+      AudioSwitcherEntry(
+        title: language,
+        selected: versionSelected && language == selectedLanguage,
+        versionLanguage: language,
+      ),
+    );
+  }
+
+  final includeEmbedded = !hasVersions || tracks.length > 1;
+  if (!includeEmbedded) return out;
+
+  final seenEmbedded = <String>{};
+  var embeddedTicked = false;
+  for (final (index, track) in tracks.indexed) {
+    final rawPrimary =
+        track.label?.trim().isNotEmpty == true ? track.label : track.language;
+    final primaryDisplay = languageDisplayName(rawPrimary).trim();
+    final langDisplay = languageDisplayName(track.language).trim();
+    final primaryNorm = primaryDisplay.toLowerCase();
+    final langNorm = langDisplay.toLowerCase();
+    final rawLabelNorm = (track.label ?? '').trim().toLowerCase();
+    final rawLangNorm = (track.language ?? '').trim().toLowerCase();
+
+    if (hasVersions) {
+      final isUnknownOrUnd = primaryNorm.isEmpty ||
+          primaryNorm == 'unknown' ||
+          primaryNorm == 'und' ||
+          primaryNorm == 'undefined' ||
+          rawLangNorm == 'und';
+      if (isUnknownOrUnd) continue;
+      if (versionSet.contains(primaryNorm) ||
+          (langNorm.isNotEmpty && versionSet.contains(langNorm))) {
+        continue;
+      }
+      if (hasOriginal &&
+          (primaryNorm == 'original' ||
+              rawLabelNorm == 'original' ||
+              track.isDefault)) {
+        continue;
+      }
+      if (!seenEmbedded.add(primaryNorm)) continue;
+    }
+
+    final title = primaryDisplay.isEmpty
+        ? '$fallbackAudioLabel ${index + 1}'
+        : primaryDisplay;
+    final subtitle = (track.label?.trim().isNotEmpty == true &&
+            langDisplay.isNotEmpty &&
+            langNorm != primaryNorm)
+        ? langDisplay
+        : null;
+
+    bool ticked = false;
+    if (!versionSelected && !embeddedTicked) {
+      if (audioTrackIsTicked(tracks, selectedTrack, index)) {
+        ticked = true;
+        embeddedTicked = true;
+      }
+    }
+
+    out.add(
+      AudioSwitcherEntry(
+        title: title,
+        subtitle: subtitle,
+        selected: ticked,
+        track: track,
+      ),
+    );
+  }
+  return out;
+}
+
 /// Audio only: the soundtrack list, split out of the combined panel so the
 /// viewer reaches it from its own button instead of through subtitles.
 /// Rows and language names are the same as the old combined panel's audio
@@ -5495,26 +6644,18 @@ class _AudioSwitcherSheet extends StatelessWidget {
   final VoidCallback onClose;
   final ValueChanged<BetterPlayerAsmsAudioTrack> onAudioSelected;
 
-  /// The audio track's own label when it has one, its language in full
-  /// otherwise ("en" and "eng" both become "English").
-  String _audioTrackTitle(BetterPlayerAsmsAudioTrack track, int index) {
-    final label = languageDisplayName(
-      track.label?.trim().isNotEmpty == true ? track.label : track.language,
-    );
-    return label.isEmpty ? '${tr('player_audio')} ${index + 1}' : label;
-  }
-
-  String? _audioTrackSubtitle(BetterPlayerAsmsAudioTrack track) {
-    if (track.label?.trim().isEmpty != false) return null;
-    final language = languageDisplayName(track.language);
-    return language.isEmpty ? null : language;
-  }
-
   @override
   Widget build(BuildContext context) {
     final tracks = controller.betterPlayerAsmsAudioTracks ??
         const <BetterPlayerAsmsAudioTrack>[];
     final selected = controller.betterPlayerAsmsAudioTrack;
+    final entries = mergeAudioSwitcherEntries(
+      languages: languages,
+      selectedLanguage: selectedLanguage,
+      tracks: tracks,
+      selectedTrack: selected,
+      fallbackAudioLabel: tr('player_audio'),
+    );
     return DraggableScrollableSheet(
       initialChildSize: .82,
       minChildSize: .5,
@@ -5534,21 +6675,19 @@ class _AudioSwitcherSheet extends StatelessWidget {
           controller: scrollController,
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
           children: [
-            for (final language in languages)
+            for (final entry in entries)
               BetterPlayerSelectionTile(
-                title: language,
-                subtitle: null,
-                selected: language == selectedLanguage,
-                onTap: () => onLanguageSelected?.call(language),
+                title: entry.title,
+                subtitle: entry.subtitle,
+                selected: entry.selected,
+                onTap: () {
+                  if (entry.versionLanguage != null) {
+                    onLanguageSelected?.call(entry.versionLanguage!);
+                  } else if (entry.track != null) {
+                    onAudioSelected(entry.track!);
+                  }
+                },
               ),
-            if (languages.isEmpty || tracks.length > 1)
-              for (final (index, track) in tracks.indexed)
-                BetterPlayerSelectionTile(
-                  title: _audioTrackTitle(track, index),
-                  subtitle: _audioTrackSubtitle(track),
-                  selected: audioTrackIsTicked(tracks, selected, index),
-                  onTap: () => onAudioSelected(track),
-                ),
           ],
         ),
       ),
@@ -5613,4 +6752,17 @@ class _SubtitleTools extends StatelessWidget {
       ),
     );
   }
+}
+
+class _ProviderLoadFailure implements Exception {
+  const _ProviderLoadFailure({
+    required this.message,
+    this.diagnostic,
+  });
+
+  final String message;
+  final String? diagnostic;
+
+  @override
+  String toString() => diagnostic != null ? '$message ($diagnostic)' : message;
 }

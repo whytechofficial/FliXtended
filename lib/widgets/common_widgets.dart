@@ -48,6 +48,7 @@ class ReportErrorWidget extends StatelessWidget {
     required this.hideButton,
     this.title,
     this.icon,
+    this.diagnostic,
     this.onRetry,
   });
 
@@ -55,6 +56,7 @@ class ReportErrorWidget extends StatelessWidget {
   final bool hideButton;
   final String? title;
   final IconData? icon;
+  final String? diagnostic;
 
   /// Shown as the primary action when the caller can re-attempt the load.
   final VoidCallback? onRetry;
@@ -65,6 +67,7 @@ class ReportErrorWidget extends StatelessWidget {
     required String error,
     String? title,
     IconData? icon,
+    String? diagnostic,
     bool hideButton = false,
     VoidCallback? onRetry,
   }) {
@@ -75,6 +78,7 @@ class ReportErrorWidget extends StatelessWidget {
         hideButton: hideButton,
         title: title,
         icon: icon,
+        diagnostic: diagnostic,
         onRetry: onRetry,
       ),
     );
@@ -84,6 +88,8 @@ class ReportErrorWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     final gutter = AppSpace.gutter(context);
+    final diag = diagnostic?.trim();
+    final hasDiag = diag != null && diag.isNotEmpty;
     return ConstrainedBox(
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(context).height * .82,
@@ -118,6 +124,49 @@ class ReportErrorWidget extends StatelessWidget {
               error,
               style: AppType.body.copyWith(color: palette.secondaryText),
             ),
+            if (hasDiag) ...[
+              const SizedBox(height: AppSpace.md),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
+                decoration: BoxDecoration(
+                  color: Colors.black26,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.white12),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: SelectableText(
+                        diag,
+                        style: const TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 11,
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      tooltip: 'Copy diagnostic',
+                      icon: const Icon(Icons.copy_rounded, size: 16),
+                      onPressed: () async {
+                        await Clipboard.setData(ClipboardData(text: diag));
+                        if (context.mounted) {
+                          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                            const SnackBar(
+                              duration: Duration(seconds: 2),
+                              content: Text('Diagnostic copied'),
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: AppSpace.xl),
             if (onRetry != null) ...[
               SizedBox(

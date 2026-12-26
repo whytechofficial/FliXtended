@@ -272,11 +272,20 @@ abstract final class YouTube {
     final separator = key.indexOf(' · ');
     if (separator < 0) return null;
     final prefix = key.substring(0, separator).trim();
-    return languageNames.contains(prefix) ||
-            _isoLanguageNames.values.contains(prefix) ||
-            prefix == originalLabel
-        ? prefix
-        : null;
+    if (prefix.isEmpty) return null;
+    if (prefix == originalLabel ||
+        languageNames.contains(prefix) ||
+        _isoLanguageNames.values.contains(prefix)) {
+      return prefix;
+    }
+    final lower = prefix.toLowerCase();
+    for (final v in _isoLanguageNames.values) {
+      if (v.toLowerCase() == lower) return v;
+    }
+    for (final v in languageNames) {
+      if (v.toLowerCase() == lower) return v;
+    }
+    return null;
   }
 
   /// Strips any leading "<Language> · " prefix from a source key so the
@@ -346,6 +355,311 @@ abstract final class YouTube {
         for (final match in _yearPattern.allMatches(text))
           if (int.tryParse(match.group(1) ?? '') case final year?) year,
       };
+
+  static final _suppressedYearRules = <({String label, RegExp pattern})>[
+    (
+      label: 'remaster',
+      pattern: RegExp(
+        r'\b(?:remaster(?:ed)?|restored|re-?release|4k\s+remaster|hd\s+remaster|digital\s+version)\b',
+        caseSensitive: false,
+      ),
+    ),
+    (
+      label: 'copyright',
+      pattern: RegExp(
+        r'(?:©|\(c\)|\bcopyright\b|\ball\s+rights\s+reserved\b)',
+        caseSensitive: false,
+      ),
+    ),
+    (
+      label: 'upload_ott',
+      pattern: RegExp(
+        r'\b(?:uploaded|premiered|ott|streaming\s+on|digital\s+release|youtube\s+release|published)\b',
+        caseSensitive: false,
+      ),
+    ),
+    (
+      label: 'award',
+      pattern: RegExp(
+        r'\b(?:award|oscar|national\s+award|filmfare|winner)\b',
+        caseSensitive: false,
+      ),
+    ),
+    (
+      label: 'plot',
+      pattern: RegExp(
+        r'\b(?:set\s+in|takes\s+place\s+in|in\s+the\s+year|story\s+of|based\s+on)\b',
+        caseSensitive: false,
+      ),
+    ),
+    (
+      label: 'remake',
+      pattern: RegExp(
+        r'\b(?:remake\s+of|adapted\s+from|inspired\s+by)\b',
+        caseSensitive: false,
+      ),
+    ),
+    (
+      label: 'filmography',
+      pattern: RegExp(
+        r'\b(?:filmography|previous\s+movies|other\s+movies|also\s+starred)\b',
+        caseSensitive: false,
+      ),
+    ),
+  ];
+
+  static final _parenYearPattern = RegExp(
+    r'[\(\[\{]\s*((?:19[2-9]\d|20[0-2]\d))\s*[\)\]\}]',
+    caseSensitive: false,
+  );
+  static final _trailingFullMovieYearPattern = RegExp(
+    r'\bfull\s+movie\b.{0,28}?(?<!#)\b((?:19[2-9]\d|20[0-2]\d))\b',
+    caseSensitive: false,
+  );
+  static final _labelledYearPattern = RegExp(
+    r'(?:original\s+release\s+year|release\s+year|released\s+on|released|release\s+date|year)\s*[:\-–]?\s*(?:\d{1,2}[\/\-\.]\d{1,2}[\/\-\.])?((?:19[2-9]\d|20[0-2]\d))\b',
+    caseSensitive: false,
+  );
+  static final _proseYearPattern = RegExp(
+    r'(?:\b(?:is\s+a|was\s+a)\s+((?:19[2-9]\d|20[0-2]\d))\s+(?:indian|malayalam|tamil|telugu|kannada|hindi|bengali|marathi|english|korean|japanese)\b|\b((?:19[2-9]\d|20[0-2]\d))\s+(?:indian|malayalam|tamil|telugu|kannada|hindi|english)\b.{0,24}?\b(?:film|movie)\b)',
+    caseSensitive: false,
+  );
+  static final _hashtagYearPattern = RegExp(
+    r'#((?:19[2-9]\d|20[0-2]\d))\b',
+    caseSensitive: false,
+  );
+
+  static String _stripNumericTitlePhrase(String text, String? wantedTitle) {
+    final t = wantedTitle?.trim() ?? '';
+    if (t.isEmpty || !_yearPattern.hasMatch(t)) return text;
+    var out = text;
+    final prefixRe = RegExp(
+      '^\\s*${RegExp.escape(t)}(?=\\s|\\(|\\[|\\||\\-|–|:|\$)',
+      caseSensitive: false,
+    );
+    out = out.replaceFirst(prefixRe, ' ');
+    final wordRe = RegExp(
+      '\\b${RegExp.escape(t)}\\b',
+      caseSensitive: false,
+    );
+    out = out.replaceAll(wordRe, ' ');
+    return out;
+  }
+
+  static String? _suppressedClassAt(String text, int start, int end) {
+    final winStart = math.max(0, start - 40);
+    final winEnd = math.min(text.length, end + 28);
+    final window = text.substring(winStart, winEnd);
+    for (final rule in _suppressedYearRules) {
+      if (rule.pattern.hasMatch(window)) return rule.label;
+    }
+    return null;
+  }
+
+  /// Extracts TMDB-blind year claims and suppressed classes from [title] + [description].
+  @visibleForTesting
+  static ({
+    List<({int year, String source, String strength})> claims,
+    Set<String> suppressed,
+  }) classifyYearEvidence({
+    required String title,
+    required String description,
+    String? wantedTitle,
+  }) {
+    final cleanTitle = _stripNumericTitlePhrase(title, wantedTitle);
+    final cleanDesc = _stripNumericTitlePhrase(description, wantedTitle);
+    final claims = <({int year, String source, String strength})>[];
+    final suppressed = <String>{};
+    final strongRangesTitle = <(int, int)>[];
+
+    void addMatches(
+      String text,
+      RegExp pattern,
+      String source,
+      String strength, {
+      List<(int, int)>? recordRanges,
+    }) {
+      for (final m in pattern.allMatches(text)) {
+        final yearStr = (m.groupCount >= 1 ? m.group(1) : null) ??
+            (m.groupCount >= 2 ? m.group(2) : null);
+        final y = int.tryParse(yearStr ?? '');
+        if (y == null) continue;
+        final sup = _suppressedClassAt(text, m.start, m.end);
+        if (sup != null) {
+          suppressed.add(sup);
+          continue;
+        }
+        recordRanges?.add((m.start, m.end));
+        claims.add((year: y, source: source, strength: strength));
+      }
+    }
+
+    addMatches(cleanTitle, _parenYearPattern, 'title_paren', 'strong',
+        recordRanges: strongRangesTitle);
+    addMatches(cleanTitle, _trailingFullMovieYearPattern, 'title_trailing',
+        'strong',
+        recordRanges: strongRangesTitle);
+    addMatches(cleanTitle, _labelledYearPattern, 'title_label', 'strong',
+        recordRanges: strongRangesTitle);
+
+    addMatches(cleanDesc, _labelledYearPattern, 'desc_label', 'strong');
+    addMatches(cleanDesc, _proseYearPattern, 'desc_prose', 'strong');
+
+    addMatches(cleanTitle, _hashtagYearPattern, 'title_hashtag', 'weak');
+    addMatches(cleanDesc, _hashtagYearPattern, 'desc_hashtag', 'weak');
+
+    for (final m in _yearPattern.allMatches(cleanTitle)) {
+      final y = int.tryParse(m.group(1) ?? '');
+      if (y == null) continue;
+      final alreadyStrong = strongRangesTitle
+          .any((r) => m.start >= r.$1 && m.end <= r.$2);
+      if (alreadyStrong) continue;
+      final sup = _suppressedClassAt(cleanTitle, m.start, m.end);
+      if (sup != null) {
+        suppressed.add(sup);
+        continue;
+      }
+      claims.add((year: y, source: 'title_bare', strength: 'weak'));
+    }
+
+    // Record suppressed classes for bare description years without adding claims.
+    for (final m in _yearPattern.allMatches(cleanDesc)) {
+      final sup = _suppressedClassAt(cleanDesc, m.start, m.end);
+      if (sup != null) suppressed.add(sup);
+    }
+
+    return (claims: claims, suppressed: suppressed);
+  }
+
+  /// Evaluates extracted year claims against [releaseYear] into a ranked tier:
+  /// `5: exactStrong > 4: exactWeak > 3: nearOne > 2: unknown > 1: nearTwo > 0: conflictVeto`.
+  @visibleForTesting
+  static ({
+    int tierRank,
+    String tierName,
+    bool veto,
+    String winningClaim,
+    Set<String> suppressed,
+  }) evaluateYearVerdict({
+    required String title,
+    required String description,
+    String? wantedTitle,
+    int? releaseYear,
+  }) {
+    final evidence = classifyYearEvidence(
+      title: title,
+      description: description,
+      wantedTitle: wantedTitle,
+    );
+    if (releaseYear == null || releaseYear <= 0 || evidence.claims.isEmpty) {
+      return (
+        tierRank: 2,
+        tierName: 'unknown',
+        veto: false,
+        winningClaim: 'none',
+        suppressed: evidence.suppressed,
+      );
+    }
+
+    final strong =
+        evidence.claims.where((c) => c.strength == 'strong').toList();
+    if (strong.isNotEmpty) {
+      final strongYears = strong.map((c) => c.year).toSet();
+      final hasExact = strong.any((c) => c.year == releaseYear);
+      final hasHardConflict =
+          strong.any((c) => (c.year - releaseYear).abs() >= 3);
+      if (strongYears.length > 1) {
+        if (!hasExact && hasHardConflict) {
+          final worst = strong.firstWhere(
+              (c) => (c.year - releaseYear).abs() >= 3);
+          return (
+            tierRank: 0,
+            tierName: 'conflictVeto',
+            veto: true,
+            winningClaim: '${worst.year}(${worst.source})',
+            suppressed: evidence.suppressed,
+          );
+        }
+        // Conflicting strong claims: demote below unknown (tier 1) and diag it.
+        return (
+          tierRank: 1,
+          tierName: 'conflictDemoted',
+          veto: false,
+          winningClaim:
+              'conflicting-strong-claims:${strongYears.join('/')}',
+          suppressed: evidence.suppressed,
+        );
+      }
+      final best = strong.first;
+      final diff = (best.year - releaseYear).abs();
+      if (diff == 0) {
+        return (
+          tierRank: 5,
+          tierName: 'exactStrong',
+          veto: false,
+          winningClaim: '${best.year}(${best.source})',
+          suppressed: evidence.suppressed,
+        );
+      }
+      if (diff == 1) {
+        return (
+          tierRank: 3,
+          tierName: 'nearOne',
+          veto: false,
+          winningClaim: '${best.year}(${best.source})',
+          suppressed: evidence.suppressed,
+        );
+      }
+      if (diff == 2) {
+        return (
+          tierRank: 1,
+          tierName: 'nearTwo',
+          veto: false,
+          winningClaim: '${best.year}(${best.source})',
+          suppressed: evidence.suppressed,
+        );
+      }
+      return (
+        tierRank: 0,
+        tierName: 'conflictVeto',
+        veto: true,
+        winningClaim: '${best.year}(${best.source})',
+        suppressed: evidence.suppressed,
+      );
+    }
+
+    // Weak claims only: never veto; weak mismatch maps to unknown.
+    final weak = evidence.claims;
+    for (final c in weak) {
+      if (c.year == releaseYear) {
+        return (
+          tierRank: 4,
+          tierName: 'exactWeak',
+          veto: false,
+          winningClaim: '${c.year}(${c.source})',
+          suppressed: evidence.suppressed,
+        );
+      }
+    }
+    for (final c in weak) {
+      if ((c.year - releaseYear).abs() == 1) {
+        return (
+          tierRank: 3,
+          tierName: 'nearOne',
+          veto: false,
+          winningClaim: '${c.year}(${c.source})',
+          suppressed: evidence.suppressed,
+        );
+      }
+    }
+    return (
+      tierRank: 2,
+      tierName: 'unknown',
+      veto: false,
+      winningClaim: 'weak-mismatch(${weak.first.year})',
+      suppressed: evidence.suppressed,
+    );
+  }
 
   static const _androidClientVersion = '21.26.364';
   static const _androidUserAgent =
@@ -1935,32 +2249,30 @@ abstract final class YouTube {
         if (!isOfficial && !startsWithTitle) continue;
       }
 
-      var yearBoost = 0;
-      if (hasReleaseYear) {
-        final titleYears = _extractYears(candidate.title);
-        final descYears = _extractYears(candidate.description);
-        final allYears = <int>{...titleYears, ...descYears};
-        final matchesTitleYear =
-            titleYears.any((y) => (y - releaseYear).abs() <= 1);
-        final matchesAnyYear =
-            allYears.any((y) => (y - releaseYear).abs() <= 1);
-        final titleConflicts = titleYears.isNotEmpty && !matchesTitleYear;
-        final anyConflicts = allYears.isNotEmpty && !matchesAnyYear;
-        if (titleConflicts || anyConflicts) {
-          debugPrint(
-            'Travancore: year rejection videoId=${candidate.videoId} '
-            'found=$allYears expected=$releaseYear',
-          );
-          continue;
-        }
-        if (matchesTitleYear) {
-          yearBoost = 30;
-        } else if (matchesAnyYear) {
-          yearBoost = 15;
-        }
+      final verdict = hasReleaseYear
+          ? evaluateYearVerdict(
+              title: candidate.title,
+              description: candidate.description,
+              wantedTitle: title,
+              releaseYear: releaseYear,
+            )
+          : (
+              tierRank: 2,
+              tierName: 'unknown',
+              veto: false,
+              winningClaim: 'none',
+              suppressed: const <String>{},
+            );
+      if (verdict.veto) {
+        debugPrint(
+          'Travancore: gate-1 year-rejection videoId=${candidate.videoId} '
+          'tier=${verdict.tierName} claim=${verdict.winningClaim} '
+          'expected=$releaseYear suppressed=${verdict.suppressed}',
+        );
+        continue;
       }
 
-      var rank = yearBoost;
+      var rank = verdict.tierRank * 10000;
       if (_officialChannelIds.contains(candidate.channelId)) rank += 100;
       if (_normalized(candidate.title).startsWith(wantedNormalized)) {
         rank += 10;
@@ -2392,7 +2704,7 @@ abstract final class YouTube {
     return adaptive is List ? adaptive.length : 0;
   }
 
-  static void _logClientDiagnostic({
+  static String _logClientDiagnostic({
     required String clientName,
     required String videoId,
     required String httpStatus,
@@ -2488,22 +2800,29 @@ abstract final class YouTube {
     }
 
     final sortedHeights = cleanHeights.toList()..sort();
+    final itagsStr = cleanItags.isEmpty ? 'none' : cleanItags.join(',');
+    final heightsStr = sortedHeights.isEmpty ? 'none' : sortedHeights.join(',');
     debugPrint(
       'Travancore: client=$clientName videoId=$videoId '
       'http=$httpStatus playability=$playabilityStr '
       'formats=$formatsRaw formatsDirectUrl=$formatsDirectUrl '
       'formatsCipherOnly=$formatsCipherOnly '
-      'muxedItags=${cleanItags.isEmpty ? 'none' : cleanItags.join(',')} '
-      'muxedHeights=${sortedHeights.isEmpty ? 'none' : sortedHeights.join(',')} '
+      'muxedItags=$itagsStr '
+      'muxedHeights=$heightsStr '
       'adaptive=$adaptiveRaw adaptiveDirectUrl=$adaptiveDirectUrl '
       'hls=$hls dash=$dash sabrOnly=$sabrOnly '
       'nParam=$nParamCount nonMp4=$nonMp4Count heightMissing=$heightMissingCount',
     );
+    return '$clientName http=$httpStatus play=$playabilityStr '
+        'f=$formatsRaw/$formatsDirectUrl/$formatsCipherOnly '
+        'mux=$itagsStr:$heightsStr ad=$adaptiveRaw/$adaptiveDirectUrl '
+        'hls=$hls dash=$dash sabr=$sabrOnly n=$nParamCount';
   }
 
   static Future<Map<String, dynamic>?> _fetchAndroidStep(
     String videoId, {
     http.Client? client,
+    List<String>? diagOut,
   }) async {
     Future<Map<String, dynamic>?> queryOnce() async {
       final visitor = _sessionVisitorData;
@@ -2525,12 +2844,13 @@ abstract final class YouTube {
         timeout: _playerTimeout,
       );
       _captureSessionVisitorData(res.json);
-      _logClientDiagnostic(
+      final summary = _logClientDiagnostic(
         clientName: 'ANDROID',
         videoId: videoId,
         httpStatus: res.httpStatus,
         clientPlayer: res.json,
       );
+      diagOut?.add(summary);
       return res.json;
     }
 
@@ -2547,6 +2867,7 @@ abstract final class YouTube {
   static Future<Map<String, dynamic>?> _fetchAndroidReelStep(
     String videoId, {
     http.Client? client,
+    List<String>? diagOut,
   }) async {
     final visitor = _sessionVisitorData;
     final res = await _postPlayerJson(
@@ -2597,18 +2918,20 @@ abstract final class YouTube {
         normalized = raw;
       }
     }
-    _logClientDiagnostic(
+    final summary = _logClientDiagnostic(
       clientName: 'ANDROID_REEL',
       videoId: videoId,
       httpStatus: res.httpStatus,
       clientPlayer: normalized,
     );
+    diagOut?.add(summary);
     return normalized;
   }
 
   static Future<Map<String, dynamic>?> _fetchVisionOsStep(
     String videoId, {
     http.Client? client,
+    List<String>? diagOut,
   }) async {
     Future<Map<String, dynamic>?> queryOnce() async {
       final visitor = _sessionVisitorData;
@@ -2630,12 +2953,13 @@ abstract final class YouTube {
         timeout: _playerTimeout,
       );
       _captureSessionVisitorData(res.json);
-      _logClientDiagnostic(
+      final summary = _logClientDiagnostic(
         clientName: 'VISIONOS',
         videoId: videoId,
         httpStatus: res.httpStatus,
         clientPlayer: res.json,
       );
+      diagOut?.add(summary);
       return res.json;
     }
 
@@ -3140,17 +3464,26 @@ abstract final class YouTube {
         }
       }
       final detailsTitle = details['title']?.toString() ?? '';
-      if (releaseYear != null && releaseYear > 0 && detailsTitle.isNotEmpty) {
-        final titleYears = _extractYears(detailsTitle);
-        if (titleYears.isNotEmpty &&
-            !titleYears.any((y) => (y - releaseYear).abs() <= 1)) {
+      final detailsDesc = details['shortDescription']?.toString() ?? '';
+      if (releaseYear != null && releaseYear > 0) {
+        final verdict = evaluateYearVerdict(
+          title: detailsTitle.isNotEmpty ? detailsTitle : candidate.title,
+          description:
+              detailsDesc.isNotEmpty ? detailsDesc : candidate.description,
+          wantedTitle: wantedTitle,
+          releaseYear: releaseYear,
+        );
+        if (verdict.veto) {
           debugPrint(
-            'Travancore: resolve year rejection videoId=${candidate.videoId} '
-            'found=$titleYears expected=$releaseYear',
+            'Travancore: gate-2 year-rejection videoId=${candidate.videoId} '
+            'tier=${verdict.tierName} claim=${verdict.winningClaim} '
+            'expected=$releaseYear suppressed=${verdict.suppressed}',
           );
           return (
-            result: const ProviderLoadResult(
+            result: ProviderLoadResult(
               errorMessage: 'Travancore: upload year does not match release year',
+              diagnostic:
+                  'Travancore: gate-2 year-rejection (${verdict.winningClaim})',
             ),
             score: -1,
           );
@@ -3202,8 +3535,18 @@ abstract final class YouTube {
     bool skipValidationGates = false,
     http.Client? client,
   }) async {
+    final clientDiags = <String>[];
+    String formatDiag(String reason) {
+      if (clientDiags.isEmpty) return 'Travancore: $reason (${candidate.videoId})';
+      return 'Travancore: $reason (${candidate.videoId}) | ${clientDiags.join('; ')}';
+    }
+
     // §4 Step 1: ANDROID 21.26.364 (retry once with visitorData if no formats).
-    final android = await _fetchAndroidStep(candidate.videoId, client: client);
+    final android = await _fetchAndroidStep(
+      candidate.videoId,
+      client: client,
+      diagOut: clientDiags,
+    );
     var bundle = _PlayerClientBundle(android: android);
     var validated = false;
     final playableAfterAndroid = bundle.firstPlayable;
@@ -3223,8 +3566,11 @@ abstract final class YouTube {
 
     // §4 Step 2: ANDROID reel_item_watch 21.03.36 only if Step 1 had no clean muxed.
     if (muxed.allMuxed.isEmpty) {
-      final reel =
-          await _fetchAndroidReelStep(candidate.videoId, client: client);
+      final reel = await _fetchAndroidReelStep(
+        candidate.videoId,
+        client: client,
+        diagOut: clientDiags,
+      );
       bundle = bundle.withAndroidReel(reel);
       muxed = _collectProgressiveMp4s(bundle, videoId: candidate.videoId);
       final playableAfterReel = bundle.firstPlayable;
@@ -3251,8 +3597,11 @@ abstract final class YouTube {
     var bestAdaptive = _extractBestAdaptive(bundle);
     if ((bestAdaptive == null || bestAdaptive.maxHeight < 1080) &&
         hls == null) {
-      final visionOs =
-          await _fetchVisionOsStep(candidate.videoId, client: client);
+      final visionOs = await _fetchVisionOsStep(
+        candidate.videoId,
+        client: client,
+        diagOut: clientDiags,
+      );
       bundle = bundle.withVisionOs(visionOs);
       final playableAfterVision = bundle.firstPlayable;
       if (!skipValidationGates && !validated && playableAfterVision != null) {
@@ -3289,8 +3638,9 @@ abstract final class YouTube {
         'muxedMax=0 adaptivePlayableMax=0 fallbackAvailable=false',
       );
       return (
-        result: const ProviderLoadResult(
+        result: ProviderLoadResult(
           errorMessage: 'Travancore: YouTube did not answer',
+          diagnostic: formatDiag('no-response'),
         ),
         score: -1,
       );
@@ -3302,8 +3652,9 @@ abstract final class YouTube {
         'muxedMax=0 adaptivePlayableMax=0 fallbackAvailable=false',
       );
       return (
-        result: const ProviderLoadResult(
+        result: ProviderLoadResult(
           errorMessage: 'Travancore: this title is not playable on YouTube',
+          diagnostic: formatDiag('unplayable'),
         ),
         score: -1,
       );
@@ -3408,6 +3759,7 @@ abstract final class YouTube {
       final emittedHeights = <int>{...excludeHeights};
       if (bestAdaptive != null) {
         final durationMs = resolveDurationMs();
+        final adaptiveUserAgent = bestAdaptive.userAgent;
         for (final video in bestAdaptive.allVideos) {
           if (!emittedHeights.add(video.height)) continue;
           final audioForVideo = video.mimeType == 'video/mp4'
@@ -3431,7 +3783,7 @@ abstract final class YouTube {
             quality: '${video.height}p',
             isM3U8: false,
             isDash: true,
-            headers: {'User-Agent': bestAdaptive.userAgent},
+            headers: {'User-Agent': adaptiveUserAgent},
           ));
           if (proxySession != null) {
             proxySession.registeredOriginalUrls.add(mpdUrl);
@@ -3548,8 +3900,9 @@ abstract final class YouTube {
           'fallbackAvailable=false',
         );
         return (
-          result: const ProviderLoadResult(
+          result: ProviderLoadResult(
             errorMessage: 'Travancore: no playable streams found',
+            diagnostic: formatDiag('no-playable-streams'),
           ),
           score: -1,
         );
@@ -3598,6 +3951,30 @@ abstract final class YouTube {
       'adaptivePlayableMax=$adaptivePlayableMax '
       'fallbackAvailable=$fallbackAvailable',
     );
+    final detailsMap = playablePlayer['videoDetails'];
+    final dTitle = detailsMap is Map<String, dynamic>
+        ? (detailsMap['title']?.toString() ?? '')
+        : '';
+    final dDesc = detailsMap is Map<String, dynamic>
+        ? (detailsMap['shortDescription']?.toString() ?? '')
+        : '';
+    final finalVerdict = (releaseYear != null && releaseYear > 0)
+        ? evaluateYearVerdict(
+            title: dTitle.isNotEmpty ? dTitle : candidate.title,
+            description: dDesc.isNotEmpty ? dDesc : candidate.description,
+            wantedTitle: wantedTitle,
+            releaseYear: releaseYear,
+          )
+        : (
+            tierRank: 2,
+            tierName: 'unknown',
+            veto: false,
+            winningClaim: 'none',
+            suppressed: const <String>{},
+          );
+    final supTag = finalVerdict.suppressed.isNotEmpty
+        ? ' sup=${finalVerdict.suppressed.join(',')}'
+        : '';
     final score = (muxed.allMuxed.isNotEmpty ? 1 : 0) * 1000000000 +
         muxed.muxedMaxHeight * 1000000 +
         adaptivePlayableMax * 100 +
@@ -3612,6 +3989,8 @@ abstract final class YouTube {
         success: true,
         videoLinks: links,
         subtitleLinks: subtitles,
+        diagnostic:
+            '${finalVerdict.tierName}:${finalVerdict.winningClaim}$supTag',
       ),
       score: score,
     );
@@ -3648,6 +4027,16 @@ abstract final class YouTube {
     return results.cast<R>();
   }
 
+  static int _tierRankFromDiag(String? diag) {
+    final d = diag ?? '';
+    if (d.startsWith('exactStrong:')) return 5;
+    if (d.startsWith('exactWeak:')) return 4;
+    if (d.startsWith('nearOne:')) return 3;
+    if (d.startsWith('unknown:')) return 2;
+    if (d.startsWith('nearTwo:') || d.startsWith('conflictDemoted:')) return 1;
+    return 2;
+  }
+
   static Future<ProviderLoadResult> _resolveBestPlayable(
     Iterable<_YouTubeCandidate> candidates, {
     String? wantedTitle,
@@ -3657,7 +4046,9 @@ abstract final class YouTube {
     http.Client? client,
   }) async {
     var lastError = 'Travancore: no full-movie match found on YouTube';
+    String? lastDiag;
     ProviderLoadResult? best;
+    var bestTierRank = -1;
     var bestScore = -1;
     String? bestVideoId;
     for (final candidate in candidates) {
@@ -3671,19 +4062,25 @@ abstract final class YouTube {
       );
       final result = resolved.result;
       if (result.success && result.videoLinks?.isNotEmpty == true) {
+        final tierRank = _tierRankFromDiag(result.diagnostic);
         debugPrint(
-          'Travancore: try ${candidate.videoId} score=${resolved.score}',
+          'Travancore: try ${candidate.videoId} tier=$tierRank score=${resolved.score} (${result.diagnostic})',
         );
-        if (resolved.score > bestScore) {
+        final isBetter = best == null ||
+            tierRank > bestTierRank ||
+            (tierRank == bestTierRank && resolved.score > bestScore);
+        if (isBetter) {
           best = result;
+          bestTierRank = tierRank;
           bestScore = resolved.score;
           bestVideoId = candidate.videoId;
         }
         final bestHasMuxed = bestScore >= 1000000000;
         final bestAdaptiveH = (bestScore % 1000000) ~/ 100;
-        if (bestHasMuxed && bestAdaptiveH >= 1080) {
+        // Early-stop 1080p only for exact/±1 tier so unknown-1080p never beats exact-360p.
+        if (bestTierRank >= 3 && bestHasMuxed && bestAdaptiveH >= 1080) {
           debugPrint(
-            'Travancore: chose $bestVideoId score=$bestScore',
+            'Travancore: chose $bestVideoId score=$bestScore tier=$bestTierRank (${best?.diagnostic})',
           );
           return best!;
         }
@@ -3693,13 +4090,21 @@ abstract final class YouTube {
           '${result.errorMessage}',
         );
         lastError = result.errorMessage ?? lastError;
+        if (result.diagnostic?.trim().isNotEmpty == true) {
+          lastDiag = result.diagnostic;
+        }
       }
     }
     if (best != null) {
-      debugPrint('Travancore: chose $bestVideoId score=$bestScore');
+      debugPrint(
+        'Travancore: chose $bestVideoId score=$bestScore tier=$bestTierRank (${best.diagnostic})',
+      );
       return best;
     }
-    return ProviderLoadResult(errorMessage: lastError);
+    return ProviderLoadResult(
+      errorMessage: lastError,
+      diagnostic: lastDiag ?? lastError,
+    );
   }
 
   static Future<ProviderLoadResult> loadMovie({
@@ -3714,6 +4119,7 @@ abstract final class YouTube {
     if (wantedTitle.isEmpty) {
       return const ProviderLoadResult(
         errorMessage: 'Travancore: title is required for search',
+        diagnostic: 'Travancore: missing title',
       );
     }
     try {
@@ -3727,26 +4133,18 @@ abstract final class YouTube {
         }
       }
 
-      if (mappedOriginal != null) {
-        if (hasYear) {
-          addQuery('$wantedTitle $releaseYear $mappedOriginal full movie');
-          addQuery('$wantedTitle $releaseYear full movie');
+      if (hasYear) {
+        addQuery('$wantedTitle $releaseYear full movie');
+        for (final language in languageNames) {
+          addQuery('$wantedTitle $language $releaseYear full movie');
         }
-        addQuery('$wantedTitle $mappedOriginal full movie');
-        if (!hasYear) addQuery('$wantedTitle full movie');
       } else {
-        addQuery(
-          '$wantedTitle${hasYear ? ' $releaseYear' : ''} full movie',
-        );
-      }
-      for (final language in languageNames) {
-        if (hasYear && _priorityDubLanguages.contains(language)) {
-          addQuery('$wantedTitle $releaseYear $language full movie');
+        if (mappedOriginal != null) {
+          addQuery('$wantedTitle $mappedOriginal full movie');
         }
-        addQuery('$wantedTitle $language full movie');
-        if (_priorityDubLanguages.contains(language) &&
-            language != mappedOriginal) {
-          addQuery('$wantedTitle $language dubbed full movie');
+        addQuery('$wantedTitle full movie');
+        for (final language in languageNames) {
+          addQuery('$wantedTitle $language full movie');
         }
       }
 
@@ -3767,6 +4165,7 @@ abstract final class YouTube {
       if (responses.every((response) => response == null)) {
         return const ProviderLoadResult(
           errorMessage: 'Travancore: YouTube search did not answer',
+          diagnostic: 'Travancore: search no-response',
         );
       }
       final seenVideoIds = <String>{};
@@ -3785,9 +4184,9 @@ abstract final class YouTube {
         originalLanguage: mappedOriginal,
       );
       if (ranked.isEmpty) {
-        return const ProviderLoadResult(
-          errorMessage:
-              'Travancore: no full-movie match found on YouTube',
+        return ProviderLoadResult(
+          errorMessage: 'Travancore: no full-movie match found on YouTube',
+          diagnostic: 'Travancore: search no-match (raw=${merged.length})',
         );
       }
 
@@ -3843,6 +4242,7 @@ abstract final class YouTube {
       );
 
       var lastError = 'Travancore: no full-movie match found on YouTube';
+      String? lastDiag;
       final playable = <(String, ProviderLoadResult)>[];
       for (var i = 0; i < entries.length; i++) {
         final result = results[i];
@@ -3854,9 +4254,17 @@ abstract final class YouTube {
             '${result.errorMessage ?? lastError}',
           );
           lastError = result.errorMessage ?? lastError;
+          if (result.diagnostic?.trim().isNotEmpty == true) {
+            lastDiag = result.diagnostic;
+          }
         }
       }
-      if (playable.isEmpty) return ProviderLoadResult(errorMessage: lastError);
+      if (playable.isEmpty) {
+        return ProviderLoadResult(
+          errorMessage: lastError,
+          diagnostic: lastDiag ?? lastError,
+        );
+      }
       if (mappedOriginal != null) {
         final origIdx =
             playable.indexWhere((entry) => entry.$1 == mappedOriginal);
@@ -3880,9 +4288,12 @@ abstract final class YouTube {
           links.add(link);
         }
       }
+      final verdictSummary = playable
+          .map((e) => '${e.$1}(${e.$2.diagnostic ?? 'ok'})')
+          .join(', ');
       debugPrint(
         'Travancore: ${playable.length} language versions: '
-        '${playable.map((entry) => entry.$1).join(', ')}',
+        '${playable.map((entry) => entry.$1).join(', ')} [$verdictSummary]',
       );
       if (links.isNotEmpty) {
         final firstHost = Uri.tryParse(links.first.url ?? '')?.host ?? 'unknown';
@@ -3896,10 +4307,14 @@ abstract final class YouTube {
         success: true,
         videoLinks: links,
         subtitleLinks: playable.first.$2.subtitleLinks,
+        diagnostic: 'Travancore: langs=[$verdictSummary]',
       );
     } catch (error) {
       debugPrint('[TravancoreDiag] resolve exception tmdb=$tmdbId err=${error.runtimeType}');
-      return ProviderLoadResult(errorMessage: 'Travancore: $error');
+      return ProviderLoadResult(
+        errorMessage: 'Travancore: $error',
+        diagnostic: 'Travancore: resolve exception ${error.runtimeType}',
+      );
     }
   }
 

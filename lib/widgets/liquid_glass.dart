@@ -859,9 +859,11 @@ class GlassHeaderRow extends StatelessWidget {
     this.buttonSize = 40,
     this.titleHeight = 48,
     this.titleFontSize = 17,
+    this.titleHorizontalPadding = 16,
     this.hugTitle = false,
     this.titleStyle,
     this.glass = false,
+    this.titlePillKey,
     super.key,
   });
 
@@ -877,6 +879,9 @@ class GlassHeaderRow extends StatelessWidget {
   /// title must read as the most important element, ahead of the
   /// Movies/Series rail below it).
   final double titleFontSize;
+
+  /// Horizontal padding inside the title pill (16 by default; Home passes 22).
+  final double titleHorizontalPadding;
 
   /// Beta111: the title pill sizes to its text and sits centred in the
   /// middle slot instead of stretching across it — for rows where the
@@ -899,6 +904,9 @@ class GlassHeaderRow extends StatelessWidget {
   /// header passes true.
   final bool glass;
 
+  /// Optional test key attached to the title pill container.
+  final Key? titlePillKey;
+
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
@@ -908,6 +916,7 @@ class GlassHeaderRow extends StatelessWidget {
     // horizontal padding keeps a hugged title off the pill's edges; in
     // the stretched pill the centred text never notices it.
     final titlePill = SizedBox(
+      key: titlePillKey,
       height: titleHeight,
       child: LiquidGlass(
         borderRadius: BorderRadius.circular(999),
@@ -916,7 +925,7 @@ class GlassHeaderRow extends StatelessWidget {
         maxSigma: LiquidGlass.pillBlurSigma,
         child: Center(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: EdgeInsets.symmetric(horizontal: titleHorizontalPadding),
             child: subtitle == null
                 ? Text(
                     title,

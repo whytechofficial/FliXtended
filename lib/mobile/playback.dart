@@ -273,6 +273,7 @@ abstract final class MobilePlayback {
               genres: seriesInsights?.genres ?? const <String>[],
               languages: seriesInsights?.languages ?? const <String>[],
               countries: seriesInsights?.countries ?? const <String>[],
+              originalLanguage: item.series?.originalLanguage,
               seasonEpisodes: choice.seasonEpisodes
                   .where((episode) => episode.episodeId != null)
                   .map(EpisodeMetadata.fromEpisodeList)

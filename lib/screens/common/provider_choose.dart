@@ -164,28 +164,29 @@ class _ProviderChooseScreenState extends State<ProviderChooseScreen> {
                               final provider = _providers[index];
                               final alias = provider.alias?.trim();
                               final content = provider.content?.trim() ?? '';
+                              final row = ListRow(
+                                flush: true,
+                                label: alias == null || alias.isEmpty
+                                    ? '${tr('video_source')} ${index + 1}'
+                                    : alias,
+                                subtitle: content.isEmpty ? null : content,
+                                trailing: ReorderableDragStartListener(
+                                  index: index,
+                                  child: Padding(
+                                    padding:
+                                        const EdgeInsets.all(AppSpace.sm),
+                                    child: Icon(
+                                      PhosphorIcons.dotsSixVertical(),
+                                      color: palette.mutedText,
+                                    ),
+                                  ),
+                                ),
+                                leadingNumber: index + 1,
+                              );
                               return ReorderableDelayedDragStartListener(
                                 key: ValueKey(provider.codeName),
                                 index: index,
-                                child: ListRow(
-                                  flush: true,
-                                  label: alias == null || alias.isEmpty
-                                      ? '${tr('video_source')} ${index + 1}'
-                                      : alias,
-                                  subtitle: content.isEmpty ? null : content,
-                                  trailing: ReorderableDragStartListener(
-                                    index: index,
-                                    child: Padding(
-                                      padding:
-                                          const EdgeInsets.all(AppSpace.sm),
-                                      child: Icon(
-                                        PhosphorIcons.dotsSixVertical(),
-                                        color: palette.mutedText,
-                                      ),
-                                    ),
-                                  ),
-                                  leadingNumber: index + 1,
-                                ),
+                                child: row,
                               );
                             },
                           ),

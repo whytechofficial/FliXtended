@@ -92,6 +92,7 @@ class PlayerErrorView extends StatelessWidget {
     required this.message,
     required this.actions,
     this.icon = Icons.error_outline_rounded,
+    this.diagnostic,
     this.onClose,
     this.closeLabel,
     super.key,
@@ -101,86 +102,142 @@ class PlayerErrorView extends StatelessWidget {
   final String message;
   final List<Widget> actions;
   final IconData icon;
+  final String? diagnostic;
   final VoidCallback? onClose;
   final String? closeLabel;
 
   @override
-  Widget build(BuildContext context) => PlayerTheme(
-        onVideo: true,
-        child: ColoredBox(
-          color: Colors.black,
-          child: LayoutBuilder(builder: (context, constraints) {
-            final compact = constraints.maxHeight < 280;
-            return Center(
-              child: SingleChildScrollView(
-                padding: EdgeInsets.all(compact ? 12 : 24),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 480),
-                  child: Container(
-                    padding: EdgeInsets.all(compact ? 14 : 20),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF161616),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.white12),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(icon, size: 24, color: Colors.white70),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                title,
-                                style: const TextStyle(
-                                  fontFamily: AppType.semiBold,
-                                  color: Colors.white,
-                                  fontSize: 18,
-                                  height: 1.2,
+  Widget build(BuildContext context) {
+    final diag = diagnostic?.trim();
+    final hasDiag = diag != null && diag.isNotEmpty;
+    return PlayerTheme(
+      onVideo: true,
+      child: ColoredBox(
+        color: Colors.black,
+        child: LayoutBuilder(builder: (context, constraints) {
+          final compact = constraints.maxHeight < 280;
+          return Center(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.all(compact ? 12 : 24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: Container(
+                  padding: EdgeInsets.all(compact ? 14 : 20),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF161616),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.white12),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(icon, size: 24, color: Colors.white70),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              title,
+                              style: const TextStyle(
+                                fontFamily: AppType.semiBold,
+                                color: Colors.white,
+                                fontSize: 18,
+                                height: 1.2,
+                              ),
+                            ),
+                          ),
+                          if (onClose != null) ...[
+                            const SizedBox(width: 8),
+                            IconButton(
+                              onPressed: onClose,
+                              tooltip: closeLabel ??
+                                  MaterialLocalizations.of(context)
+                                      .closeButtonTooltip,
+                              icon: const Icon(Icons.close_rounded, size: 20),
+                              style: IconButton.styleFrom(
+                                foregroundColor: Colors.white70,
+                                backgroundColor: Colors.white10,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadii.button),
                                 ),
                               ),
                             ),
-                            if (onClose != null) ...[
-                              const SizedBox(width: 8),
-                              IconButton(
-                                onPressed: onClose,
-                                tooltip: closeLabel ??
-                                    MaterialLocalizations.of(context)
-                                        .closeButtonTooltip,
-                                icon: const Icon(Icons.close_rounded, size: 20),
-                                style: IconButton.styleFrom(
-                                  foregroundColor: Colors.white70,
-                                  backgroundColor: Colors.white10,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius:
-                                        BorderRadius.circular(AppRadii.button),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        message,
+                        style: const TextStyle(
+                          fontFamily: AppType.regular,
+                          color: Colors.white70,
+                          fontSize: 14,
+                          height: 1.35,
+                        ),
+                      ),
+                      if (hasDiag) ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
+                          decoration: BoxDecoration(
+                            color: Colors.black38,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: Colors.white12),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: SelectableText(
+                                  diag,
+                                  style: const TextStyle(
+                                    fontFamily: 'monospace',
+                                    fontSize: 11,
+                                    color: Colors.white70,
+                                    height: 1.35,
                                   ),
                                 ),
                               ),
+                              IconButton(
+                                visualDensity: VisualDensity.compact,
+                                tooltip: 'Copy diagnostic',
+                                icon: const Icon(
+                                  Icons.copy_rounded,
+                                  size: 16,
+                                  color: Colors.white70,
+                                ),
+                                onPressed: () async {
+                                  await Clipboard.setData(
+                                    ClipboardData(text: diag),
+                                  );
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.maybeOf(context)
+                                        ?.showSnackBar(
+                                      const SnackBar(
+                                        duration: Duration(seconds: 2),
+                                        content: Text('Diagnostic copied'),
+                                      ),
+                                    );
+                                  }
+                                },
+                              ),
                             ],
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          message,
-                          style: const TextStyle(
-                            fontFamily: AppType.regular,
-                            color: Colors.white70,
-                            fontSize: 14,
-                            height: 1.35,
                           ),
                         ),
-                        SizedBox(height: compact ? 12 : 18),
-                        Wrap(spacing: 8, runSpacing: 8, children: actions),
                       ],
-                    ),
+                      SizedBox(height: compact ? 12 : 18),
+                      Wrap(spacing: 8, runSpacing: 8, children: actions),
+                    ],
                   ),
                 ),
               ),
-            );
-          }),
-        ),
-      );
+            ),
+          );
+        }),
+      ),
+    );
+  }
 }

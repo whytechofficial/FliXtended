@@ -445,6 +445,7 @@ class _SeasonScreenState extends State<SeasonScreen>
                         () => _play(episode, episodes, download: true),
                       ),
                       onOpen: () => _openEpisode(episode, episodes),
+                      now: now,
                     ),
                 ],
               );

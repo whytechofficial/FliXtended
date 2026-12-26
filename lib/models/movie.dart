@@ -198,6 +198,7 @@ class MovieDetails {
   List<ProductionCompanies>? productionCompanies;
   List<ProductionCountries>? productionCountries;
   List<SpokenLanguages>? spokenLanguages;
+  List<int>? genreIds;
   // BelongsToCollection? belongsToCollection;
 
   MovieDetails({
@@ -214,6 +215,7 @@ class MovieDetails {
     this.productionCompanies,
     this.productionCountries,
     this.spokenLanguages,
+    this.genreIds,
     this.imdbId,
     this.voteAverage,
     /*this.belongsToCollection*/
@@ -232,6 +234,14 @@ class MovieDetails {
     originalTitle = json['original_title'];
     originalLanguage = json['original_language'];
     releaseDate = json['release_date'];
+    if (json['genres'] is List) {
+      genreIds = (json['genres'] as List)
+          .whereType<Map>()
+          .map((g) => g['id'])
+          .whereType<num>()
+          .map((n) => n.toInt())
+          .toList(growable: false);
+    }
     if (json['production_companies'] != null) {
       productionCompanies = [];
       json['production_companies'].forEach((v) {

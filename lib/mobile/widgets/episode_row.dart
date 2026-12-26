@@ -10,6 +10,7 @@ import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
 import '../../design/skeleton.dart';
 import '../../models/tv.dart';
+import '../../services/release_reminder_service.dart';
 import '../../widgets/liquid_glass.dart';
 import '../../widgets/playback_action.dart';
 import 'media_art.dart';
@@ -34,6 +35,7 @@ class EpisodeRow extends StatelessWidget {
     required this.onPlay,
     this.onDownload,
     this.onOpen,
+    this.now,
     super.key,
   });
 
@@ -49,6 +51,9 @@ class EpisodeRow extends StatelessWidget {
   /// The episode's own page; long press, or tap when it can't be played.
   final VoidCallback? onOpen;
 
+  /// Reference clock for release-date reminder checks (tests).
+  final DateTime? now;
+
   static const stillWidth = 132.0;
 
   @override
@@ -61,10 +66,12 @@ class EpisodeRow extends StatelessWidget {
     final palette = AppPalette.of(context);
     final gutter = AppSpace.gutter(context);
     final locale = Localizations.localeOf(context).toString();
-    final airDate = DateTime.tryParse(episode.airDate ?? '');
+    final airDateRaw = episode.airDate?.trim() ?? '';
+    final airDate = DateTime.tryParse(airDateRaw);
     final runtime = episode.runtime;
     final playable = aired && canPlay;
     final number = episode.episodeNumber;
+    final seasonNumber = episode.seasonNumber ?? 0;
     final title = episode.name?.trim() ?? '';
     final facts = aired
         ? <String>[
@@ -79,6 +86,148 @@ class EpisodeRow extends StatelessWidget {
               });
     final progress = this.progress;
     final downloadable = canDownload && aired && onDownload != null;
+    final canNotifyEpisode = !aired &&
+        number != null &&
+        ReleaseReminderService.computeReleaseNotificationTime(
+              airDateRaw,
+              now: now,
+            ) !=
+            null;
+    final episodeMediaType =
+        ReleaseReminderService.episodeMediaType(seasonNumber, number ?? 0);
+    final episodeReminderTitle = title.isNotEmpty
+        ? '${series.title} · S${seasonNumber}E${number ?? 0} — $title'
+        : '${series.title} · S${seasonNumber}E${number ?? 0}';
+
+    final content = Row(
+      children: <Widget>[
+        ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadii.card),
+          child: SizedBox(
+            width: stillWidth,
+            child: AspectRatio(
+              aspectRatio: 16 / 9,
+              child: Stack(
+                fit: StackFit.expand,
+                children: <Widget>[
+                  MediaArt(
+                    item: series,
+                    path: episode.stillPath ?? series.backdropPath,
+                    width: stillWidth,
+                    size: 'w300/',
+                    placeholder: MediaArt.darkPlaceholder,
+                  ),
+                  if (playable)
+                    Center(
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: const Color(0x73000000),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: const Color(0xD9FFFFFF),
+                            width: 1.5,
+                          ),
+                        ),
+                        child: busy
+                            ? const Padding(
+                                padding: EdgeInsets.all(8),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : PlaybackIcon(
+                                PhosphorIcons.play(PhosphorIconsStyle.fill),
+                                size: 16,
+                                color: const Color(0xFFFFFFFF),
+                              ),
+                      ),
+                    ),
+                  if (progress != null)
+                    PositionedDirectional(
+                      start: 0,
+                      end: 0,
+                      bottom: 0,
+                      child: EpisodeProgressBar(value: progress),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: AppSpace.md),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                number == null || title.isEmpty
+                    ? (title.isEmpty ? '$number' : title)
+                    : '$number. $title',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: AppType.cardTitle.copyWith(color: palette.foreground),
+              ),
+              if (facts.isNotEmpty) ...<Widget>[
+                const SizedBox(height: AppSpace.xs),
+                Text(
+                  facts,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.metadata.copyWith(color: palette.mutedText),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+
+    final Widget? trailingAction = downloadable
+        ? // A glassmorphic circle behind the download icon, like the other
+          // round glass actions (beta89 item 18). The visual circle is 40 dp;
+          // GlassRoundButton keeps the 48 dp tap floor itself.
+          GlassRoundButton(
+            glass: true,
+            tooltip: tr('download_episode'),
+            icon: PhosphorIcons.downloadSimple(),
+            size: 40,
+            iconSize: 20,
+            onPressed: busy ? null : onDownload,
+          )
+        : canNotifyEpisode
+            ? ListenableBuilder(
+                listenable: ReleaseReminderService.instance,
+                builder: (context, _) {
+                  final scheduled = ReleaseReminderService.instance
+                      .isScheduled(episodeMediaType, series.id);
+                  return GlassRoundButton(
+                    glass: true,
+                    tooltip: scheduled
+                        ? 'Reminder set for $airDateRaw'
+                        : 'Notify me on $airDateRaw',
+                    icon: scheduled
+                        ? PhosphorIcons.bellRinging(PhosphorIconsStyle.fill)
+                        : PhosphorIcons.bell(),
+                    iconColor:
+                        scheduled ? LiquidGlass.accentOf(context) : null,
+                    size: 40,
+                    iconSize: 20,
+                    onPressed: () =>
+                        ReleaseReminderService.instance.toggleReminder(
+                      context,
+                      tmdbId: series.id,
+                      mediaType: episodeMediaType,
+                      title: episodeReminderTitle,
+                      releaseDate: airDateRaw,
+                    ),
+                  );
+                },
+              )
+            : null;
+
     final row = InkWell(
       onTap: busy ? null : (playable ? start : onOpen),
       onLongPress: onOpen,
@@ -94,112 +243,22 @@ class EpisodeRow extends StatelessWidget {
           children: <Widget>[
             Row(
               children: <Widget>[
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadii.card),
-                  child: SizedBox(
-                    width: stillWidth,
-                    child: AspectRatio(
-                      aspectRatio: 16 / 9,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: <Widget>[
-                          MediaArt(
-                            item: series,
-                            path: episode.stillPath ?? series.backdropPath,
-                            width: stillWidth,
-                            size: 'w300/',
-                            placeholder: MediaArt.darkPlaceholder,
-                          ),
-                          if (playable)
-                            Center(
-                              child: Container(
-                                width: 34,
-                                height: 34,
-                                decoration: BoxDecoration(
-                                  color: const Color(0x73000000),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: const Color(0xD9FFFFFF),
-                                    width: 1.5,
-                                  ),
-                                ),
-                                child: busy
-                                    ? const Padding(
-                                        padding: EdgeInsets.all(8),
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Colors.white,
-                                        ),
-                                      )
-                                    : PlaybackIcon(
-                                        PhosphorIcons.play(
-                                            PhosphorIconsStyle.fill),
-                                        size: 16,
-                                        color: const Color(0xFFFFFFFF),
-                                      ),
-                              ),
-                            ),
-                          if (progress != null)
-                            PositionedDirectional(
-                              start: 0,
-                              end: 0,
-                              bottom: 0,
-                              child: EpisodeProgressBar(value: progress),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: AppSpace.md),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        number == null || title.isEmpty
-                            ? (title.isEmpty ? '$number' : title)
-                            : '$number. $title',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppType.cardTitle
-                            .copyWith(color: palette.foreground),
-                      ),
-                      if (facts.isNotEmpty) ...<Widget>[
-                        const SizedBox(height: AppSpace.xs),
-                        Text(
-                          facts,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppType.metadata
-                              .copyWith(color: palette.mutedText),
-                        ),
-                      ],
-                    ],
-                  ),
+                  child: aired ? content : Opacity(opacity: .5, child: content),
                 ),
-                if (downloadable)
-                  // A glassmorphic circle behind the download icon, like
-                  // the other round glass actions (beta89 item 18). The
-                  // visual circle is 40 dp; GlassRoundButton keeps the
-                  // 48 dp tap floor itself.
-                  GlassRoundButton(
-                    glass: true,
-                    tooltip: tr('download_episode'),
-                    icon: PhosphorIcons.downloadSimple(),
-                    size: 40,
-                    iconSize: 20,
-                    onPressed: busy ? null : onDownload,
-                  ),
+                if (trailingAction != null) trailingAction,
               ],
             ),
             if ((episode.overview ?? '').trim().isNotEmpty) ...<Widget>[
               const SizedBox(height: AppSpace.sm),
-              Text(
-                episode.overview!.trim(),
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: AppType.body.copyWith(color: palette.secondaryText),
+              Opacity(
+                opacity: aired ? 1 : .5,
+                child: Text(
+                  episode.overview!.trim(),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.body.copyWith(color: palette.secondaryText),
+                ),
               ),
             ],
           ],
@@ -208,8 +267,7 @@ class EpisodeRow extends StatelessWidget {
     );
     return Semantics(
       label: number == null ? title : '$number. $title',
-      // Not out yet: shown, but quieter.
-      child: aired ? row : Opacity(opacity: .5, child: row),
+      child: row,
     );
   }
 }

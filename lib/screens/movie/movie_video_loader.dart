@@ -7,6 +7,8 @@ import 'package:flixquest/functions/network.dart';
 import 'package:flixquest/functions/subtitle_options.dart';
 import 'package:flixquest/functions/video_utils.dart';
 import 'package:flixquest/functions/player_route_handoff.dart';
+import 'package:flixquest/catalog/recommendation_ranking.dart';
+import 'package:flixquest/models/credits.dart';
 import 'package:flixquest/models/movie.dart';
 import 'package:flixquest/models/movie_stream_metadata.dart';
 import 'package:flixquest/models/offline_download.dart';
@@ -81,6 +83,8 @@ class _MovieVideoLoaderState extends State<MovieVideoLoader> {
   /// watched it on one before: the race prefers it, but only inside a
   /// short window — a slow sticky provider must not gate a fast answer.
   String? _stickyProviderCodeName;
+  String? _lastDownloadDiagnostic;
+  final List<String> _failureDiagnostics = <String>[];
   String _scraperApiUrl = '';
   final Map<String, int?> _streamSizeCacheByToken = {};
   PlaybackAdPreload? _adPreload;
@@ -387,7 +391,12 @@ class _MovieVideoLoaderState extends State<MovieVideoLoader> {
 
       // Check if we found a working provider
       if (firstWorkingProviderCode == null && mounted) {
-        _showErrorSheet(tr('movie_vid_404'));
+        final baseMsg = tr('movie_vid_404');
+        final diag = _lastDownloadDiagnostic?.trim();
+        final message = widget.download && diag != null && diag.isNotEmpty
+            ? '$baseMsg\n($diag)'
+            : baseMsg;
+        _showErrorSheet(message);
         return;
       }
 
@@ -484,6 +493,7 @@ class _MovieVideoLoaderState extends State<MovieVideoLoader> {
               videoHeaders: videoHeaders,
               videoSizeTokens: videoSizeTokens,
               initialVideoLinks: movieVideoLinks ?? const [],
+              initialDiagnostic: selection?.result.diagnostic,
               prefetchedProviderResults: selection?.batchResults ?? const {},
               subtitleStyle:
                   Provider.of<SettingsProvider>(context).subtitleTextStyle,
@@ -566,7 +576,7 @@ class _MovieVideoLoaderState extends State<MovieVideoLoader> {
           movieId: _metadata.movieId!,
           scraperApiUrl: _scraperApiUrl,
           title: _metadata.movieName,
-          releaseYear: _metadata.releaseYear,
+          releaseYear: _metadata.effectiveReleaseYear,
           runtimeMinutes: _metadata.runtime,
           originalLanguage: _metadata.originalLanguage,
         );
@@ -578,6 +588,13 @@ class _MovieVideoLoaderState extends State<MovieVideoLoader> {
             0;
         final providerSucceeded =
             result.success && result.videoLinks?.isNotEmpty == true;
+        final diagText = result.diagnostic?.trim();
+        if (!providerSucceeded && diagText != null && diagText.isNotEmpty) {
+          if (widget.download) _lastDownloadDiagnostic = diagText;
+          if (!_failureDiagnostics.contains(diagText)) {
+            _failureDiagnostics.add(diagText);
+          }
+        }
         settings.analytics.trackProviderAttempt(
           mediaType: 'movie',
           contentId: _metadata.movieId,
@@ -623,11 +640,15 @@ class _MovieVideoLoaderState extends State<MovieVideoLoader> {
     final useTvPlayer = widget.useTvPlayer;
     final onTvPlayerExit = widget.onTvPlayerExit;
     final adStage = widget.adStage;
+    final diag = _failureDiagnostics.isNotEmpty
+        ? _failureDiagnostics.join('\n')
+        : _lastDownloadDiagnostic;
     navigator.pop();
     ReportErrorWidget.show(
       navigator.context,
       title: download ? 'Download unavailable' : null,
       error: message,
+      diagnostic: diag,
       onRetry: () => navigator.push(
         MaterialPageRoute<void>(
           builder: (_) => MovieVideoLoader(
@@ -743,6 +764,30 @@ class _MovieVideoLoaderState extends State<MovieVideoLoader> {
       return true;
     }
 
+    String? selectedMuxedAudioLanguage;
+    {
+      final list = movieVideoLinks ?? const <RegularVideoLinks>[];
+      if (list.isNotEmpty) {
+        final picked = list.where((l) {
+          final key = (l.server?.trim().isNotEmpty == true)
+              ? '${l.server!.trim()} • ${l.quality}'
+              : l.quality;
+          return key == quality && l.url == url;
+        }).firstOrNull ??
+            list.where((l) {
+              final key = (l.server?.trim().isNotEmpty == true)
+                  ? '${l.server!.trim()} • ${l.quality}'
+                  : l.quality;
+              return key == quality;
+            }).firstOrNull ??
+            list.firstWhere(
+              (l) => l.quality == quality,
+              orElse: () => list.first,
+            );
+        selectedMuxedAudioLanguage = picked.effectiveMuxedAudioSpec;
+      }
+    }
+
     final posterPath = _metadata.posterPath;
     final subtitleTrack = _preferredSubtitle(movieVideoSubs);
     try {
@@ -785,6 +830,7 @@ class _MovieVideoLoaderState extends State<MovieVideoLoader> {
                 maxVideoHeight: _qualityHeight(quality),
                 headers: downloadHeaders,
                 audioTrack: audioSelection.track,
+                muxedAudioLanguage: selectedMuxedAudioLanguage,
                 contentId: _metadata.movieId,
                 subtitleTrackUrl: subtitleTrack?.url,
                 subtitleTrackName: subtitleTrack?.language,
@@ -949,34 +995,129 @@ class _MovieVideoLoaderState extends State<MovieVideoLoader> {
     };
   }
 
-  /// TMDB's "recommendations" is frequently empty for newer or niche titles, so
-  /// fall back to the broader "similar" list before giving up.
+  /// Fetches P1 (recommendations), P2 (similar), movie details, and credits in
+  /// parallel, then P3 (language + genre) and P4 (top-5 billed cast) discover
+  /// pools, ranking by language > genre > cast and capping at 10 (Beta 162 Fix 5).
   Future<List<MovieRecommendation>> _loadRecommendations({
     required int movieId,
     required bool isProxyEnabled,
     required String proxyUrl,
     required String language,
   }) async {
-    var movies = await _fetchRecommendationList(
-      label: 'recommendations',
-      endpoint: Endpoints.getMovieRecommendations(movieId, 1, language),
-      isProxyEnabled: isProxyEnabled,
-      proxyUrl: proxyUrl,
-    );
-    if (movies.isEmpty) {
-      debugPrint(
-        '[MovieRecommendationsDebug][FALLBACK_SIMILAR] movieId=$movieId',
-      );
-      movies = await _fetchRecommendationList(
-        label: 'similar',
-        endpoint: Endpoints.getSimilarMovies(movieId, 1, language),
+    Future<MovieDetails?> loadDetailsQuietly() async {
+      try {
+        return await fetchMovieDetails(
+          Endpoints.movieDetailsUrl(movieId, language),
+          isProxyEnabled,
+          proxyUrl,
+        );
+      } catch (_) {
+        return null;
+      }
+    }
+
+    Future<Credits?> loadCreditsQuietly() async {
+      try {
+        return await fetchCredits(
+          Endpoints.getCreditsUrl(movieId, language),
+          isProxyEnabled,
+          proxyUrl,
+        );
+      } catch (_) {
+        return null;
+      }
+    }
+
+    final initial = await Future.wait<Object?>([
+      _fetchRecommendationList(
+        label: 'recommendations',
+        endpoint:
+            '${Endpoints.getMovieRecommendations(movieId, 1, language)}&include_adult=${settings.isAdult}',
         isProxyEnabled: isProxyEnabled,
         proxyUrl: proxyUrl,
-      );
-    }
-    return movies
-        .take(10)
-        .map(MovieRecommendation.fromMovie)
+      ),
+      _fetchRecommendationList(
+        label: 'similar',
+        endpoint:
+            '${Endpoints.getSimilarMovies(movieId, 1, language)}&include_adult=${settings.isAdult}',
+        isProxyEnabled: isProxyEnabled,
+        proxyUrl: proxyUrl,
+      ),
+      loadDetailsQuietly(),
+      loadCreditsQuietly(),
+    ]);
+
+    final p1 = (initial[0] as List<Movie>).take(20).toList(growable: false);
+    final p2 = (initial[1] as List<Movie>).take(20).toList(growable: false);
+    final details = initial[2] as MovieDetails?;
+    final credits = initial[3] as Credits?;
+
+    final origLang = (details?.originalLanguage?.trim().isNotEmpty == true
+            ? details!.originalLanguage!.trim()
+            : (_metadata.originalLanguage?.trim() ?? ''))
+        .toLowerCase();
+    final genreIds = details?.genreIds ?? const <int>[];
+    final castIds = topBilledCastIds(credits);
+
+    final discover = await Future.wait<List<Movie>>([
+      if (origLang.isNotEmpty && genreIds.isNotEmpty)
+        _fetchRecommendationList(
+          label: 'lang_genre',
+          endpoint: Endpoints.discoverRelatedMoviesUrl(
+            language,
+            page: 1,
+            includeAdult: settings.isAdult,
+            originalLanguage: origLang,
+            genreIds: genreIds,
+          ),
+          isProxyEnabled: isProxyEnabled,
+          proxyUrl: proxyUrl,
+        )
+      else
+        Future<List<Movie>>.value(const <Movie>[]),
+      if (castIds.isNotEmpty)
+        _fetchRecommendationList(
+          label: 'cast',
+          endpoint: Endpoints.discoverRelatedMoviesUrl(
+            language,
+            page: 1,
+            includeAdult: settings.isAdult,
+            castIds: castIds,
+          ),
+          isProxyEnabled: isProxyEnabled,
+          proxyUrl: proxyUrl,
+        )
+      else
+        Future<List<Movie>>.value(const <Movie>[]),
+    ]);
+
+    final p3 = discover[0].take(20).toList(growable: false);
+    final p4 = discover[1].take(20).toList(growable: false);
+
+    final currentReleaseYear = parseReleaseYear(details?.releaseDate) ??
+        parseReleaseYear(_metadata.releaseDate) ??
+        ((_metadata.releaseYear != null && _metadata.releaseYear! > 0)
+            ? _metadata.releaseYear
+            : null);
+
+    final ranked = mergeAndRankMovies(
+      currentMovieId: movieId,
+      recommendationsPool: p1,
+      similarPool: p2,
+      languageGenrePool: p3,
+      castPool: p4,
+      currentOriginalLanguage: origLang.isNotEmpty ? origLang : null,
+      currentGenreIds: genreIds.toSet(),
+      currentReleaseYear: currentReleaseYear,
+      cap: 10,
+    );
+    return ranked
+        .map(
+          (entry) => MovieRecommendation.fromMovie(
+            entry.movie,
+            castMatch: entry.castMatch,
+          ),
+        )
         .toList(growable: false);
   }
 

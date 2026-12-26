@@ -12,6 +12,7 @@ class ProviderVideoSource {
   final Map<String, String> videoSizeTokens;
   final List<BetterPlayerSubtitlesSource> subtitles;
   final List<RegularVideoLinks> rawVideoLinks;
+  final String? diagnostic;
 
   ProviderVideoSource({
     required this.providerCode,
@@ -22,5 +23,6 @@ class ProviderVideoSource {
     this.videoSizeTokens = const {},
     required this.subtitles,
     this.rawVideoLinks = const [],
+    this.diagnostic,
   });
 }

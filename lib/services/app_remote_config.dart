@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:firebase_remote_config/firebase_remote_config.dart';
@@ -146,7 +147,7 @@ class AppRemoteConfig {
           jsonEncode(Kanchipuram.defaultHostIdentities),
       kanchipuramPlayerDomainFallbackKey:
           Kanchipuram.defaultPlayerDomainFallback,
-      kanchipuramResolveHostKey: 'net78.cc',
+      kanchipuramResolveHostKey: 'netmirror.film',
       kanchipuramTimezoneKey: Kanchipuram.defaultTimezone,
       kanchipuramRequestLangKey: Kanchipuram.defaultRequestLang,
       nalandaApiHostsKey: jsonEncode(NetMirror.defaultBases),
@@ -296,6 +297,7 @@ class AppRemoteConfig {
       timezone: remoteConfig.getString(kanchipuramTimezoneKey),
       requestLang: remoteConfig.getString(kanchipuramRequestLangKey),
     );
+    unawaited(Kanchipuram.wipeLegacySignInPrefs());
     NetMirror.configureHosts(
       NetMirror.parseHostList(remoteConfig.getString(nalandaApiHostsKey)),
     );

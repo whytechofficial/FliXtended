@@ -30,6 +30,7 @@ import androidx.media3.exoplayer.offline.ProgressiveDownloader
 import androidx.media3.exoplayer.scheduler.Requirements
 import org.json.JSONObject
 import uz.shs.better_player_plus.DisguisedSegmentDataSource
+import uz.shs.better_player_plus.TsAudioPidFilterDataSource
 import java.io.File
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.ExecutorService
@@ -320,6 +321,7 @@ class StreamDownloadStore private constructor(context: Context) {
         put("posterUrl", arguments["posterUrl"] as? String ?: "")
         put("format", arguments["format"] as? String ?: "")
         put("audioTrackName", arguments["audioTrackName"] as? String ?: "")
+        put("muxedAudioLanguage", arguments["muxedAudioLanguage"] as? String ?: "")
         (arguments["audioTrack"] as? Map<*, *>)?.let { put("audioTrack", JSONObject(it)) }
         put("contentId", (arguments["contentId"] as? Number)?.toInt() ?: 0)
         put("seasonNumber", (arguments["seasonNumber"] as? Number)?.toInt() ?: -1)
@@ -400,9 +402,22 @@ class StreamDownloadStore private constructor(context: Context) {
                 .setUserAgent("FlixQuest/4.0")
                 .setDefaultRequestProperties(headers)
 
-        /** HLS segments can arrive hidden in images; unwrap them before caching, as the player does. */
-        fun mediaFactory(mimeType: String?, http: DataSource.Factory): DataSource.Factory =
-            if (mimeType == MimeTypes.APPLICATION_M3U8) DisguisedSegmentDataSource.Factory(http) else http
+        /** HLS segments can arrive hidden in images; unwrap them before caching, as the player does.
+         *  When [muxedAudioLanguage] is non-blank (Castle/Hampi shared-mux TS), filter audio PIDs
+         *  so the offline file carries only the selected language. */
+        fun mediaFactory(
+            mimeType: String?,
+            http: DataSource.Factory,
+            muxedAudioLanguage: String? = null,
+        ): DataSource.Factory {
+            if (mimeType != MimeTypes.APPLICATION_M3U8) return http
+            val unwrapped: DataSource.Factory = DisguisedSegmentDataSource.Factory(http)
+            return if (!muxedAudioLanguage.isNullOrBlank()) {
+                TsAudioPidFilterDataSource.Factory(unwrapped, muxedAudioLanguage)
+            } else {
+                unwrapped
+            }
+        }
     }
 }
 
@@ -413,11 +428,13 @@ private class HeaderAwareDownloaderFactory(
 ) : DownloaderFactory {
     override fun createDownloader(request: DownloadRequest): Downloader {
         val metadata = StreamDownloadStore.requestMetadata(request)
+        val muxedLang = metadata.optString("muxedAudioLanguage").ifBlank { null }
         val upstream = StreamDownloadStore.mediaFactory(
             request.mimeType,
             StreamDownloadStore.httpFactory(
                 StreamDownloadStore.metadataHeaders(metadata),
             ),
+            muxedLang,
         )
         val cacheFactory = CacheDataSource.Factory()
             .setCache(cache)

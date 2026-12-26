@@ -20,6 +20,14 @@ class MovieStreamMetadata {
   List<MovieRecommendation>? recommendations; // Top 10 recommended movies
   Function(int movieId)? onMovieChange; // Callback to load new movie
 
+  int? get effectiveReleaseYear {
+    if (releaseYear != null && releaseYear! > 0) return releaseYear;
+    final raw = releaseDate?.trim() ?? '';
+    if (raw.isEmpty) return null;
+    final y = int.tryParse(raw.split('-').first);
+    return (y != null && y > 0) ? y : null;
+  }
+
   MovieStreamMetadata({
     required this.backdropPath,
     required this.elapsed,
@@ -48,6 +56,9 @@ class MovieRecommendation {
   final String? overview;
   final num? voteAverage;
   final String? releaseDate;
+  final String? originalLanguage;
+  final List<int> genreIds;
+  final bool castMatch;
 
   MovieRecommendation({
     required this.movieId,
@@ -57,9 +68,19 @@ class MovieRecommendation {
     this.overview,
     this.voteAverage,
     this.releaseDate,
+    this.originalLanguage,
+    this.genreIds = const <int>[],
+    this.castMatch = false,
   });
 
-  factory MovieRecommendation.fromMovie(dynamic movie) {
+  factory MovieRecommendation.fromMovie(
+    dynamic movie, {
+    bool castMatch = false,
+  }) {
+    final rawGenres = movie.genreIds;
+    final genres = rawGenres is List<int>
+        ? List<int>.unmodifiable(rawGenres)
+        : const <int>[];
     return MovieRecommendation(
       movieId: movie.id ?? 0,
       title: movie.title ?? 'Unknown Title',
@@ -68,6 +89,9 @@ class MovieRecommendation {
       overview: movie.overview,
       voteAverage: movie.voteAverage,
       releaseDate: movie.releaseDate,
+      originalLanguage: movie.originalLanguage,
+      genreIds: genres,
+      castMatch: castMatch,
     );
   }
 }

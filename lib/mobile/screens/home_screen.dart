@@ -604,7 +604,7 @@ class _HomeScreenState extends State<HomeScreen>
       ),
       FilterChipSpec(
         label: 'Surprise',
-        icon: PhosphorIcons.shuffle(),
+        icon: PhosphorIcons.diceFive(),
         onTap: () => _surpriseMe(feed, continueWatching, myList),
       ),
     ];
@@ -705,7 +705,7 @@ class _HomeHeader extends StatelessWidget {
   final List<FilterChipSpec> chips;
   final VoidCallback onDownloads;
 
-  static const _appBarHeight = 52.0;
+  static const _appBarHeight = 66.0;
   static const barHeight = _appBarHeight + FilterChips.height + 12;
 
   @override
@@ -719,37 +719,41 @@ class _HomeHeader extends StatelessWidget {
           SizedBox(
             height: _appBarHeight,
             child: Padding(
-              padding: EdgeInsetsDirectional.fromSTEB(gutter, 0, gutter - 8, 0),
+              padding: EdgeInsetsDirectional.fromSTEB(gutter, 0, gutter, 0),
               // Beta111 item 2: the bar is the standing header model
-              // now — the F logo in a circle on the left (the same 40
+              // now — the F logo in a circle on the left (the same 52
               // dp glass circle as the downloads button), the
               // "Flixtended" wordmark in a heading pill in the centre,
               // the downloads circle on the right — all three the same
-              // height, one even row. The wordmark keeps its own type
-              // (FigtreeBlack 20, theme accent — gold by default, the
-              // dynamic colour with Material 3 theming on, beta108
-              // item 5), only its container and position change.
+              // height, one even row. Beta164 Fix 3: stretch the pill
+              // (hugTitle: false) and use symmetric outer gutters so
+              // left, right, and vertical visual gaps all equal 10dp
+              // (_appBarHeight 66 - titleHeight 54 = 12 => 6 below pill,
+              // plus ExpandingFilterBar top inset (48 - 40)/2 = 4 => 10).
               child: Semantics(
                 header: true,
                 label: 'FliXtended',
                 child: GlassHeaderRow(
                   glass: true,
+                  titlePillKey: const Key('homeHeaderPill'),
                   title: 'FLIXTENDED',
-                  titleHeight: 40,
-                  hugTitle: true,
+                  titleHeight: 54,
+                  titleHorizontalPadding: 18,
+                  hugTitle: false,
                   titleStyle: TextStyle(
                     color: Theme.of(context).colorScheme.primary,
                     fontFamily: 'FigtreeBlack',
-                    fontSize: 20,
+                    fontSize: 24,
                     height: 1,
-                    letterSpacing: 1.2,
+                    letterSpacing: 1.6,
                   ),
                   leading: SantaHatOverlay(
                     // Beta125: the F logo wears the Santa hat while
                     // Christmas is live (Dec 1–27); the overlay's gate
                     // is the same showSnowCaps switch as the snow caps.
                     child: SizedBox.square(
-                      dimension: 40,
+                      key: const Key('homeHeaderLogo'),
+                      dimension: 52,
                       child: LiquidGlass(
                         borderRadius: BorderRadius.circular(999),
                         blurSigma: 12,
@@ -761,7 +765,7 @@ class _HomeHeader extends StatelessWidget {
                           child: AppLogo(
                             fallbackAsset:
                                 'assets/images/flixtended_mark.svg',
-                            height: 26,
+                            height: 34,
                           ),
                         ),
                       ),
@@ -769,15 +773,15 @@ class _HomeHeader extends StatelessWidget {
                   ),
                   trailing:
                       // A round glass button, so the icon reads over the
-                      // hero wash behind the bar. The glass is 40 dp; the
-                      // button stays 48, the tap target the guideline wants.
+                      // hero wash behind the bar. Glass and tap target are 52 dp.
                       SizedBox.square(
-                    dimension: 48,
+                    key: const Key('homeHeaderDownloads'),
+                    dimension: 52,
                     child: Stack(
                       alignment: Alignment.center,
                       children: <Widget>[
                         SizedBox.square(
-                          dimension: 40,
+                          dimension: 52,
                           child: LiquidGlass(
                             borderRadius: BorderRadius.circular(999),
                             blurSigma: 12,
@@ -793,13 +797,13 @@ class _HomeHeader extends StatelessWidget {
                           color: palette.foreground,
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints.tightFor(
-                            width: 48,
-                            height: 48,
+                            width: 52,
+                            height: 52,
                           ),
                           onPressed: onDownloads,
                           icon: Icon(
                             PhosphorIcons.downloadSimple(),
-                            size: 22,
+                            size: 27,
                           ),
                         ),
                       ],
@@ -809,12 +813,28 @@ class _HomeHeader extends StatelessWidget {
               ),
             ),
           ),
-          ExpandingFilterBar(chips: chips),
+          ExpandingFilterBar(
+            chips: chips,
+            containerKey: const Key('homeCategoryPill'),
+          ),
         ],
       ),
     );
   }
 }
+
+/// Exposes [_HomeHeader] for layout regression tests without duplicating it.
+@visibleForTesting
+Widget buildHomeHeaderForTesting({
+  required double topInset,
+  required List<FilterChipSpec> chips,
+  required VoidCallback onDownloads,
+}) =>
+    _HomeHeader(
+      topInset: topInset,
+      chips: chips,
+      onDownloads: onDownloads,
+    );
 
 /// The upcoming row's badge: its release date, "MAY 3", in the app's
 /// language where the date formats for it are loaded.

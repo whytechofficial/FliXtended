@@ -18,6 +18,44 @@ import 'media_art.dart';
 import 'poster_card.dart';
 import 'section_header.dart';
 
+/// Indian languages in "Top 10 in India Today" — MOVIES ONLY (Beta 159, Fix 3).
+const Set<String> kIndiaTopTenIndianLanguages = <String>{
+  'ml',
+  'ta',
+  'hi',
+  'te',
+  'kn',
+  'bn',
+  'mr',
+};
+
+/// Global languages in "Top 10 in India Today" — MIX of movies + series.
+const Set<String> kIndiaTopTenMixedLanguages = <String>{
+  'en',
+  'ja',
+  'ko',
+};
+
+/// Resolves which media kinds "Top 10 in India Today" fetches per language.
+/// - Indian languages (`ml`, `ta`, `hi`, `te`, `kn`, `bn`, `mr`): movies only.
+/// - English, Japanese, Korean (`en`, `ja`, `ko`): mix of movies + series.
+@visibleForTesting
+({bool movies, bool series}) indiaTopTenMediaKinds(
+  String languageCode,
+  HomeFilter filter,
+) {
+  if (kIndiaTopTenIndianLanguages.contains(languageCode)) {
+    return (movies: true, series: false);
+  }
+  if (kIndiaTopTenMixedLanguages.contains(languageCode)) {
+    return (
+      movies: filter.shows(MediaKind.movie),
+      series: filter.shows(MediaKind.series),
+    );
+  }
+  return (movies: true, series: false);
+}
+
 /// "Top 10 in India Today" section with horizontal language chips
 /// (Malayalam, English, Tamil, Hindi, Telugu, Bengali, Marathi, Kannada,
 /// Japanese, Korean). Tapping a chip swaps the numbered 1–10 row to that
@@ -116,26 +154,39 @@ class _IndiaTopTenRowState extends State<IndiaTopTenRow> {
     }
     final sw = Stopwatch()..start();
     List<MediaItem> result;
+    var movieCount = 0;
+    var seriesCount = 0;
     try {
       if (widget.loader != null) {
         result = await widget.loader!(languageCode, widget.filter);
       } else {
         const catalog = CatalogController();
+        final kinds = indiaTopTenMediaKinds(languageCode, widget.filter);
         final futures = <Future<List<MediaItem>>>[
-          if (widget.filter.shows(MediaKind.movie))
-            catalog.loadRow(
-              kind: MediaKind.movie,
-              url: Endpoints.topTenIndiaMoviesUrl(appLanguage, languageCode),
-              settings: settings,
-              dependencies: deps,
-            ),
-          if (widget.filter.shows(MediaKind.series))
-            catalog.loadRow(
-              kind: MediaKind.series,
-              url: Endpoints.topTenIndiaSeriesUrl(appLanguage, languageCode),
-              settings: settings,
-              dependencies: deps,
-            ),
+          if (kinds.movies)
+            catalog
+                .loadRow(
+                  kind: MediaKind.movie,
+                  url: Endpoints.topTenIndiaMoviesUrl(appLanguage, languageCode),
+                  settings: settings,
+                  dependencies: deps,
+                )
+                .then((list) {
+              movieCount = list.length;
+              return list;
+            }),
+          if (kinds.series)
+            catalog
+                .loadRow(
+                  kind: MediaKind.series,
+                  url: Endpoints.topTenIndiaSeriesUrl(appLanguage, languageCode),
+                  settings: settings,
+                  dependencies: deps,
+                )
+                .then((list) {
+              seriesCount = list.length;
+              return list;
+            }),
         ];
         final lists = await Future.wait(futures);
         result = interleave(lists).take(10).toList(growable: false);
@@ -145,8 +196,8 @@ class _IndiaTopTenRowState extends State<IndiaTopTenRow> {
     }
     sw.stop();
     debugPrint(
-      '[HomePerf] Top10India lang=$languageCode loaded ${result.length} items '
-      'in ${sw.elapsedMilliseconds}ms',
+      '[HomePerf] Top10India lang=$languageCode movies=$movieCount series=$seriesCount '
+      'loaded ${result.length} items in ${sw.elapsedMilliseconds}ms',
     );
     if (widget.loader == null && result.isNotEmpty) {
       _sessionCache[key] = result;

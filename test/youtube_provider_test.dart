@@ -1628,7 +1628,7 @@ void main() {
           ),
           _videoRenderer(
             videoId: 'remake-2012',
-            title: 'Thandavam 2012 Tamil Full Movie',
+            title: 'Thandavam (2012) Tamil Full Movie',
             length: '2:25:00',
             channelId: _millenniumChannel,
             owner: 'Millennium Cinemas',

@@ -157,3 +157,18 @@ int _byEpisodeThenCreated(OfflineDownload a, OfflineDownload b) {
   if (aEp == null && bEp != null) return 1;
   return a.createdAt.compareTo(b.createdAt);
 }
+
+/// Shared speed formatter for every download row (Beta 162 Fix 8).
+/// Uses binary 1024 units consistently (matches existing `_formatBytes` and
+/// `offline_download_test.dart` which expects `2 * 1024 * 1024` -> `2.0 MB/s`).
+/// - `< 1024` B/s  -> `B/s`
+/// - `< 1 MB/s`    -> `KB/s` (1 decimal)
+/// - `>= 1 MB/s`   -> `MB/s` (1 decimal)
+String formatDownloadSpeed(double bytesPerSecond) {
+  if (!bytesPerSecond.isFinite || bytesPerSecond <= 0) return '0 B/s';
+  if (bytesPerSecond < 1024) return '${bytesPerSecond.round()} B/s';
+  final kb = bytesPerSecond / 1024;
+  if (kb < 1024) return '${kb.toStringAsFixed(1)} KB/s';
+  final mb = kb / 1024;
+  return '${mb.toStringAsFixed(1)} MB/s';
+}

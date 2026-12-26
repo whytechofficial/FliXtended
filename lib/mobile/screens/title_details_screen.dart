@@ -12,6 +12,7 @@ import '../../catalog/details_controller.dart';
 import '../../catalog/details_play.dart';
 import '../../catalog/episode_choice.dart';
 import '../../catalog/media_item.dart';
+import '../../catalog/recommendation_ranking.dart';
 import '../../catalog/title_details_source.dart';
 import '../../catalog/title_logos.dart';
 import '../../controllers/bookmark_database_controller.dart';
@@ -586,32 +587,102 @@ class _TitleDetailsScreenState extends State<TitleDetailsScreen> {
       _likeFailed = false;
     });
     final page = _likePage + 1;
-    var failures = 0;
-    Future<List<MediaItem>> settle(Future<List<MediaItem>> load) async {
+    var coreFailures = 0;
+    Future<List<MediaItem>> settleCore(Future<List<MediaItem>> load) async {
       try {
         return await load;
       } catch (_) {
-        failures++;
+        coreFailures++;
         return const <MediaItem>[];
       }
     }
 
-    final results = await Future.wait(<Future<List<MediaItem>>>[
-      settle(_source.recommendations(_item, page)),
-      settle(_source.similar(_item, page)),
+    Future<List<MediaItem>> settleOptional(Future<List<MediaItem>> load) async {
+      try {
+        return await load;
+      } catch (_) {
+        return const <MediaItem>[];
+      }
+    }
+
+    // Quietly collect genres / credits / original language / year without blocking on errors.
+    List<int> genreIds = _item.genreIds;
+    List<int> castIds = const <int>[];
+    String? originalLanguage = _item.originalLanguage;
+    int? releaseYear = parseReleaseYear(_item.releaseDate);
+    if (page == 1) {
+      try {
+        final loadedGenres = await _genres;
+        final ids = loadedGenres
+            .map((g) => g.genreID)
+            .whereType<int>()
+            .toList(growable: false);
+        if (ids.isNotEmpty) genreIds = ids;
+      } catch (_) {}
+      if (_isMovie) {
+        if (originalLanguage == null ||
+            originalLanguage.trim().isEmpty ||
+            releaseYear == null) {
+          try {
+            final details = await _movie;
+            if (originalLanguage == null || originalLanguage.trim().isEmpty) {
+              originalLanguage = details?.originalLanguage;
+            }
+            releaseYear ??= parseReleaseYear(details?.releaseDate);
+          } catch (_) {}
+        }
+        try {
+          final loadedCredits = await _credits;
+          castIds = topBilledCastIds(loadedCredits);
+        } catch (_) {}
+      }
+    }
+
+    final pools = await Future.wait(<Future<List<MediaItem>>>[
+      settleCore(_source.recommendations(_item, page)),
+      settleCore(_source.similar(_item, page)),
+      if (page == 1 &&
+          _isMovie &&
+          (originalLanguage?.trim().isNotEmpty ?? false) &&
+          genreIds.isNotEmpty)
+        settleOptional(
+          _source.languageGenreRelated(
+            _item,
+            originalLanguage: originalLanguage!.trim(),
+            genreIds: genreIds,
+            page: 1,
+          ),
+        )
+      else
+        Future<List<MediaItem>>.value(const <MediaItem>[]),
+      if (page == 1 && _isMovie && castIds.isNotEmpty)
+        settleOptional(_source.castRelated(_item, castIds, page: 1))
+      else
+        Future<List<MediaItem>>.value(const <MediaItem>[]),
     ]);
+
     if (!mounted) return;
     setState(() {
       _likeLoading = false;
-      if (failures == 2) {
+      if (coreFailures == 2 && pools[2].isEmpty && pools[3].isEmpty) {
         _likeFailed = true;
         return;
       }
       _likePage = page;
       final known = _like.map((item) => item.stableId).toSet();
-      final fresh = moreLikeThis(_item, results[0], results[1])
-          .where((item) => known.add(item.stableId))
-          .toList();
+      final ranked = mergeAndRankMediaItems(
+        current: _item,
+        recommendationsPool: pools[0].take(20).toList(growable: false),
+        similarPool: pools[1].take(20).toList(growable: false),
+        languageGenrePool: pools[2].take(20).toList(growable: false),
+        castPool: pools[3].take(20).toList(growable: false),
+        currentOriginalLanguage: originalLanguage,
+        currentGenreIds: genreIds.toSet(),
+        currentReleaseYear: releaseYear,
+        cap: 40,
+      );
+      final fresh =
+          ranked.where((item) => known.add(item.stableId)).toList();
       _like.addAll(fresh);
       _likeDone = fresh.isEmpty;
     });

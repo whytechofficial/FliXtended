@@ -66,6 +66,51 @@ final RegExp _subtagMarker = RegExp(r'[-_]');
 /// as "English" or "Spanish" in the app's current language, with any `#2` or
 /// `(HI)` marker preserved. A label that is not a language ("Director's
 /// commentary") is returned cleaned up rather than hidden.
+/// Display names for common Indian language codes (hin/kan/mal/tam/tel etc.)
+/// that are absent from `appLanguages` / `en.json` so native ExoPlayer audio
+/// tracks always show human-readable names (Beta 163 Fix 1).
+const Map<String, ({String name, List<String> codes})> _extraLanguageNames = {
+  'te': (name: 'Telugu', codes: ['te', 'tel', 'telugu']),
+  'ta': (name: 'Tamil', codes: ['ta', 'tam', 'tamil']),
+  'ml': (name: 'Malayalam', codes: ['ml', 'mal', 'malayalam']),
+  'kn': (name: 'Kannada', codes: ['kn', 'kan', 'kannada']),
+  'bn': (name: 'Bengali', codes: ['bn', 'ben', 'bengali']),
+  'mr': (name: 'Marathi', codes: ['mr', 'mar', 'marathi']),
+  'pa': (name: 'Punjabi', codes: ['pa', 'pan', 'punjabi']),
+  'gu': (name: 'Gujarati', codes: ['gu', 'guj', 'gujarati']),
+  'ur': (name: 'Urdu', codes: ['ur', 'urd', 'urdu']),
+};
+
+String? _canonicalLanguageCode(String? raw) {
+  final lowered = (raw ?? '').trim().toLowerCase();
+  if (lowered.isEmpty) return null;
+  final candidates = <String>[
+    lowered,
+    ...lowered.split(_subtagMarker).where((p) => p.isNotEmpty),
+  ];
+  for (final c in candidates) {
+    for (final entry in appLanguages) {
+      if (entry.code == c ||
+          entry.aliases.contains(c) ||
+          entry.translationKey == c) {
+        return entry.code;
+      }
+    }
+    for (final entry in _extraLanguageNames.entries) {
+      if (entry.value.codes.contains(c)) return entry.key;
+    }
+  }
+  return lowered;
+}
+
+/// True when two language tags refer to the same language across ISO 639-1,
+/// ISO 639-2/B, or English names (e.g. `te`, `tel`, and `Telugu`).
+bool languageCodesMatch(String? a, String? b) {
+  final ca = _canonicalLanguageCode(a);
+  final cb = _canonicalLanguageCode(b);
+  return ca != null && cb != null && ca == cb;
+}
+
 String languageDisplayName(String? label) {
   final raw = label?.trim() ?? '';
   if (raw.isEmpty) return '';
@@ -86,8 +131,17 @@ String languageDisplayName(String? label) {
   final suffix = markers.isEmpty ? '' : ' ${markers.join(' ')}';
 
   final language = _findLanguage(base);
-  if (language == null) return '$base$suffix';
-  return '${tr(language.translationKey)}$suffix';
+  if (language != null) return '${tr(language.translationKey)}$suffix';
+  final lowered = base.toLowerCase();
+  for (final candidate in <String>[
+    lowered,
+    ...lowered.split(_subtagMarker).where((part) => part.isNotEmpty),
+  ]) {
+    for (final entry in _extraLanguageNames.values) {
+      if (entry.codes.contains(candidate)) return '${entry.name}$suffix';
+    }
+  }
+  return '$base$suffix';
 }
 
 LanguageEntry? _findLanguage(String base) {

@@ -26,50 +26,124 @@ class FilterChipSpec {
   final IconData? icon;
 }
 
-/// Home's expanding icon-first filter bar (Beta 158, Aadil's Option 1):
-/// all pills stay visible at once with NO horizontal scroll. The selected
-/// pill expands smoothly to show icon + name; unselected pills and action
-/// pills render icon-only so every choice fits cleanly on 360dp and 412dp.
+/// Home's grouped icon-first filter bar (Beta 159, Fix 2 — Google Photos model):
+/// - ONE grouped pill container holding All / Movies / Series / Live TV /
+///   Categories, hugging its content with no wasted empty space inside.
+/// - Selected section expands smoothly to icon + name inside the container;
+///   unselected sections are icon-only with icons centered in their circles.
+/// - Surprise sits beside the container as a SEPARATE gold (#D89838) circle
+///   action button (dice icon, never becomes selected).
+/// - All items stay visible at once with NO horizontal scroll at 360dp/412dp
+///   and 48dp tap target height + Semantics labels preserved.
 class ExpandingFilterBar extends StatelessWidget {
   const ExpandingFilterBar({
     required this.chips,
-    this.gap = 0.0,
-    this.collapsedWidth = 38.0,
+    this.surprise,
+    this.gap = 10.0,
+    this.collapsedWidth = 40.0,
     this.minTapTargetWidth = 48.0,
+    this.containerKey,
     super.key,
   });
 
   final List<FilterChipSpec> chips;
+
+  /// Optional explicit Surprise action spec. If omitted and the last item of
+  /// [chips] is labelled `'Surprise'`, it is rendered as the separate gold
+  /// circle button automatically.
+  final FilterChipSpec? surprise;
+
+  /// Gap between the grouped pill container and the separate Surprise button.
   final double gap;
+
+  /// Visual width of each unselected icon circle inside the grouped container.
   final double collapsedWidth;
+
+  /// Tap target dimension for the separate Surprise circle button (48dp a11y).
   final double minTapTargetWidth;
+
+  /// Optional test key attached to the grouped category pill surface.
+  final Key? containerKey;
+
+  static const double containerPadding = 3.0;
+  static const double containerHeight = FilterChips.pillHeight + containerPadding * 2;
+  static const double surpriseCircleSize = 40.0;
 
   @override
   Widget build(BuildContext context) {
     final gutter = AppSpace.gutter(context);
+    FilterChipSpec? surpriseSpec = surprise;
+    List<FilterChipSpec> groupChips = chips;
+    if (surpriseSpec == null &&
+        chips.isNotEmpty &&
+        chips.last.label.trim().toLowerCase() == 'surprise') {
+      surpriseSpec = chips.last;
+      groupChips = chips.sublist(0, chips.length - 1);
+    }
+
+    final segmentRow = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: containerPadding),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: <Widget>[
+          for (var i = 0; i < groupChips.length; i++)
+            groupChips[i].selected
+                ? Flexible(
+                    child: _GroupedPillSegment(
+                      spec: groupChips[i],
+                      collapsedWidth: collapsedWidth,
+                      minTapWidth: minTapTargetWidth,
+                    ),
+                  )
+                : _GroupedPillSegment(
+                    spec: groupChips[i],
+                    collapsedWidth: collapsedWidth,
+                    minTapWidth: minTapTargetWidth,
+                  ),
+        ],
+      ),
+    );
+
+    final groupedContainer = Stack(
+      alignment: Alignment.center,
+      children: <Widget>[
+        Positioned(
+          left: 0,
+          right: 0,
+          top: (FilterChips.height - containerHeight) / 2,
+          bottom: (FilterChips.height - containerHeight) / 2,
+          child: LiquidGlass(
+            key: containerKey,
+            glass: true,
+            maxSigma: LiquidGlass.pillBlurSigma,
+            borderRadius: BorderRadius.circular(999),
+            child: const SizedBox.expand(),
+          ),
+        ),
+        segmentRow,
+      ],
+    );
+
     return SizedBox(
       height: FilterChips.height,
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: gutter),
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: <Widget>[
-            for (var i = 0; i < chips.length; i++) ...<Widget>[
-              if (i > 0 && gap > 0) SizedBox(width: gap),
-              chips[i].selected
-                  ? Flexible(
-                      child: _ExpandingPill(
-                        spec: chips[i],
-                        collapsedWidth: collapsedWidth,
-                        minTapTargetWidth: minTapTargetWidth,
-                      ),
-                    )
-                  : _ExpandingPill(
-                      spec: chips[i],
-                      collapsedWidth: collapsedWidth,
-                      minTapTargetWidth: minTapTargetWidth,
-                    ),
+            Flexible(
+              child: groupedContainer,
+            ),
+            if (surpriseSpec != null) ...<Widget>[
+              SizedBox(width: gap),
+              _SurpriseCircleButton(
+                spec: surpriseSpec,
+                circleSize: surpriseCircleSize,
+                tapSize: minTapTargetWidth,
+              ),
             ],
           ],
         ),
@@ -78,16 +152,16 @@ class ExpandingFilterBar extends StatelessWidget {
   }
 }
 
-class _ExpandingPill extends StatelessWidget {
-  const _ExpandingPill({
+class _GroupedPillSegment extends StatelessWidget {
+  const _GroupedPillSegment({
     required this.spec,
     required this.collapsedWidth,
-    required this.minTapTargetWidth,
+    required this.minTapWidth,
   });
 
   final FilterChipSpec spec;
   final double collapsedWidth;
-  final double minTapTargetWidth;
+  final double minTapWidth;
 
   void _tap() {
     HapticFeedback.selectionClick();
@@ -99,7 +173,11 @@ class _ExpandingPill extends StatelessWidget {
     final palette = AppPalette.of(context);
     final selected = spec.selected;
     final foreground = selected ? LiquidGlass.onSolidGold : palette.foreground;
+    final fillColor = selected
+        ? LiquidGlass.solidGoldOf(context)
+        : Colors.transparent;
     final icon = spec.icon;
+
     return Semantics(
       button: true,
       selected: selected,
@@ -113,7 +191,7 @@ class _ExpandingPill extends StatelessWidget {
           onTap: _tap,
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              minWidth: minTapTargetWidth,
+              minWidth: minTapWidth,
               minHeight: FilterChips.height,
               maxHeight: FilterChips.height,
             ),
@@ -122,61 +200,128 @@ class _ExpandingPill extends StatelessWidget {
               child: AnimatedSize(
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
-                child: SizedBox(
+                alignment: Alignment.center,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
                   height: FilterChips.pillHeight,
                   width: selected ? null : collapsedWidth,
-                  child: GlassChip(
-                    selected: selected,
-                    child: SizedBox(
-                      height: FilterChips.pillHeight,
-                      child: Material(
-                        color: Colors.transparent,
-                        borderRadius: BorderRadius.circular(AppRadii.chip),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: _tap,
-                          child: Center(
-                            widthFactor: 1,
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: selected ? 10 : 0,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  if (icon != null)
-                                    Icon(icon, size: 16, color: foreground),
-                                  if (selected) ...<Widget>[
-                                    if (icon != null) const SizedBox(width: 5),
-                                    Flexible(
-                                      child: Text(
-                                        spec.label,
-                                        maxLines: 1,
-                                        softWrap: false,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontFamily: AppType.semiBold,
-                                          fontSize: 13,
-                                          height: 1.1,
-                                          color: foreground,
-                                        ),
-                                      ),
-                                    ),
-                                    if (spec.dropdown) ...<Widget>[
-                                      const SizedBox(width: 3),
-                                      Icon(
-                                        PhosphorIcons.caretDown(),
-                                        size: 13,
+                  decoration: BoxDecoration(
+                    color: fillColor,
+                    borderRadius: BorderRadius.circular(AppRadii.chip),
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(AppRadii.chip),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: _tap,
+                      borderRadius: BorderRadius.circular(AppRadii.chip),
+                      child: SizedBox(
+                        height: FilterChips.pillHeight,
+                        child: Center(
+                          widthFactor: 1,
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: selected ? 10 : 0,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: <Widget>[
+                                if (icon != null)
+                                  Icon(icon, size: 17, color: foreground),
+                                if (selected) ...<Widget>[
+                                  if (icon != null) const SizedBox(width: 5),
+                                  Flexible(
+                                    child: Text(
+                                      spec.label,
+                                      maxLines: 1,
+                                      softWrap: false,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontFamily: AppType.semiBold,
+                                        fontSize: 13,
+                                        height: 1.1,
                                         color: foreground,
                                       ),
-                                    ],
+                                    ),
+                                  ),
+                                  if (spec.dropdown) ...<Widget>[
+                                    const SizedBox(width: 3),
+                                    Icon(
+                                      PhosphorIcons.caretDown(),
+                                      size: 13,
+                                      color: foreground,
+                                    ),
                                   ],
                                 ],
-                              ),
+                              ],
                             ),
                           ),
                         ),
                       ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Separate gold (#D89838) circle button for Surprise (dice icon, action only —
+/// never becomes selected).
+class _SurpriseCircleButton extends StatelessWidget {
+  const _SurpriseCircleButton({
+    required this.spec,
+    required this.circleSize,
+    required this.tapSize,
+  });
+
+  final FilterChipSpec spec;
+  final double circleSize;
+  final double tapSize;
+
+  void _tap() {
+    HapticFeedback.selectionClick();
+    spec.onTap();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final gold = LiquidGlass.solidGoldOf(context);
+    final icon = spec.icon ?? PhosphorIcons.diceFive();
+    return Semantics(
+      button: true,
+      selected: false,
+      label: spec.label,
+      onTap: _tap,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: spec.label,
+        child: SizedBox(
+          width: tapSize,
+          height: FilterChips.height,
+          child: Center(
+            child: Material(
+              color: gold,
+              shape: const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: _tap,
+                customBorder: const CircleBorder(),
+                child: SizedBox.square(
+                  dimension: circleSize,
+                  child: Center(
+                    child: Icon(
+                      icon,
+                      size: 20,
+                      color: LiquidGlass.onSolidGold,
                     ),
                   ),
                 ),

@@ -51,14 +51,38 @@ class ReleaseReminderService extends ChangeNotifier {
     return target;
   }
 
+  /// Deterministic mediaType key for an individual series episode reminder.
+  static String episodeMediaType(int seasonNumber, int episodeNumber) =>
+      'tv_s${seasonNumber}_e$episodeNumber';
+
   /// Stable deterministic notification ID derived from `(mediaType, tmdbId)`.
   static int notificationIdFor(String mediaType, int tmdbId) {
+    if (mediaType.startsWith('tv_s')) {
+      final match = RegExp(r'^tv_s(\d+)_e(\d+)$').firstMatch(mediaType);
+      final s = int.tryParse(match?.group(1) ?? '') ?? 0;
+      final e = int.tryParse(match?.group(2) ?? '') ?? 0;
+      final raw = ((tmdbId * 10000) + (s * 100) + e) & 0x01FFFFFF;
+      return 30000000 + raw;
+    }
     final base = mediaType == 'tv' ? 20000000 : 10000000;
     return base + (tmdbId & 0x00FFFFFF);
   }
 
   bool isScheduled(String mediaType, int tmdbId) =>
       _scheduledKeys.contains('$mediaType:$tmdbId');
+
+  @visibleForTesting
+  void setScheduledForTest(String mediaType, int tmdbId, bool scheduled) {
+    final key = '$mediaType:$tmdbId';
+    final next = Set<String>.of(_scheduledKeys);
+    if (scheduled) {
+      next.add(key);
+    } else {
+      next.remove(key);
+    }
+    _scheduledKeys = next;
+    notifyListeners();
+  }
 
   bool get permissionDeniedThisSession => _deniedThisSession;
 
@@ -150,7 +174,7 @@ class ReleaseReminderService extends ChangeNotifier {
       final ctx = _navigatorKey?.currentContext;
       if (ctx == null) return;
       final item = MediaItem(
-        kind: mediaType == 'tv' ? MediaKind.series : MediaKind.movie,
+        kind: mediaType.startsWith('tv') ? MediaKind.series : MediaKind.movie,
         id: tmdbId,
         title: title,
         overview: '',

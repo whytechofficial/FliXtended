@@ -35,6 +35,7 @@ import '../../services/stream_feedback_session.dart';
 import '../../services/stream_feedback_service.dart';
 import '../../services/automatic_stream_report.dart';
 import '../../services/streaming_dnd_service.dart';
+import '../../video_providers/common.dart';
 import 'player/player_watch_page.dart';
 import 'player/player_strings.dart';
 
@@ -144,6 +145,56 @@ class _LivePlayerState extends State<LivePlayer> {
   String? _initialFeedbackChannel;
   String? _currentChannelId;
   late String _currentChannelName;
+  final Map<String, String> _channelDiagnostics = <String, String>{};
+  final Map<String, String> _channelErrors = <String, String>{};
+  final Map<String, String> _channelStages = <String, String>{};
+
+  void _recordChannelDiag({
+    required String? channelId,
+    String? url,
+    Object? error,
+    String? note,
+    String? stage,
+  }) {
+    final id = channelId?.trim();
+    if (id == null || id.isEmpty) return;
+    if (error != null) {
+      final errDiag = formatPlaybackSetupError(
+        errorText: error.toString(),
+        peCode: error is PlatformException ? error.code : null,
+        peMessage: error is PlatformException ? error.message : null,
+        peDetails: error is PlatformException ? error.details : null,
+        url: url ?? '',
+      );
+      _channelErrors[id] = errDiag;
+      _channelDiagnostics[id] = errDiag;
+      _channelStages[id] = stage ?? 'setupDataSource';
+    } else {
+      _channelErrors.remove(id);
+      final host = Uri.tryParse(url ?? '')?.host;
+      final parts = <String>[
+        'status=ok',
+        if (host != null && host.isNotEmpty) 'host=$host',
+        if (note != null && note.isNotEmpty) note,
+      ];
+      _channelDiagnostics[id] = parts.join(' ');
+      _channelStages[id] = stage ?? 'done';
+    }
+  }
+
+  String _copyPayloadForChannel(Channel channel) {
+    final err = _channelErrors[channel.id];
+    final diag = _channelDiagnostics[channel.id];
+    return buildLiveTvDiagCopy(
+      channelName: channel.name,
+      channelId: channel.id,
+      sourceName: widget.source.label,
+      status: err != null ? 'error' : (diag != null ? 'ok' : 'idle'),
+      stage: _channelStages[channel.id] ??
+          (err != null ? 'setupDataSource' : (diag != null ? 'done' : 'idle')),
+      diagnostic: err ?? diag,
+    );
+  }
   bool _isSwitching = false;
   String? _bannerText;
   Timer? _bannerTimer;
@@ -411,6 +462,10 @@ class _LivePlayerState extends State<LivePlayer> {
         operation,
       );
       if (!didSetup || !_isActiveSourceOperation(operation)) return;
+      _recordChannelDiag(
+        channelId: _currentChannelId,
+        url: widget.videoUrl,
+      );
       // Beta93 item 6: a tablet never goes full screen on entry — the
       // landscape watch page is the two-pane layout instead.
       if (widget.autoFullScreen &&
@@ -420,6 +475,11 @@ class _LivePlayerState extends State<LivePlayer> {
       }
     } catch (error) {
       if (!_isActiveSourceOperation(operation)) return;
+      _recordChannelDiag(
+        channelId: _currentChannelId,
+        url: widget.videoUrl,
+        error: error,
+      );
       _feedbackSession.recordFailure();
       _trackPlayerEvent('setup_error', error: error.toString());
       _beginPlaybackRecovery(error);
@@ -773,6 +833,12 @@ class _LivePlayerState extends State<LivePlayer> {
     _stopWatchClock();
     _wasPlayingBeforeBuffering = false;
     _lastPlaybackError = error;
+    _recordChannelDiag(
+      channelId: _currentChannelId,
+      url: _currentVideoUrl,
+      error: error,
+      stage: 'recovery',
+    );
     if (_recoveryStartedAt == null) {
       _recoveryStartedAt = DateTime.now();
       _automaticRecoveryAttempt = 0;
@@ -1338,6 +1404,9 @@ class _LivePlayerState extends State<LivePlayer> {
       builder: (context) => _ChannelSwitcherSheet(
         channels: widget.channels,
         currentChannelId: _currentChannelId,
+        channelDiagnostics: _channelDiagnostics,
+        channelErrors: _channelErrors,
+        sourceName: widget.source.label,
       ),
     );
     if (selected == null) {
@@ -1418,11 +1487,19 @@ class _LivePlayerState extends State<LivePlayer> {
         for (final channel in channels)
           BetterPlayerTvMenuItem(
             label: channel.name,
-            subtitle: channel.nowPlaying?.trim().isNotEmpty == true
-                ? channel.nowPlaying
-                : channel.categories.isEmpty
-                    ? null
-                    : channel.categories.join(' · '),
+            subtitle: () {
+              final base = channel.nowPlaying?.trim().isNotEmpty == true
+                  ? channel.nowPlaying!.trim()
+                  : channel.categories.isEmpty
+                      ? null
+                      : channel.categories.join(' · ');
+              if (!ProviderDiag.showBetaProviderDiagnostics) return base;
+              final err = _channelErrors[channel.id];
+              final diag = _channelDiagnostics[channel.id];
+              final extra = err ?? diag;
+              if (extra == null || extra.isEmpty) return base;
+              return base == null ? extra : '$base · $extra';
+            }(),
             icon: channel.id == _currentChannelId
                 ? PhosphorIcons.playCircle(PhosphorIconsStyle.fill)
                 : PhosphorIcons.televisionSimple(),
@@ -1433,6 +1510,28 @@ class _LivePlayerState extends State<LivePlayer> {
                     _closeTvMenu();
                     unawaited(_switchChannel(channel));
                   },
+          ),
+        if (ProviderDiag.showBetaProviderDiagnostics)
+          BetterPlayerTvMenuItem(
+            label: 'Copy diagnostics',
+            subtitle: 'Copy channel diagnostics to clipboard',
+            icon: PhosphorIcons.copy(),
+            onSelected: () async {
+              final targetChannels =
+                  widget.channels.isNotEmpty ? widget.channels : channels;
+              final text = targetChannels
+                  .map(_copyPayloadForChannel)
+                  .join('\n---\n');
+              await Clipboard.setData(ClipboardData(text: text));
+              if (mounted) {
+                ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                  const SnackBar(
+                    duration: Duration(seconds: 2),
+                    content: Text('Copied diagnostic'),
+                  ),
+                );
+              }
+            },
           ),
       ],
     );
@@ -1625,6 +1724,7 @@ class _LivePlayerState extends State<LivePlayer> {
       action: 'channel_switch_requested',
       value: 'player',
     );
+    var stage = 'resolve';
     try {
       final stream =
           await service.getStream(channel.id).timeout(_sourceResolveTimeout);
@@ -1636,6 +1736,7 @@ class _LivePlayerState extends State<LivePlayer> {
       if (hadPlaybackFailure) {
         _beginPlaybackRecovery(tr('player_waiting_for_live'));
       }
+      stage = 'setupDataSource';
       final didSetup = await _setupDataSourceForOperation(
         operation,
         _buildDataSource(
@@ -1669,7 +1770,17 @@ class _LivePlayerState extends State<LivePlayer> {
       );
       widget.onChannelSwitch?.call(channel);
       _showBanner(channel.name);
+      _recordChannelDiag(
+        channelId: channel.id,
+        url: stream.url,
+        stage: 'done',
+      );
     } catch (error) {
+      _recordChannelDiag(
+        channelId: channel.id,
+        error: error,
+        stage: stage,
+      );
       if (!_isActiveSourceOperation(operation)) return;
       widget.analytics.trackLiveTVStreamResolution(
         surface: widget.analyticsSurface,
@@ -2365,10 +2476,16 @@ class _ChannelSwitcherSheet extends StatefulWidget {
   const _ChannelSwitcherSheet({
     required this.channels,
     required this.currentChannelId,
+    this.channelDiagnostics = const <String, String>{},
+    this.channelErrors = const <String, String>{},
+    this.sourceName,
   });
 
   final List<Channel> channels;
   final String? currentChannelId;
+  final Map<String, String> channelDiagnostics;
+  final Map<String, String> channelErrors;
+  final String? sourceName;
 
   @override
   State<_ChannelSwitcherSheet> createState() => _ChannelSwitcherSheetState();
@@ -2430,17 +2547,81 @@ class _ChannelSwitcherSheetState extends State<_ChannelSwitcherSheet> {
                       itemCount: filtered.length,
                       itemBuilder: (context, index) {
                         final channel = filtered[index];
-                        return WatchChannelTile(
+                        final err = widget.channelErrors[channel.id];
+                        final diag = widget.channelDiagnostics[channel.id];
+                        final baseDetail = channel.categories.isEmpty
+                            ? null
+                            : channel.categories.join(' · ');
+                        final extraDiag =
+                            ProviderDiag.showBetaProviderDiagnostics
+                                ? (err ?? diag)
+                                : null;
+                        final effectiveDetail =
+                            (extraDiag != null && extraDiag.isNotEmpty)
+                                ? (baseDetail == null
+                                    ? extraDiag
+                                    : '$baseDetail · $extraDiag')
+                                : baseDetail;
+                        final tile = WatchChannelTile(
                           key: ValueKey<String>(channel.id),
                           name: channel.name,
                           logo: _ChannelLogo(channel: channel),
                           nowPlaying: channel.nowPlaying,
                           nextUp: channel.nextUp,
-                          detail: channel.categories.isEmpty
-                              ? null
-                              : channel.categories.join(' · '),
+                          detail: effectiveDetail,
                           current: channel.id == widget.currentChannelId,
                           onTap: () => Navigator.pop(context, channel),
+                        );
+                        if (!ProviderDiag.showBetaProviderDiagnostics) {
+                          return tile;
+                        }
+                        final copyPayload = buildLiveTvDiagCopy(
+                          channelName: channel.name,
+                          channelId: channel.id,
+                          sourceName: widget.sourceName ?? 'Live TV',
+                          status: err != null
+                              ? 'error'
+                              : (diag != null ? 'ok' : 'idle'),
+                          stage: err != null
+                              ? 'setupDataSource'
+                              : (diag != null ? 'done' : 'idle'),
+                          diagnostic: err ?? diag,
+                        );
+                        return Row(
+                          children: [
+                            Expanded(child: tile),
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              tooltip: 'Copy diagnostic',
+                              icon: Icon(
+                                PhosphorIcons.copy(),
+                                size: 18,
+                              ),
+                              onPressed: () async {
+                                await Clipboard.setData(
+                                  ClipboardData(text: copyPayload),
+                                );
+                                if (context.mounted) {
+                                  ScaffoldMessenger.maybeOf(context)
+                                      ?.showSnackBar(
+                                    const SnackBar(
+                                      duration: Duration(seconds: 2),
+                                      content: Text('Diagnostic copied'),
+                                    ),
+                                  );
+                                }
+                              },
+                            ),
+                            if (err != null)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: Icon(
+                                  PhosphorIcons.warningCircle(),
+                                  size: 18,
+                                  color: Theme.of(context).colorScheme.error,
+                                ),
+                              ),
+                          ],
                         );
                       },
                     ),

@@ -195,6 +195,7 @@ class OfflineDownloadRequest {
     this.subtitleTrackName,
     this.subtitleTrackHeaders = const {},
     this.audioTrack,
+    this.muxedAudioLanguage,
   });
 
   final String id;
@@ -221,6 +222,10 @@ class OfflineDownloadRequest {
   final Map<String, String> subtitleTrackHeaders;
   final OfflineAudioTrack? audioTrack;
 
+  /// Optional ISO 639 code for filtering shared-mux MPEG-TS audio PIDs on
+  /// offline download (e.g. Hampi/Castle).
+  final String? muxedAudioLanguage;
+
   Map<String, Object?> toMap() => {
         'id': id,
         'url': url,
@@ -234,6 +239,8 @@ class OfflineDownloadRequest {
         'headers': headers,
         'audioTrack': audioTrack?.selection,
         'audioTrackName': audioTrack?.name,
+        if (muxedAudioLanguage != null && muxedAudioLanguage!.isNotEmpty)
+          'muxedAudioLanguage': muxedAudioLanguage,
         'contentId': contentId,
         'seasonNumber': seasonNumber,
         'episodeNumber': episodeNumber,

@@ -31,6 +31,32 @@ class Endpoints {
     return url;
   }
 
+  /// Discover builder for Beta 162 Fix 5 recommendation pools P3 (language +
+  /// genre) and P4 (top-billed cast).
+  static String discoverRelatedMoviesUrl(
+    String l, {
+    int page = 1,
+    bool includeAdult = false,
+    String? originalLanguage,
+    List<int> genreIds = const <int>[],
+    List<int> castIds = const <int>[],
+  }) {
+    var url = '$TMDB_API_BASE_URL/discover/movie?api_key=$TMDB_ACTIVE_API_KEY'
+        '&language=$l&sort_by=popularity.desc&include_video=false'
+        '&include_adult=$includeAdult&page=$page';
+    final lang = originalLanguage?.trim().toLowerCase() ?? '';
+    if (lang.isNotEmpty) {
+      url += '&with_original_language=${Uri.encodeQueryComponent(lang)}';
+    }
+    if (genreIds.isNotEmpty) {
+      url += '&with_genres=${genreIds.join('|')}';
+    }
+    if (castIds.isNotEmpty) {
+      url += '&with_cast=${castIds.join('|')}';
+    }
+    return url;
+  }
+
   static String randomDiscoverTVUrl(
     String l, {
     int? page,

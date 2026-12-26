@@ -207,11 +207,18 @@ class VideoUtils {
           final video = vids[index];
           final quality = video.quality ?? 'unknown quality';
           final server = video.server?.trim();
+          final isLanguageServer = server != null &&
+              server.isNotEmpty &&
+              YouTube.languageOfSourceKey('$server · q') != null;
+          final alreadyLanguagePrefixed =
+              YouTube.languageOfSourceKey(quality) != null;
           var key = quality == 'unknown quality'
               ? '$quality $index'
-              : qualityCounts[quality]! > 1 && server?.isNotEmpty == true
-                  ? '$quality · $server'
-                  : quality;
+              : (isLanguageServer && !alreadyLanguagePrefixed)
+                  ? '$server · $quality'
+                  : qualityCounts[quality]! > 1 && server?.isNotEmpty == true
+                      ? '$quality · $server'
+                      : quality;
           final baseKey = key;
           var occurrence = 1;
           while (!usedKeys.add(key)) {

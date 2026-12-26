@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'common.dart';
 import 'kanchipuram.dart';
@@ -25,7 +27,9 @@ import 'kanchipuram.dart';
 ///     cover the title.
 class NetMirror {
   static const defaultBases = <String>[
-    'https://net78.cc',
+    'https://netmirror.film',
+    'https://netmirror.movie',
+    'https://netmirror.live',
   ];
 
   static const defaultClassicSearchHost = 'https://api2.imdb4.shop';
@@ -33,6 +37,12 @@ class NetMirror {
     'https://bet.watch22.shop',
     'https://play3.watch21.shop',
   ];
+
+  static final Random _rng = Random.secure();
+
+  /// Optional test hook overriding the jittered backoff delay on 429/reset.
+  @visibleForTesting
+  static Duration Function(int seed)? retryDelayOverride;
 
   static List<String> _remoteBases = const <String>[];
   static String _classicSearchHost = defaultClassicSearchHost;
@@ -60,22 +70,30 @@ class NetMirror {
             bool isOriginal,
           })>>{};
 
+  static const _lastGoodBasePrefKey = 'nalanda_last_good_base';
   static String? _cachedBase;
+  static int _consecutiveBaseFailures = 0;
+  static List<String> _lastFailedBases = const <String>[];
 
   static String get classicSearchHost => _classicSearchHost;
   static List<String> get classicPlayHosts =>
       List<String>.unmodifiable(_classicPlayHosts);
+
+  static bool _isExcludedHost(String h) =>
+      h.contains('net11.cc') || h.contains('netmirror.fast');
 
   /// Overrides candidate Family A bases from Remote Config (`nalanda_api_hosts`).
   static void configureHosts(List<String> hosts) {
     final cleaned = hosts
         .map(_normalizeHost)
         .where((h) => h.isNotEmpty)
-        .where((h) => !h.contains('net11.cc'))
+        .where((h) => !_isExcludedHost(h))
         .toList(growable: false);
     if (cleaned.isNotEmpty) {
       _remoteBases = cleaned;
       _cachedBase = null;
+      _consecutiveBaseFailures = 0;
+      _lastFailedBases = const <String>[];
     }
   }
 
@@ -86,14 +104,14 @@ class NetMirror {
   }) {
     if (searchHost != null) {
       final norm = _normalizeHost(searchHost);
-      if (norm.isNotEmpty && !norm.contains('net11.cc')) {
+      if (norm.isNotEmpty && !_isExcludedHost(norm)) {
         _classicSearchHost = norm;
       }
     }
     if (playHosts != null) {
       final cleaned = playHosts
           .map(_normalizeHost)
-          .where((h) => h.isNotEmpty && !h.contains('net11.cc'))
+          .where((h) => h.isNotEmpty && !_isExcludedHost(h))
           .toList(growable: false);
       if (cleaned.isNotEmpty) _classicPlayHosts = cleaned;
     }
@@ -120,14 +138,14 @@ class NetMirror {
         return decoded
             .whereType<String>()
             .map(_normalizeHost)
-            .where((h) => h.isNotEmpty && !h.contains('net11.cc'))
+            .where((h) => h.isNotEmpty && !_isExcludedHost(h))
             .toList(growable: false);
       }
     } catch (_) {}
     return trimmed
         .split(RegExp(r'[\s,]+'))
         .map(_normalizeHost)
-        .where((h) => h.isNotEmpty && !h.contains('net11.cc'))
+        .where((h) => h.isNotEmpty && !_isExcludedHost(h))
         .toList(growable: false);
   }
 
@@ -204,6 +222,8 @@ class NetMirror {
   /// Clears cached base domain and (optionally) resolve cache.
   static void clearCachedBase({bool includeResolveCache = false}) {
     _cachedBase = null;
+    _consecutiveBaseFailures = 0;
+    _lastFailedBases = const <String>[];
     if (includeResolveCache) {
       _resolveCache.clear();
     }
@@ -215,37 +235,197 @@ class NetMirror {
   @visibleForTesting
   static int get resolveCacheSize => _resolveCache.length;
 
-  /// Resolves the active Family A base (`nalanda_api_hosts` then `net78.cc`).
-  static Future<String?> _resolveBase({http.Client? client}) async {
+  static Future<String?> _readPersistedBase() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_lastGoodBasePrefKey);
+      if (raw == null || raw.trim().isEmpty) return null;
+      final norm = _normalizeHost(raw);
+      if (norm.isEmpty || _isExcludedHost(norm)) return null;
+      return norm;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> _savePersistedBase(String base) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_lastGoodBasePrefKey, base);
+    } catch (_) {}
+  }
+
+  static Future<void> _clearPersistedBase() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_lastGoodBasePrefKey);
+    } catch (_) {}
+  }
+
+  /// Resolves the active Family A base by racing ALL candidates in PARALLEL
+  /// (persisted last-known-good, `nalanda_api_hosts`, and `defaultBases`
+  /// (`netmirror.film`, `netmirror.movie`, `netmirror.live`)). First candidate
+  /// returning status 200/403 with valid JSON (`ok == true || needToken == true`)
+  /// wins; HTML 200 bodies fail. Each candidate has a ~3s timeout.
+  static Future<String?> _resolveBase({
+    http.Client? client,
+    bool probeWithClient = false,
+  }) async {
     if (_cachedBase != null) return _cachedBase;
+    final persisted = await _readPersistedBase();
     final candidates = <String>{
+      if (persisted != null) persisted,
       ..._remoteBases,
       ...defaultBases,
-    };
-    for (final base in candidates) {
-      if (client != null) {
-        _cachedBase = base;
-        return base;
-      }
-      try {
-        final uri = Uri.parse('$base/api/embed-tmdb/857598');
-        final res = await http
-            .get(uri, headers: _jsonHeaders)
-            .timeout(const Duration(seconds: 12));
-        if (res.statusCode == 200 || res.statusCode == 403) {
-          final obj = jsonDecode(res.body);
-          if (obj is Map<String, dynamic> &&
-              (obj['ok'] == true || obj['needToken'] == true)) {
-            _cachedBase = base;
-            debugPrint('[Nalanda] resolved base=$base status=${res.statusCode}');
-            return base;
+    }.where((h) => !_isExcludedHost(h)).toList(growable: false);
+
+    if (candidates.isEmpty) return null;
+
+    if (client != null && !probeWithClient) {
+      final chosen = candidates.first;
+      _cachedBase = chosen;
+      return chosen;
+    }
+
+    for (var round = 0; round < 2; round++) {
+      final winner = Completer<String?>();
+      final failedHosts = <String>[];
+      var remaining = candidates.length;
+
+      for (final base in candidates) {
+        final host = ProviderDiag.hostOnly(base);
+        () async {
+          try {
+            final uri = Uri.parse('$base/api/embed-tmdb/857598');
+            final res = await (client != null
+                    ? client.get(uri, headers: _jsonHeaders)
+                    : http.get(uri, headers: _jsonHeaders))
+                .timeout(const Duration(seconds: 3));
+            if (res.statusCode == 200 || res.statusCode == 403) {
+              final bodyTrimmed = res.body.trimLeft().toLowerCase();
+              if (!bodyTrimmed.startsWith('<')) {
+                final obj = jsonDecode(res.body);
+                if (obj is Map<String, dynamic> &&
+                    (obj['ok'] == true || obj['needToken'] == true)) {
+                  if (!winner.isCompleted) {
+                    _cachedBase = base;
+                    _consecutiveBaseFailures = 0;
+                    _lastFailedBases = const <String>[];
+                    winner.complete(base);
+                    debugPrint(
+                      '[Nalanda] resolved base=$base status=${res.statusCode}',
+                    );
+                    unawaited(_savePersistedBase(base));
+                  }
+                  return;
+                }
+              }
+            }
+          } catch (_) {}
+          failedHosts.add(host);
+          remaining--;
+          if (remaining == 0 && !winner.isCompleted) {
+            winner.complete(null);
           }
-        }
-      } catch (_) {
-        continue;
+        }();
+      }
+
+      final resolved = await winner.future;
+      if (resolved != null) return resolved;
+
+      _lastFailedBases = failedHosts;
+      if (round == 0) {
+        final delay = retryDelayOverride != null
+            ? retryDelayOverride!(0)
+            : const Duration(milliseconds: 500);
+        if (delay > Duration.zero) await Future<void>.delayed(delay);
       }
     }
+
+    _consecutiveBaseFailures++;
+    if (_consecutiveBaseFailures >= 2 && persisted != null) {
+      await _clearPersistedBase();
+    }
     debugPrint('[Nalanda] failed to resolve any Family A base from $candidates');
+    return null;
+  }
+
+  @visibleForTesting
+  static Future<String?> resolveBaseForTesting({http.Client? client}) =>
+      _resolveBase(client: client, probeWithClient: client != null);
+
+  @visibleForTesting
+  static List<String> get lastFailedBasesForTesting =>
+      List<String>.unmodifiable(_lastFailedBases);
+
+  static Future<http.Response?> _getWithRetry(
+    Uri uri, {
+    required Map<String, String> headers,
+    required String step,
+    required Duration timeout,
+    http.Client? client,
+  }) async {
+    final host = ProviderDiag.hostOnly(uri.toString());
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final sw = Stopwatch()..start();
+      try {
+        final res = await (client != null
+                ? client.get(uri, headers: headers)
+                : http.get(uri, headers: headers))
+            .timeout(timeout);
+        sw.stop();
+        if (ProviderDiag.isRetryableStatus(res.statusCode) && attempt == 0) {
+          ProviderDiag.log(
+            provider: 'Nalanda',
+            step: step,
+            host: host,
+            status: res.statusCode,
+            errorClass: '429',
+            elapsedMs: sw.elapsedMilliseconds,
+            detail: 'retry=1',
+          );
+          final delay = retryDelayOverride != null
+              ? retryDelayOverride!(0)
+              : Duration(milliseconds: 350 + _rng.nextInt(450));
+          if (delay > Duration.zero) await Future<void>.delayed(delay);
+          continue;
+        }
+        ProviderDiag.log(
+          provider: 'Nalanda',
+          step: step,
+          host: host,
+          status: res.statusCode,
+          elapsedMs: sw.elapsedMilliseconds,
+        );
+        return res;
+      } catch (e) {
+        sw.stop();
+        final errClass = ProviderDiag.classifyError(e);
+        if (ProviderDiag.isRetryableError(e) && attempt == 0) {
+          ProviderDiag.log(
+            provider: 'Nalanda',
+            step: step,
+            host: host,
+            errorClass: errClass,
+            elapsedMs: sw.elapsedMilliseconds,
+            detail: 'retry=1',
+          );
+          final delay = retryDelayOverride != null
+              ? retryDelayOverride!(1)
+              : Duration(milliseconds: 300 + _rng.nextInt(400));
+          if (delay > Duration.zero) await Future<void>.delayed(delay);
+          continue;
+        }
+        ProviderDiag.log(
+          provider: 'Nalanda',
+          step: step,
+          host: host,
+          errorClass: errClass,
+          elapsedMs: sw.elapsedMilliseconds,
+        );
+        return null;
+      }
+    }
     return null;
   }
 
@@ -255,28 +435,35 @@ class NetMirror {
     required bool isTv,
     int? seasonNumber,
     int? episodeNumber,
+    Duration? timeout,
     http.Client? client,
   }) async {
     final query = isTv
         ? 'type=tv${seasonNumber != null ? '&s=$seasonNumber' : ''}${episodeNumber != null ? '&e=$episodeNumber' : ''}'
         : 'type=movie';
     final uri = Uri.parse('$base/watch-tmdb/$tmdbId?$query');
-    try {
-      final res = await (client != null
-              ? client.get(uri, headers: _htmlHeaders)
-              : http.get(uri, headers: _htmlHeaders))
-          .timeout(_timeout);
-      final token = (res.statusCode == 200 && res.body.isNotEmpty)
-          ? parseEmbedToken(res.body)
-          : null;
-      debugPrint(
-        '[Nalanda] watch-tmdb id=$tmdbId status=${res.statusCode} hasEt=${token != null}',
+    final res = await _getWithRetry(
+      uri,
+      headers: _htmlHeaders,
+      step: 'embed_data_et',
+      timeout: timeout ?? _timeout,
+      client: client,
+    );
+    if (res == null) return null;
+    final token = (res.statusCode == 200 && res.body.isNotEmpty)
+        ? parseEmbedToken(res.body)
+        : null;
+    if (res.statusCode == 200 && token == null) {
+      ProviderDiag.log(
+        provider: 'Nalanda',
+        step: 'embed_data_et',
+        host: base,
+        status: 200,
+        errorClass: 'parse-reject',
+        detail: 'hasEt=false',
       );
-      return token;
-    } catch (e) {
-      debugPrint('[Nalanda] watch-tmdb id=$tmdbId error=${e.runtimeType}');
-      return null;
     }
+    return token;
   }
 
   /// Extracts `data-et="…"` from watch page HTML. Pure for unit testing.
@@ -295,14 +482,26 @@ class NetMirror {
       })> _fetchJson(
     String url, {
     required String referer,
+    Duration? timeout,
     http.Client? client,
   }) async {
+    final headers = <String, String>{..._jsonHeaders, 'Referer': referer};
+    final res = await _getWithRetry(
+      Uri.parse(url),
+      headers: headers,
+      step: 'embed',
+      timeout: timeout ?? _timeout,
+      client: client,
+    );
+    if (res == null) {
+      return (
+        json: null,
+        needsTokenRetry: false,
+        unreachable: true,
+        statusCode: null,
+      );
+    }
     try {
-      final headers = <String, String>{..._jsonHeaders, 'Referer': referer};
-      final res = await (client != null
-              ? client.get(Uri.parse(url), headers: headers)
-              : http.get(Uri.parse(url), headers: headers))
-          .timeout(_timeout);
       if (res.statusCode == 403) {
         return (
           json: null,
@@ -327,8 +526,31 @@ class NetMirror {
           statusCode: res.statusCode,
         );
       }
+      final bodyTrimmed = res.body.trimLeft();
+      if (bodyTrimmed.startsWith('<')) {
+        ProviderDiag.log(
+          provider: 'Nalanda',
+          step: 'embed',
+          host: url,
+          status: 200,
+          errorClass: 'html-body',
+        );
+        return (
+          json: null,
+          needsTokenRetry: false,
+          unreachable: false,
+          statusCode: 200,
+        );
+      }
       final obj = jsonDecode(res.body);
       if (obj is! Map<String, dynamic>) {
+        ProviderDiag.log(
+          provider: 'Nalanda',
+          step: 'embed',
+          host: url,
+          status: 200,
+          errorClass: 'parse-reject',
+        );
         return (
           json: null,
           needsTokenRetry: false,
@@ -351,6 +573,13 @@ class NetMirror {
         statusCode: 200,
       );
     } catch (_) {
+      ProviderDiag.log(
+        provider: 'Nalanda',
+        step: 'embed',
+        host: url,
+        status: 200,
+        errorClass: 'parse-reject',
+      );
       return (
         json: null,
         needsTokenRetry: false,
@@ -370,6 +599,7 @@ class NetMirror {
     int? seasonNumber,
     int? episodeNumber,
     String? cachedToken,
+    Duration? timeout,
     http.Client? client,
   }) async {
     final watchQuery = isTv
@@ -396,9 +626,15 @@ class NetMirror {
           isTv: isTv,
           seasonNumber: seasonNumber,
           episodeNumber: episodeNumber,
+          timeout: timeout,
           client: client,
         );
-    var first = await _fetchJson(buildUrl(token), referer: referer, client: client);
+    var first = await _fetchJson(
+      buildUrl(token),
+      referer: referer,
+      timeout: timeout,
+      client: client,
+    );
     if (first.needsTokenRetry) {
       final freshToken = await _fetchEmbedToken(
         base: base,
@@ -406,12 +642,14 @@ class NetMirror {
         isTv: isTv,
         seasonNumber: seasonNumber,
         episodeNumber: episodeNumber,
+        timeout: timeout,
         client: client,
       );
       if (freshToken != null && freshToken.isNotEmpty) {
         first = await _fetchJson(
           buildUrl(freshToken),
           referer: referer,
+          timeout: timeout,
           client: client,
         );
       }
@@ -423,17 +661,40 @@ class NetMirror {
     );
   }
 
-  /// Parses dub entries from `/api/aoneroom/resolve` JSON. Capped at 6,
+  /// Parses dub entries from `/api/aoneroom/resolve` or `/api/variants-tmdb`
+  /// JSON using the shared Fix 1/2 label cleaner & deduper. Capped at 6,
   /// original language first. Pure for unit testing.
-  static List<({String label, String sid, String dp})> parseDubsResponse(
-    Object? obj,
-  ) {
+  static List<
+      ({
+        String label,
+        String lanCode,
+        String sid,
+        String dp,
+        bool isOriginal,
+      })> parseVariantsResponse(Object? obj) {
     final rawList = <Map<String, dynamic>>[];
     if (obj is Map<String, dynamic>) {
-      for (final key in ['dubs', 'subjects', 'results', 'items', 'data']) {
+      if (obj['ok'] == false) return const [];
+      for (final key in [
+        'dubs',
+        'variants',
+        'subjects',
+        'results',
+        'items',
+        'data',
+      ]) {
         final v = obj[key];
         if (v is List) {
           rawList.addAll(v.whereType<Map<String, dynamic>>());
+          if (rawList.isNotEmpty) break;
+        } else if (v is Map<String, dynamic>) {
+          for (final subKey in ['dubs', 'variants', 'subjects', 'items']) {
+            final sv = v[subKey];
+            if (sv is List) {
+              rawList.addAll(sv.whereType<Map<String, dynamic>>());
+              if (rawList.isNotEmpty) break;
+            }
+          }
           if (rawList.isNotEmpty) break;
         }
       }
@@ -441,43 +702,63 @@ class NetMirror {
       rawList.addAll(obj.whereType<Map<String, dynamic>>());
     }
     if (rawList.isEmpty) return const [];
+    return Kanchipuram.cleanAndDedupeDubs(rawList);
+  }
 
-    final parsed = <({String label, String sid, String dp, bool isOriginal})>[];
-    final seen = <String>{};
-    for (final item in rawList) {
-      final sid =
-          (item['sid'] ?? item['subjectId'] ?? item['id'])?.toString().trim() ??
-              '';
-      final dp = (item['dp'] ?? item['detailPath'] ?? item['path'])
-              ?.toString()
-              .trim() ??
-          '';
-      if (sid.isEmpty || dp.isEmpty) continue;
-      final rawLang = (item['language'] ??
-              item['lang'] ??
-              item['label'] ??
-              item['audio'] ??
-              item['name'] ??
-              '')
-          .toString()
-          .trim();
-      final isOriginal = item['isOriginal'] == true ||
-          rawLang.toLowerCase().contains('original');
-      final label = rawLang.isNotEmpty
-          ? rawLang
-          : (isOriginal ? 'Original' : 'Dub ${parsed.length + 1}');
-      if (!seen.add('$sid|$dp')) continue;
-      parsed.add((label: label, sid: sid, dp: dp, isOriginal: isOriginal));
+  /// Parses dub entries from `/api/aoneroom/resolve` JSON. Capped at 6,
+  /// original language first, cleaned labels. Pure for unit testing.
+  static List<({String label, String sid, String dp})> parseDubsResponse(
+    Object? obj,
+  ) =>
+      parseVariantsResponse(obj)
+          .take(_maxDubs)
+          .map((e) => (label: e.label, sid: e.sid, dp: e.dp))
+          .toList(growable: false);
+
+  static Future<
+      List<
+          ({
+            String label,
+            String lanCode,
+            String sid,
+            String dp,
+            bool isOriginal,
+          })>> _fetchVariants({
+    required String base,
+    required int tmdbId,
+    required bool isTv,
+    int? seasonNumber,
+    int? episodeNumber,
+    http.Client? client,
+  }) async {
+    final kind = isTv ? 'tv' : 'movie';
+    final params = <String, String>{
+      if (isTv && seasonNumber != null) 'se': '$seasonNumber',
+      if (isTv && episodeNumber != null) 'ep': '$episodeNumber',
+    };
+    final uri = Uri.parse('$base/api/variants-tmdb/$kind/$tmdbId')
+        .replace(queryParameters: params.isEmpty ? null : params);
+    final res = await _getWithRetry(
+      uri,
+      headers: _jsonHeaders,
+      step: 'variants',
+      timeout: const Duration(seconds: 12),
+      client: client,
+    );
+    if (res == null || res.statusCode != 200) return const [];
+    try {
+      final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+      return parseVariantsResponse(decoded);
+    } catch (_) {
+      ProviderDiag.log(
+        provider: 'Nalanda',
+        step: 'variants',
+        host: base,
+        status: 200,
+        errorClass: 'parse-reject',
+      );
+      return const [];
     }
-
-    parsed.sort((a, b) {
-      if (a.isOriginal != b.isOriginal) return a.isOriginal ? -1 : 1;
-      return 0;
-    });
-    return parsed
-        .take(_maxDubs)
-        .map((e) => (label: e.label, sid: e.sid, dp: e.dp))
-        .toList(growable: false);
   }
 
   /// Searches the classic family (`api2.imdb4.shop/api/search2/{query}?page=0`)
@@ -490,15 +771,17 @@ class NetMirror {
   }) async {
     final encoded = Uri.encodeComponent(title.trim());
     final uri = Uri.parse('$_classicSearchHost/api/search2/$encoded?page=0');
+    final res = await _getWithRetry(
+      uri,
+      headers: _jsonHeaders,
+      step: 'classic_search',
+      timeout: const Duration(seconds: 12),
+      client: client,
+    );
+    if (res == null || res.statusCode != 200) {
+      return const <Map<String, dynamic>>[];
+    }
     try {
-      final res = await (client != null
-              ? client.get(uri, headers: _jsonHeaders)
-              : http.get(uri, headers: _jsonHeaders))
-          .timeout(const Duration(seconds: 12));
-      if (res.statusCode != 200) {
-        debugPrint('[Nalanda] classic search status=${res.statusCode}');
-        return const <Map<String, dynamic>>[];
-      }
       final decoded = jsonDecode(utf8.decode(res.bodyBytes));
       final rawList = decoded is Map<String, dynamic>
           ? (decoded['searchResult'] ??
@@ -533,7 +816,14 @@ class NetMirror {
       }
       return matches;
     } catch (e) {
-      debugPrint('[Nalanda] classic search error=${e.runtimeType}');
+      ProviderDiag.log(
+        provider: 'Nalanda',
+        step: 'classic_search',
+        host: _classicSearchHost,
+        status: 200,
+        errorClass: 'parse-reject',
+        detail: 'errType=${e.runtimeType}',
+      );
       return const <Map<String, dynamic>>[];
     }
   }
@@ -595,61 +885,215 @@ class NetMirror {
     }
   }
 
-  static Future<ProviderLoadResult> _load({
+  static int? _parseResolutionHeight(String quality) {
+    final m = RegExp(r'(\d{3,4})\s*p?', caseSensitive: false).firstMatch(quality);
+    return m != null ? int.tryParse(m.group(1)!) : null;
+  }
+
+  /// Merges embed streams with height > 480 onto the `Original` language
+  /// without mutating dub streams. Surfaces 2160p honestly while keeping
+  /// non-2160p heights (<=1080) ordered ahead of 2160p.
+  static List<RegularVideoLinks> mergeDubsAndEmbed({
+    required List<RegularVideoLinks> dubLinks,
+    required List<RegularVideoLinks> embedLinks,
+  }) {
+    final out = <RegularVideoLinks>[...dubLinks];
+    final seen = <String>{
+      for (final l in dubLinks)
+        '${(l.server ?? '').trim().toLowerCase()}|${(l.quality ?? '').trim().toLowerCase()}',
+    };
+    for (final e in embedLinks) {
+      final h = _parseResolutionHeight(e.quality ?? '');
+      if (h == null || h <= 480) continue;
+      final label = '${h}p';
+      if (!seen.add('original|${label.toLowerCase()}')) continue;
+      out.add(
+        RegularVideoLinks(
+          url: e.url,
+          quality: label,
+          server: 'Original',
+          isM3U8: e.isM3U8,
+          isDash: e.isDash,
+          headers: e.headers,
+        ),
+      );
+    }
+    // Keep 2160p surfaced, never first/default ahead of <=1080p.
+    out.sort((a, b) {
+      final ah = _parseResolutionHeight(a.quality ?? '') ?? 0;
+      final bh = _parseResolutionHeight(b.quality ?? '') ?? 0;
+      final a4k = ah > 1080;
+      final b4k = bh > 1080;
+      if (a4k != b4k) return a4k ? 1 : -1;
+      return 0;
+    });
+    return out;
+  }
+
+  static const Duration primaryEmbedTimeout = Duration(seconds: 30);
+  static const Duration upgradeEmbedTimeout = Duration(seconds: 8);
+  static const Duration embedSubtitleTimeout = Duration(seconds: 4);
+
+  /// Beta 164 PRIMARY embed loader (restored verbatim, 30s timeout,
+  /// single resolved base, one `mode=none`/`noSource` retry).
+  static Future<
+      ({
+        List<RegularVideoLinks> links,
+        List<RegularSubtitleLinks> subs,
+        int embedMax,
+        Map<String, dynamic>? data,
+        String trailNote,
+      })> _loadEmbedParallel({
+    required String base,
     required int tmdbId,
     required bool isTv,
     int? seasonNumber,
     int? episodeNumber,
-    String? title,
-    String? originalTitle,
-    int? releaseYear,
+    Duration timeout = primaryEmbedTimeout,
     http.Client? client,
   }) async {
-    final base = await _resolveBase(client: client);
-    if (base == null) {
-      debugPrint('[Nalanda] base unreachable for tmdb=$tmdbId');
-      return const ProviderLoadResult(errorMessage: _genericNotFound);
-    }
-
-    // --- Step (a): Family A embed (NEVER caches noSource) ---
-    final primary = await _fetchEmbedWithToken(
+    var primary = await _fetchEmbedWithToken(
       base: base,
       tmdbId: tmdbId,
       isTv: isTv,
       seasonNumber: seasonNumber,
       episodeNumber: episodeNumber,
+      timeout: timeout,
       client: client,
     );
-
-    final data = primary.data;
-    final links = <RegularVideoLinks>[];
-    final seen = <String>{};
-    if (data != null && data['ok'] == true && data['noSource'] != true) {
-      _appendLinksFromData(data, base, links, seen);
-    } else if (primary.statusCode == 403) {
-      debugPrint('[Nalanda] embed play 403 tmdb=$tmdbId');
-    } else if (data?['noSource'] == true) {
-      debugPrint('[Nalanda] embed noSource tmdb=$tmdbId (not cached)');
-    } else {
-      debugPrint('[Nalanda] embed error tmdb=$tmdbId status=${primary.statusCode}');
+    var data = primary.data;
+    // One embed retry on mode=none / noSource (Beta 162 Fix 1 item 6).
+    if (data != null &&
+        (data['noSource'] == true || data['mode']?.toString() == 'none')) {
+      primary = await _fetchEmbedWithToken(
+        base: base,
+        tmdbId: tmdbId,
+        isTv: isTv,
+        seasonNumber: seasonNumber,
+        episodeNumber: episodeNumber,
+        timeout: timeout,
+        client: client,
+      );
+      data = primary.data;
     }
 
-    if (links.isNotEmpty) {
-      final subtitles = <RegularSubtitleLinks>[];
-      final captions = data?['captions'];
-      if (captions is List) {
-        final pending = <Future<RegularSubtitleLinks?>>[];
-        for (final c in captions.whereType<Map<String, dynamic>>()) {
-          var url = c['url']?.toString() ?? '';
-          if (url.isEmpty) continue;
-          if (url.startsWith('/')) url = '$base$url';
-          url = _unwrapSubtitleUrl(url);
-          final name = c['name']?.toString().trim() ?? '';
-          final lang = c['lang']?.toString().trim() ?? '';
-          final language =
-              name.isNotEmpty ? name : (lang.isNotEmpty ? lang : 'Unknown');
-          pending.add(
-            _downloadSubtitle(url).then(
+    final links = <RegularVideoLinks>[];
+    final seen = <String>{};
+    String trailNote;
+    if (data != null && data['ok'] == true && data['noSource'] != true) {
+      _appendLinksFromData(data, base, links, seen);
+      if (links.isEmpty) {
+        trailNote = 'embed empty-streams';
+        ProviderDiag.log(
+          provider: 'Nalanda',
+          step: 'embed',
+          host: base,
+          status: primary.statusCode,
+          errorClass: 'empty-streams',
+        );
+      } else {
+        trailNote = 'embed ok';
+      }
+    } else if (primary.statusCode == 403) {
+      trailNote = 'status=403';
+      ProviderDiag.log(
+        provider: 'Nalanda',
+        step: 'embed',
+        host: base,
+        status: 403,
+        errorClass: 'HTTP 4xx',
+      );
+    } else if (data?['noSource'] == true) {
+      trailNote = 'noSource';
+      ProviderDiag.log(
+        provider: 'Nalanda',
+        step: 'embed',
+        host: base,
+        status: primary.statusCode,
+        errorClass: 'noSource',
+        detail: 'cached=false',
+      );
+    } else if (primary.statusCode == 200 && data == null) {
+      trailNote = 'html';
+      ProviderDiag.log(
+        provider: 'Nalanda',
+        step: 'embed',
+        host: base,
+        status: 200,
+        errorClass: 'html-body',
+      );
+    } else if (primary.unreachable) {
+      trailNote = 'timeout';
+      ProviderDiag.log(
+        provider: 'Nalanda',
+        step: 'embed',
+        host: base,
+        status: primary.statusCode,
+        errorClass: 'network-error',
+        detail: 'reason=timeout-or-unreachable',
+      );
+    } else {
+      trailNote = 'status=${primary.statusCode ?? 'err'}';
+      ProviderDiag.log(
+        provider: 'Nalanda',
+        step: 'embed',
+        host: base,
+        status: primary.statusCode,
+        errorClass: 'HTTP ${primary.statusCode ?? 'err'}',
+      );
+    }
+
+    var embedMax = 0;
+    for (final l in links) {
+      final h = _parseResolutionHeight(l.quality ?? '') ?? 0;
+      if (h > embedMax) embedMax = h;
+    }
+
+    // Order <=1080 ahead of 2160 so 2160 is surfaced honestly but never default.
+    links.sort((a, b) {
+      final ah = _parseResolutionHeight(a.quality ?? '') ?? 0;
+      final bh = _parseResolutionHeight(b.quality ?? '') ?? 0;
+      final a4k = ah > 1080;
+      final b4k = bh > 1080;
+      if (a4k != b4k) return a4k ? 1 : -1;
+      return bh.compareTo(ah);
+    });
+
+    final subtitles = links.isNotEmpty
+        ? await _downloadEmbedSubtitles(base, data)
+        : const <RegularSubtitleLinks>[];
+
+    return (
+      links: links,
+      subs: subtitles,
+      embedMax: embedMax,
+      data: data,
+      trailNote: trailNote,
+    );
+  }
+
+  /// Downloads embed subtitles with a hard 4s cap so caption fetches never
+  /// block playback unbounded on the load path.
+  static Future<List<RegularSubtitleLinks>> _downloadEmbedSubtitles(
+    String base,
+    Map<String, dynamic>? data,
+  ) async {
+    final subtitles = <RegularSubtitleLinks>[];
+    final captions = data?['captions'];
+    if (captions is! List || captions.isEmpty) return subtitles;
+    final pending = <Future<RegularSubtitleLinks?>>[];
+    for (final c in captions.whereType<Map<String, dynamic>>()) {
+      var url = c['url']?.toString() ?? '';
+      if (url.isEmpty) continue;
+      if (url.startsWith('/')) url = '$base$url';
+      url = _unwrapSubtitleUrl(url);
+      final name = c['name']?.toString().trim() ?? '';
+      final lang = c['lang']?.toString().trim() ?? '';
+      final language =
+          name.isNotEmpty ? name : (lang.isNotEmpty ? lang : 'Unknown');
+      pending.add(
+        _downloadSubtitle(url)
+            .then<RegularSubtitleLinks?>(
               (content) => RegularSubtitleLinks(
                 url: url,
                 language: language,
@@ -659,86 +1103,576 @@ class NetMirror {
                 },
                 content: content,
               ),
-            ),
-          );
-        }
-        for (final s in await Future.wait(pending)) {
-          if (s != null) subtitles.add(s);
-        }
+            )
+            .timeout(embedSubtitleTimeout, onTimeout: () => null),
+      );
+    }
+    try {
+      final results = await Future.wait(pending).timeout(embedSubtitleTimeout);
+      for (final s in results) {
+        if (s != null) subtitles.add(s);
       }
-      return ProviderLoadResult(
-        success: true,
-        videoLinks: links,
-        subtitleLinks: subtitles,
+    } catch (_) {
+      // Bounded subtitle timeout: proceed with playback without waiting.
+    }
+    return subtitles;
+  }
+
+  /// In-memory redirect-equivalent host map (`origin host -> final host`).
+  /// Never persisted to disk so a transient mirror redirect cannot poison
+  /// later loads.
+  static final Map<String, String> _redirectEquivalentHosts = {};
+
+  static List<String> _distinctUpgradeCandidates({
+    required String primaryBase,
+    required List<String> candidateBases,
+  }) {
+    final primaryHost = ProviderDiag.hostOnly(primaryBase).toLowerCase();
+    final seenFinalHosts = <String>{primaryHost};
+    final result = <String>[];
+    for (final raw in candidateBases) {
+      final base = raw.trim().replaceAll(RegExp(r'/+$'), '');
+      if (base.isEmpty || _isExcludedHost(base)) continue;
+      final host = ProviderDiag.hostOnly(base).toLowerCase();
+      final mapped = _redirectEquivalentHosts[host] ?? host;
+      if (seenFinalHosts.contains(mapped)) continue;
+      seenFinalHosts.add(mapped);
+      result.add(base);
+    }
+    return result;
+  }
+
+  /// Runs primary embed load alongside dubs, and — ONLY when primary returns
+  /// `embedMax < 1080` while dubs are still in flight — fires non-blocking
+  /// upgrade probes (8s timeout/window) against distinct other bases.
+  ///
+  /// Merge NEVER waits for upgrade probes: only an upgrade that already
+  /// completed with `embedMax > primary.embedMax` before [dubsReady] resolves
+  /// is adopted (its full height set only, never merged across bases, never
+  /// persisted as last-known-good). Late probes are ignored/abandoned.
+  static Future<
+      ({
+        String effectiveBase,
+        List<RegularVideoLinks> links,
+        List<RegularSubtitleLinks> subs,
+        int embedMax,
+        int primaryMax,
+        int? upgradedTo,
+        int validProbes,
+        int firedProbes,
+        String diag,
+        String trailNote,
+      })> _loadPrimaryWithNonBlockingUpgrade({
+    required String primaryBase,
+    required List<String> candidateBases,
+    required int tmdbId,
+    required bool isTv,
+    required Future<void> dubsReady,
+    int? seasonNumber,
+    int? episodeNumber,
+    Duration primaryTimeout = primaryEmbedTimeout,
+    Duration upgradeTimeout = upgradeEmbedTimeout,
+    http.Client? client,
+  }) async {
+    final primaryHost = ProviderDiag.hostOnly(primaryBase);
+    final primaryFuture = _loadEmbedParallel(
+      base: primaryBase,
+      tmdbId: tmdbId,
+      isTv: isTv,
+      seasonNumber: seasonNumber,
+      episodeNumber: episodeNumber,
+      timeout: primaryTimeout,
+      client: client,
+    );
+
+    var dubsDone = false;
+    unawaited(
+      dubsReady.whenComplete(() {
+        dubsDone = true;
+      }),
+    );
+
+    var closed = false;
+    var firedProbes = 0;
+    var validProbes = 0;
+    ({
+      String base,
+      List<RegularVideoLinks> links,
+      int embedMax,
+      Map<String, dynamic>? data,
+    })? bestUpgrade;
+
+    void startUpgradeProbes(int primaryMax) {
+      if (primaryMax >= 1080 || closed || dubsDone) return;
+      final others = _distinctUpgradeCandidates(
+        primaryBase: primaryBase,
+        candidateBases: candidateBases,
+      );
+      if (others.isEmpty) return;
+      firedProbes = others.length;
+      final deadline = DateTime.now().add(upgradeTimeout);
+      for (final base in others) {
+        unawaited(
+          () async {
+            try {
+              final probe = await _fetchEmbedWithToken(
+                base: base,
+                tmdbId: tmdbId,
+                isTv: isTv,
+                seasonNumber: seasonNumber,
+                episodeNumber: episodeNumber,
+                timeout: upgradeTimeout,
+                client: client,
+              ).timeout(upgradeTimeout);
+              if (closed || DateTime.now().isAfter(deadline)) return;
+              final data = probe.data;
+              if (data == null) return;
+              validProbes++;
+              if (data['ok'] != true || data['noSource'] == true) return;
+              final links = <RegularVideoLinks>[];
+              final seen = <String>{};
+              _appendLinksFromData(data, base, links, seen);
+              if (links.isEmpty) return;
+              var maxH = 0;
+              for (final l in links) {
+                final h = _parseResolutionHeight(l.quality ?? '') ?? 0;
+                if (h > maxH) maxH = h;
+              }
+              links.sort((a, b) {
+                final ah = _parseResolutionHeight(a.quality ?? '') ?? 0;
+                final bh = _parseResolutionHeight(b.quality ?? '') ?? 0;
+                final a4k = ah > 1080;
+                final b4k = bh > 1080;
+                if (a4k != b4k) return a4k ? 1 : -1;
+                return bh.compareTo(ah);
+              });
+              if (maxH > primaryMax &&
+                  (bestUpgrade == null || maxH > bestUpgrade!.embedMax)) {
+                bestUpgrade = (
+                  base: base,
+                  links: links,
+                  embedMax: maxH,
+                  data: data,
+                );
+              }
+            } catch (_) {
+              // Non-blocking upgrade failure: primary always stands.
+            }
+          }(),
+        );
+      }
+    }
+
+    // Start upgrade probes right after primary finishes ONLY if primary < 1080
+    // and dubs are still running (0ms added delay!).
+    final primaryOutcome = await primaryFuture;
+    if (!dubsDone && primaryOutcome.embedMax < 1080) {
+      startUpgradeProbes(primaryOutcome.embedMax);
+    }
+    await dubsReady;
+    // Close collection synchronously at merge time: never wait on probes!
+    closed = true;
+
+    final adopted = bestUpgrade;
+    if (adopted != null && adopted.embedMax > primaryOutcome.embedMax) {
+      final adoptedSubs =
+          await _downloadEmbedSubtitles(adopted.base, adopted.data);
+      final diag =
+          'embed primary base=$primaryHost embedMax=${primaryOutcome.embedMax} '
+          'upgrade=${adopted.embedMax} probes=$validProbes/$firedProbes';
+      debugPrint('Nalanda: $diag');
+      return (
+        effectiveBase: adopted.base,
+        links: adopted.links,
+        subs: adoptedSubs.isNotEmpty ? adoptedSubs : primaryOutcome.subs,
+        embedMax: adopted.embedMax,
+        primaryMax: primaryOutcome.embedMax,
+        upgradedTo: adopted.embedMax,
+        validProbes: validProbes,
+        firedProbes: firedProbes,
+        diag: diag,
+        trailNote: diag,
       );
     }
 
-    // --- Step (b): Family A resolve → shared Kanchipuram Play v2 flow ---
+    final reasonPart = primaryOutcome.embedMax == 0
+        ? ' reason=${primaryOutcome.trailNote}'
+        : '';
+    final diag =
+        'embed primary base=$primaryHost embedMax=${primaryOutcome.embedMax} '
+        'upgrade=none probes=$validProbes/$firedProbes$reasonPart';
+    debugPrint('Nalanda: $diag');
+    return (
+      effectiveBase: primaryBase,
+      links: primaryOutcome.links,
+      subs: primaryOutcome.subs,
+      embedMax: primaryOutcome.embedMax,
+      primaryMax: primaryOutcome.embedMax,
+      upgradedTo: null,
+      validProbes: validProbes,
+      firedProbes: firedProbes,
+      diag: diag,
+      trailNote: diag,
+    );
+  }
+
+  /// Exposes primary + non-blocking upgrade loader for Beta 166 Fix 1 tests.
+  @visibleForTesting
+  static Future<
+      ({
+        String effectiveBase,
+        List<RegularVideoLinks> links,
+        int embedMax,
+        int primaryMax,
+        int? upgradedTo,
+        int validProbes,
+        int firedProbes,
+        String diag,
+      })> loadPrimaryWithUpgradeForTesting({
+    required String primaryBase,
+    required List<String> candidateBases,
+    required int tmdbId,
+    required Future<void> dubsReady,
+    bool isTv = false,
+    int? seasonNumber,
+    int? episodeNumber,
+    Duration primaryTimeout = primaryEmbedTimeout,
+    Duration upgradeTimeout = upgradeEmbedTimeout,
+    http.Client? client,
+  }) async {
+    final out = await _loadPrimaryWithNonBlockingUpgrade(
+      primaryBase: primaryBase,
+      candidateBases: candidateBases,
+      tmdbId: tmdbId,
+      isTv: isTv,
+      dubsReady: dubsReady,
+      seasonNumber: seasonNumber,
+      episodeNumber: episodeNumber,
+      primaryTimeout: primaryTimeout,
+      upgradeTimeout: upgradeTimeout,
+      client: client,
+    );
+    return (
+      effectiveBase: out.effectiveBase,
+      links: out.links,
+      embedMax: out.embedMax,
+      primaryMax: out.primaryMax,
+      upgradedTo: out.upgradedTo,
+      validProbes: out.validProbes,
+      firedProbes: out.firedProbes,
+      diag: out.diag,
+    );
+  }
+
+  static Future<
+      ({
+        ProviderLoadResult? result,
+        String? pathLabel,
+        int dubCount,
+        List<String> notes,
+      })> _loadDubsParallel({
+    required String base,
+    required int tmdbId,
+    required bool isTv,
+    int? seasonNumber,
+    int? episodeNumber,
+    String? title,
+    String? originalTitle,
+    int? releaseYear,
+    int? runtimeMinutes,
+    http.Client? client,
+  }) async {
+    final notes = <String>[];
     final cacheKey = '${isTv ? 'tv' : 'movie'}:$tmdbId';
     var resolvedDubs = _resolveCache[cacheKey];
-    if (resolvedDubs == null || resolvedDubs.isEmpty) {
-      final variants = (title != null && title.trim().isNotEmpty)
-          ? Kanchipuram.buildTitleVariants(
-              title: title.trim(),
-              originalTitle: originalTitle,
-            )
-          : const <String>[];
-      for (final variant in variants) {
-        final hit = await Kanchipuram.resolveAoneroomDubs(
-          title: variant,
-          isTv: isTv,
-          releaseYear: releaseYear,
-          resolveHostOverride: base,
-          client: client,
+    String? pathLabel;
+
+    if (resolvedDubs != null && resolvedDubs.isNotEmpty) {
+      pathLabel = 'resolve cache ok dubs=${resolvedDubs.length}';
+      ProviderDiag.log(
+        provider: 'Nalanda',
+        step: 'resolve',
+        host: base,
+        status: 200,
+        detail: 'dubs=${resolvedDubs.length} cache=hit',
+      );
+    } else {
+      // 1. TMDB-exact variants endpoint.
+      final varSw = Stopwatch()..start();
+      final variantDubs = await _fetchVariants(
+        base: base,
+        tmdbId: tmdbId,
+        isTv: isTv,
+        seasonNumber: seasonNumber,
+        episodeNumber: episodeNumber,
+        client: client,
+      );
+      varSw.stop();
+      if (variantDubs.isNotEmpty) {
+        resolvedDubs = variantDubs;
+        _resolveCache[cacheKey] = variantDubs;
+        pathLabel = 'variants ok dubs=${variantDubs.length}';
+        ProviderDiag.log(
+          provider: 'Nalanda',
+          step: 'variants',
+          host: base,
+          status: 200,
+          elapsedMs: varSw.elapsedMilliseconds,
+          detail: 'dubs=${variantDubs.length} cached=true',
         );
-        if (hit.isNotEmpty) {
+      } else {
+        // 2. /api/aoneroom/resolve across title variants (pre-colon head LAST).
+        final cleanTitle = title?.trim() ?? '';
+        final variants = cleanTitle.isNotEmpty
+            ? Kanchipuram.buildTitleVariants(
+                title: cleanTitle,
+                originalTitle: originalTitle,
+              )
+            : const <String>[];
+        final heads = <String>{
+          if (cleanTitle.isNotEmpty &&
+              Kanchipuram.extractTitleHead(cleanTitle) != null)
+            Kanchipuram.extractTitleHead(cleanTitle)!.toLowerCase(),
+          if (originalTitle != null &&
+              Kanchipuram.extractTitleHead(originalTitle) != null)
+            Kanchipuram.extractTitleHead(originalTitle)!.toLowerCase(),
+        };
+        for (final variant in variants) {
+          final resolveSw = Stopwatch()..start();
+          var hit = await Kanchipuram.resolveAoneroomDubs(
+            title: variant,
+            isTv: isTv,
+            releaseYear: releaseYear,
+            resolveHostOverride: base,
+            client: client,
+          );
+          resolveSw.stop();
+          if (hit.isEmpty) continue;
+
+          final isHeadVariant = heads.contains(variant.toLowerCase()) &&
+              variant.toLowerCase() != cleanTitle.toLowerCase() &&
+              (originalTitle == null ||
+                  variant.toLowerCase() != originalTitle.toLowerCase());
+          Map<String, dynamic>? detail;
+          if (isHeadVariant || hit.length <= 1) {
+            detail = await Kanchipuram.fetchDetailPublic(
+              detailPath: hit.first.dp,
+              client: client,
+            );
+          }
+          if (isHeadVariant) {
+            if (detail == null ||
+                !Kanchipuram.verifyHeadMatch(
+                  detail: detail,
+                  fullTitle: cleanTitle,
+                  head: variant,
+                  releaseYear: releaseYear,
+                  runtimeMinutes: runtimeMinutes,
+                )) {
+              ProviderDiag.log(
+                provider: 'Nalanda',
+                step: 'resolve_head_guard',
+                host: base,
+                errorClass: 'mismatch',
+                detail: detail == null
+                    ? 'reason=detail-fail'
+                    : 'reason=guard-reject',
+              );
+              continue;
+            }
+          }
+          if (hit.length <= 1 && detail != null) {
+            final subject = detail['subject'] is Map<String, dynamic>
+                ? detail['subject'] as Map<String, dynamic>
+                : detail;
+            final rawDetailDubs = subject['dubs'];
+            if (rawDetailDubs is List) {
+              final enriched = Kanchipuram.cleanAndDedupeDubs(
+                rawDetailDubs.whereType<Map<String, dynamic>>().toList(),
+              );
+              if (enriched.isNotEmpty) hit = enriched;
+            }
+          }
+
           resolvedDubs = hit;
           _resolveCache[cacheKey] = hit;
-          debugPrint('[Nalanda] resolve hit tmdb=$tmdbId dubs=${hit.length} (cached)');
+          pathLabel = isHeadVariant
+              ? 'resolve head ok dubs=${hit.length}'
+              : 'resolve ok dubs=${hit.length}';
+          ProviderDiag.log(
+            provider: 'Nalanda',
+            step: 'resolve',
+            host: base,
+            status: 200,
+            elapsedMs: resolveSw.elapsedMilliseconds,
+            detail:
+                '${isHeadVariant ? 'head=true ' : ''}dubs=${hit.length} cached=true',
+          );
           break;
         }
       }
-    } else {
-      debugPrint('[Nalanda] resolve cache hit tmdb=$tmdbId dubs=${resolvedDubs.length}');
     }
 
     if (resolvedDubs != null && resolvedDubs.isNotEmpty) {
-      final played = await Kanchipuram.playDubs(
+      notes.add(pathLabel ?? 'resolve ok');
+      final playSw = Stopwatch()..start();
+      final played = await Kanchipuram.playDubsH5(
         dubs: resolvedDubs,
         isTv: isTv,
         seasonNumber: seasonNumber ?? 0,
         episodeNumber: episodeNumber ?? 0,
         client: client,
       );
+      playSw.stop();
       if (played.success && (played.videoLinks?.isNotEmpty ?? false)) {
-        return played;
-      }
-      debugPrint('[Nalanda] resolve play failed tmdb=$tmdbId');
-    } else {
-      debugPrint('[Nalanda] resolve miss tmdb=$tmdbId');
-    }
-
-    // --- Step (c): Classic family search (no hardcoded watchbox JS token) ---
-    if (title != null && title.trim().isNotEmpty) {
-      final classicMatches = await _searchClassicFamily(
-        title: title.trim(),
-        releaseYear: releaseYear,
-        client: client,
-      );
-      if (classicMatches.isEmpty) {
-        debugPrint('[Nalanda] classic miss tmdb=$tmdbId');
-      } else {
-        // Policy: watchbox/external.php playback requires a token embedded in
-        // their public JS bundle, which is forbidden to hardcode. Surface an
-        // honest not-found so Kanchipuram/Somnath cover the title.
-        debugPrint(
-          '[Nalanda] classic found ${classicMatches.length} subject(s) for '
-          'tmdb=$tmdbId, skipping watchbox iframe play (token extraction forbidden)',
+        ProviderDiag.log(
+          provider: 'Nalanda',
+          step: 'play',
+          host: base,
+          status: 200,
+          elapsedMs: playSw.elapsedMilliseconds,
+          detail: 'via=web-play links=${played.videoLinks!.length}',
+        );
+        final baseLabel = pathLabel ?? 'resolve ok dubs=${resolvedDubs.length}';
+        final dlDiag = (played.diagnostic ?? '').trim();
+        final fullLabel = dlDiag.isNotEmpty ? '$baseLabel [$dlDiag]' : baseLabel;
+        return (
+          result: played,
+          pathLabel: fullLabel,
+          dubCount: resolvedDubs.length,
+          notes: notes,
         );
       }
+      final playDiag = (played.diagnostic ?? 'web-play fail')
+          .replaceFirst(RegExp(r'^Kanchipuram:\s*'), '');
+      notes.add(playDiag);
+      ProviderDiag.log(
+        provider: 'Nalanda',
+        step: 'play',
+        host: base,
+        errorClass: 'noSource',
+        elapsedMs: playSw.elapsedMilliseconds,
+        detail: 'via=web-play',
+      );
+    } else {
+      notes.add('resolve miss');
+      ProviderDiag.log(
+        provider: 'Nalanda',
+        step: 'resolve',
+        host: base,
+        errorClass: 'noSource',
+        detail: 'reason=miss',
+      );
     }
 
-    return const ProviderLoadResult(errorMessage: _genericNotFound);
+    // Nalanda never falls back to Kanchipuram search (Beta 167 Fix 2):
+    // provider race already tries Kanchipuram separately under its own pill.
+    return (result: null, pathLabel: null, dubCount: 0, notes: notes);
+  }
+
+  static Future<ProviderLoadResult> _load({
+    required int tmdbId,
+    required bool isTv,
+    int? seasonNumber,
+    int? episodeNumber,
+    String? title,
+    String? originalTitle,
+    int? releaseYear,
+    int? runtimeMinutes,
+    http.Client? client,
+  }) async {
+    final trail = <String>[];
+    final base = await _resolveBase(client: client);
+    if (base == null) {
+      final failedLabel = _lastFailedBases.isNotEmpty
+          ? _lastFailedBases.join(', ')
+          : defaultBases.map(ProviderDiag.hostOnly).join(', ');
+      ProviderDiag.log(
+        provider: 'Nalanda',
+        step: 'embed',
+        errorClass: 'noSource',
+        detail: 'reason=base-unreachable hosts=$failedLabel',
+      );
+      return ProviderLoadResult(
+        errorMessage: _genericNotFound,
+        diagnostic: 'Nalanda: base unreachable ($failedLabel)',
+      );
+    }
+
+    final baseHost = ProviderDiag.hostOnly(base);
+    final persistedBase = await _readPersistedBase();
+    final embedCandidates = <String>{
+      if (persistedBase != null) persistedBase,
+      ..._remoteBases,
+      ...defaultBases,
+    }.where((h) => !_isExcludedHost(h)).toList(growable: false);
+
+    // Run dub path (variants -> resolve -> searchAndPlay) AND beta164 primary
+    // embed concurrently. Only if primary embedMax < 1080 while dubs are still
+    // running do non-blocking upgrade probes fire (0ms added delay on merge).
+    final dubFuture = _loadDubsParallel(
+      base: base,
+      tmdbId: tmdbId,
+      isTv: isTv,
+      seasonNumber: seasonNumber,
+      episodeNumber: episodeNumber,
+      title: title,
+      originalTitle: originalTitle,
+      releaseYear: releaseYear,
+      runtimeMinutes: runtimeMinutes,
+      client: client,
+    );
+    final embedFuture = _loadPrimaryWithNonBlockingUpgrade(
+      primaryBase: base,
+      candidateBases: embedCandidates,
+      tmdbId: tmdbId,
+      isTv: isTv,
+      dubsReady: dubFuture.then<void>((_) {}, onError: (_) {}),
+      seasonNumber: seasonNumber,
+      episodeNumber: episodeNumber,
+      client: client,
+    );
+
+    final dubOutcome = await dubFuture;
+    final embedOutcome = await embedFuture;
+    trail.addAll(dubOutcome.notes);
+    trail.add(embedOutcome.trailNote);
+
+    final dubRes = dubOutcome.result;
+    if (dubRes != null &&
+        dubRes.success &&
+        (dubRes.videoLinks?.isNotEmpty ?? false)) {
+      final merged = mergeDubsAndEmbed(
+        dubLinks: dubRes.videoLinks!,
+        embedLinks: embedOutcome.links,
+      );
+      final subs = (dubRes.subtitleLinks?.isNotEmpty ?? false)
+          ? dubRes.subtitleLinks
+          : embedOutcome.subs;
+      final diag =
+          'Nalanda: base=$baseHost ${dubOutcome.pathLabel ?? 'dubs ok'} ${embedOutcome.diag}';
+      return ProviderLoadResult(
+        success: true,
+        videoLinks: merged,
+        subtitleLinks: subs,
+        diagnostic: diag,
+      );
+    }
+
+    if (embedOutcome.links.isNotEmpty) {
+      return ProviderLoadResult(
+        success: true,
+        videoLinks: embedOutcome.links,
+        subtitleLinks: embedOutcome.subs,
+        diagnostic:
+            'Nalanda: ${embedOutcome.diag} embed fallback (single audio)',
+      );
+    }
+
+    return ProviderLoadResult(
+      errorMessage: _genericNotFound,
+      diagnostic: 'Nalanda: base=$baseHost ${trail.join(' → ')}',
+    );
   }
 
   static Future<ProviderLoadResult> loadMovie({
@@ -746,6 +1680,7 @@ class NetMirror {
     String? title,
     String? originalTitle,
     int? releaseYear,
+    int? runtimeMinutes,
     http.Client? client,
   }) =>
       _load(
@@ -754,6 +1689,7 @@ class NetMirror {
         title: title,
         originalTitle: originalTitle,
         releaseYear: releaseYear,
+        runtimeMinutes: runtimeMinutes,
         client: client,
       );
 
@@ -764,6 +1700,7 @@ class NetMirror {
     String? title,
     String? originalTitle,
     int? releaseYear,
+    int? runtimeMinutes,
     http.Client? client,
   }) =>
       _load(
@@ -774,6 +1711,7 @@ class NetMirror {
         title: title,
         originalTitle: originalTitle,
         releaseYear: releaseYear,
+        runtimeMinutes: runtimeMinutes,
         client: client,
       );
 }

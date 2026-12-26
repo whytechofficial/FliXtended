@@ -43,9 +43,9 @@ class SantaHatOverlay extends StatelessWidget {
   /// lands at y 3.2, inside the circle; the pompom (x 7.2-11.1,
   /// y 17.1-20.5) clears the F's left edge (x 11.81) by ~0.7 dp.
   /// Same pose as the v4 icon, only smaller and perched, not draped.
-  static const double hatWidth = 22;
-  static const double hatTop = 2.3;
-  static const double hatLeft = 6.4;
+  static const double hatWidth = 28;
+  static const double hatTop = 2.9;
+  static const double hatLeft = 8.4;
 
   static const String asset = 'assets/images/santa_hat.png';
 
