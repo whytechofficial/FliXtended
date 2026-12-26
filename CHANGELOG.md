@@ -1,5 +1,10 @@
 # FliXtended Changelog
 
+## v4.4.4 (2026-12-07)
+
+- TMDB, supercharged: posters and details now load direct from TMDB first — direct api.themoviedb.org, then direct api.tmdb.org with a second key — and only fall back to the jiofix and jiofix2 workers when direct is blocked, so Jio users stop hitting the daily worker outage.
+- Deno is gone: the Deno proxy layer is removed from the chain entirely, cleaner and faster under the hood.
+
 ## v4.4.3-beta143 (2026-12-02)
 
 - Travancore plays the best copy now: when several uploads of the same film exist in one language, the app tries the top ones and plays the highest-quality copy — a remastered 1080p/4K upload beats the old 360p one, even if the 360p one ranked first. It reads each upload's real quality ladder (a manifest alone proves nothing — a 360p upload has one too) and stops once it has 1080p or better.
