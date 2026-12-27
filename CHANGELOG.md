@@ -1,7 +1,17 @@
 # FliXtended Changelog
 
-## v4.5.0 (2026-12-07)
+## v4.5.0 (2026-12-27)
 
+- Nalanda is back — HD quality with multi-audio dubs working again.
+- Kanchipuram unlocked — up to 1080p+ with Hindi, Tamil, Telugu, Malayalam and Kannada audio.
+- Somnath — 1080p multi-audio for Indian titles.
+- Hampi audio fixed — every language plays, and switching works.
+- Audio switching fixed across providers — pick your language mid-movie.
+- Travancore fixed — old classics play again with correct release-year and language matching.
+- New Surprise Me button — tap the dice, discover something new.
+- Smarter recommendations — your language first, then era, genre and cast.
+- Cleaner home header and smoother playback.
+- Copyable diagnostics on all providers and Live TV channels — copy the diagnostic from the player and send it to us, fixing gets faster.
 - TMDB, supercharged: posters and details now load direct from TMDB first — direct api.themoviedb.org, then direct api.tmdb.org with a second key — and only fall back to the jiofix and jiofix2 workers when direct is blocked, so Jio users stop hitting the daily worker outage.
 - Deno is gone: the Deno proxy layer is removed from the chain entirely, cleaner and faster under the hood.
 

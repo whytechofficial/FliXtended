@@ -33,10 +33,12 @@
 
 FliXtended is a fork of FlixQuest, built for viewers in India, with additional sources for Indian cinema, Asian drama and older films, free Indian live television, dedicated live sports coverage, and a distinct visual identity.
 
-- **India-first discovery** — Trending rows in Malayalam, Tamil, Hindi and Telugu sit alongside the world charts, and Indian titles are tried on Karamara, Hampi, Nalanda and Dholavira first.
-- **Indian movie sources** — Hampi (Castle), Nalanda (NetMirror) and Dholavira (MxPlayer) are direct providers built into the app. They continue to work even if the scraper backend is unavailable.
+- **India-first discovery** — Trending rows in Malayalam, Tamil, Hindi and Telugu sit alongside the world charts, and Indian titles are tried on Nalanda, Somnath, Kanchipuram, Hampi and Travancore first, in that order.
+- **Indian movie sources** — Nalanda (NetMirror), Somnath (MoonFlix), Kanchipuram (MovieBox) and Hampi (Castle) are direct providers built into the app, with HD quality and multi-audio dubs (Hindi, Tamil, Telugu, Malayalam, Kannada). They continue to work even if the scraper backend is unavailable.
+- **Multi-audio, switchable mid-movie** — Pick your language from the Audio menu while the movie plays; switching works across the Indian providers.
+- **Surprise Me** — Tap the dice and discover something new, with smarter recommendations that put your language first, then era, genre and cast.
 - **Asian drama — Madurai** — Madurai (Dramacool) is a dedicated source for K-Drama and Asian drama.
-- **Older films — Travancore** — Travancore (YouTube) is a dedicated source for older films, with official channels listed first and playback up to 720p.
+- **Older films — Travancore** — Travancore (YouTube) is a dedicated source for older films, with official channels listed first, correct release-year and language matching, and playback in the best quality the source provides — up to 1080p and beyond where available.
 - **Free Indian live TV — Ganga** — Ganga provides 342 free Indian channels from a playlist bundled with the app, requiring no server.
 - **Live sports — Kaveri** — Kaveri is a dedicated live sports source, with an Events screen for today's matches and 99 sports channels.
 - **Reliable playback** — TMDB metadata is served through a fallback proxy chain, so details and posters load even where TMDB is blocked, and the direct providers above continue to play when the scraper backend is down.
@@ -71,7 +73,8 @@ FliXtended is a fork of FlixQuest, built for viewers in India, with additional s
 
 - **Dynamic Provider System**: Integrated with the FlixQuest Scraper API v2 backend for scraping high-quality streams.
 - **Live Provider Health Status**: Real-time provider uptime monitoring (`/providers/status`) with in-app status indicators.
-- **Direct providers, built in**: Hampi (Castle), Nalanda (NetMirror), Dholavira (MxPlayer), Travancore (YouTube — old films from official channels first, up to 720p) and Madurai (Dramacool — Asian drama), plus VixSrc Direct. They keep working even if the scraper backend goes down.
+- **Direct providers, built in**: Nalanda (NetMirror — HD with multi-audio dubs), Somnath (MoonFlix — 1080p multi-audio for Indian titles), Kanchipuram (MovieBox — up to 1080p+ with Hindi, Tamil, Telugu, Malayalam and Kannada audio), Hampi (Castle), Travancore (YouTube — old films from official channels first, best available quality) and Madurai (Dramacool — Asian drama), plus VixSrc Direct. They keep working even if the scraper backend goes down.
+- **Copyable diagnostics**: Every provider and Live TV channel can copy a diagnostic report from the player, so a playback problem can be pasted to the community and fixed faster.
 - **Custom Provider Prioritization**: Reorder and prioritize your preferred streaming providers in Settings.
 - **Stream Formats**: Full support for HLS (.m3u8), DASH (.mpd), and direct MP4 streams with custom header support.
 
@@ -200,16 +203,16 @@ FliXtended uses Firebase for several services:
 
 ## ▶️ Custom `better_player` Package
 
-This repository uses a customized version of `better_player` (`better_player_plus`) located at [github.com/BeamlakAschalew/flixquest-betterplayer](https://github.com/BeamlakAschalew/flixquest-betterplayer).
+This repository uses a customized version of `better_player` (`better_player_plus`), published at [github.com/whytechofficial/better_player_plus](https://github.com/whytechofficial/better_player_plus).
 
-FliXtended's checkout carries additional player fixes on top of that copy — the ClearKey DRM handling that makes Kaveri live sports play, plus the player-control styling. Our fork is not published separately; the clone instructions below are the build path.
+FliXtended's checkout carries additional player fixes on top of that copy — the ClearKey DRM handling that makes Kaveri live sports play, plus the player-control styling.
 
 You can configure it in `pubspec.yaml` using a local path or git URL:
 
 ```yaml
 better_player_plus:
   git:
-    url: https://github.com/BeamlakAschalew/flixquest-betterplayer.git
+    url: https://github.com/whytechofficial/better_player_plus.git
 ```
 
 Or reference a local sibling directory:
@@ -242,7 +245,7 @@ better_player_plus:
 
    ```bash
    cd ..
-   git clone https://github.com/BeamlakAschalew/flixquest-betterplayer.git
+   git clone https://github.com/whytechofficial/better_player_plus.git flixquest-betterplayer
    cd FliXtended
    ```
 
